@@ -1,16 +1,40 @@
-import { useMemo, useCallback } from 'react';
+import { useMemo, useCallback, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { toast } from 'sonner';
-import { Home, Wifi, WifiOff, Search } from 'lucide-react';
+import { useSearchParams } from 'react-router-dom';
+import { Home, Wifi, WifiOff, Search, SearchX } from 'lucide-react';
 import { useHomesStore } from '../store/useHomesStore';
 import { useDevicesStore, type Device } from '../store/useDevicesStore';
 import { api } from '../lib/api';
+import { sendDeviceCommand } from '../lib/device-commands';
 import DeviceCard from '../components/device/DeviceCard';
-import { Card, CardContent } from '../components/ui/card';
+import { DeviceList } from '../components/device/DeviceList';
+import {
+  DevicesToolbar,
+  type DevicesView,
+} from '../components/device/DevicesToolbar';
+import { Button } from '../components/ui/button';
+import { EmptyState } from '../components/ui/empty-state';
 import { cn } from '../lib/utils';
 import { getDeviceExposes } from '../lib/device-capabilities';
+import {
+  NO_FILTERS,
+  filterDevices,
+  parseDeviceFilters,
+  writeDeviceFilters,
+  type DeviceFilters,
+} from '../lib/device-filter';
 import { PageHeader } from '../components/layout/PageHeader';
 import { DevicesSkeleton } from '../components/ui/loading-skeletons';
+
+const VIEW_KEY = 'devices-view';
+
+function readView(): DevicesView {
+  try {
+    return localStorage.getItem(VIEW_KEY) === 'list' ? 'list' : 'grid';
+  } catch {
+    return 'grid';
+  }
+}
 
 // Count of user-facing (non-diagnostic) properties — used to order the grid.
 function countMainExposes(device: Device): number {
@@ -23,41 +47,34 @@ export default function DevicesPage() {
   const { t } = useTranslation();
   const { homes, homeIds, isLoading: homesLoading } = useHomesStore();
   const { devices, devicesByHome, devicesData } = useDevicesStore();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const filters = useMemo(
+    () => parseDeviceFilters(searchParams, homeIds),
+    [searchParams, homeIds],
+  );
+  const setFilters = useCallback(
+    (next: DeviceFilters) =>
+      setSearchParams((prev) => writeDeviceFilters(prev, next), {
+        replace: true,
+      }),
+    [setSearchParams],
+  );
+  const [view, setViewState] = useState<DevicesView>(readView);
+  const setView = useCallback((next: DevicesView) => {
+    setViewState(next);
+    try {
+      localStorage.setItem(VIEW_KEY, next);
+    } catch {
+      // Private mode / storage full: the choice just isn't remembered.
+    }
+  }, []);
 
   // Data is already fetched on auth - no need to refetch on page navigation
 
-  // Send command to device
+  // Send command to device (failures are reported as a toast)
   const handleCommand = useCallback(
-    async (deviceId: string, command: Record<string, unknown>) => {
-      try {
-        const res = await api.post('/devices/command/send', {
-          device_id: deviceId,
-          command,
-        });
-        // The endpoint returns 200 even when the device layer rejects the
-        // command (`{ ok: false, validationErrors }`). Surface that instead of
-        // failing silently — otherwise a rejected command looks like a no-op.
-        const data = res.data as {
-          ok?: boolean;
-          code?: string;
-          error?: string;
-          validationErrors?: { property: string; message: string }[];
-        };
-        if (data && data.ok === false) {
-          const detail =
-            data.validationErrors?.map((e) => e.message).join(' · ') ||
-            data.error ||
-            data.code ||
-            '';
-          console.error('Command rejected:', deviceId, command, data);
-          toast.error(t('devices.card.commandFailed'), { description: detail });
-          return;
-        }
-        console.log('Command sent:', deviceId, command);
-      } catch (error: any) {
-        console.error('Failed to send command:', error);
-        toast.error(t('devices.card.commandError'));
-      }
+    (deviceId: string, command: Record<string, unknown>) => {
+      void sendDeviceCommand(t, deviceId, command);
     },
     [t],
   );
@@ -92,24 +109,30 @@ export default function DevicesPage() {
     }
   }, []);
 
-  // Group devices by home
-  const homeGroups = useMemo(() => {
-    return homeIds
+  // Filter, then group by home (in the homes' order).
+  const { homeGroups, shownCount } = useMemo(() => {
+    const groups = homeIds
       .map((homeId) => {
         const home = homes[homeId];
-        const deviceIds = devicesByHome[homeId] || [];
-        const homeDevices = deviceIds
-          .map((id) => devices[id])
-          .filter(Boolean)
-          .sort((a, b) => a.name.localeCompare(b.name));
-
-        return {
-          home,
-          devices: homeDevices,
-        };
+        const homeDevices = filterDevices(
+          (devicesByHome[homeId] || [])
+            .map((id) => devices[id])
+            .filter(Boolean),
+          devicesData,
+          filters,
+        ).sort(
+          (a, b) =>
+            countMainExposes(a) - countMainExposes(b) ||
+            a.name.localeCompare(b.name),
+        );
+        return { home, devices: homeDevices };
       })
-      .filter((group) => group.devices.length > 0);
-  }, [homeIds, homes, devicesByHome, devices]);
+      .filter((group) => group.home && group.devices.length > 0);
+    return {
+      homeGroups: groups,
+      shownCount: groups.reduce((n, g) => n + g.devices.length, 0),
+    };
+  }, [homeIds, homes, devicesByHome, devices, devicesData, filters]);
 
   const totalDevices = Object.keys(devices).length;
   const connectedHomes = homeIds.filter((id) => homes[id]?.connected).length;
@@ -146,24 +169,48 @@ export default function DevicesPage() {
 
       {homesLoading && homeIds.length === 0 && <DevicesSkeleton />}
 
-      {/* Empty state */}
-      {!(homesLoading && homeIds.length === 0) && homeGroups.length === 0 && (
-        <Card className="bg-card/40 border-border">
-          <CardContent className="flex flex-col items-center justify-center py-12">
-            <Search className="h-12 w-12 text-muted-foreground/50 mb-4" />
-            <h3 className="text-lg font-semibold text-foreground mb-2">
-              {t('devices.empty.title')}
-            </h3>
-            <p className="text-muted-foreground text-center max-w-md">
-              {t('devices.empty.description')}
-            </p>
-          </CardContent>
-        </Card>
+      {totalDevices > 0 && (
+        <DevicesToolbar
+          filters={filters}
+          onFiltersChange={setFilters}
+          homes={homeIds.map((id) => homes[id]).filter(Boolean)}
+          view={view}
+          onViewChange={setView}
+          shown={shownCount}
+          total={totalDevices}
+        />
+      )}
+
+      {/* Empty state: no devices at all */}
+      {!(homesLoading && homeIds.length === 0) && totalDevices === 0 && (
+        <EmptyState
+          icon={Search}
+          title={t('devices.empty.title')}
+          description={t('devices.empty.description')}
+        />
+      )}
+
+      {/* Empty state: nothing matches the filters */}
+      {totalDevices > 0 && shownCount === 0 && (
+        <EmptyState
+          icon={SearchX}
+          title={t('devices.noMatches.title')}
+          description={t('devices.noMatches.description')}
+          action={
+            <Button variant="outline" onClick={() => setFilters(NO_FILTERS)}>
+              {t('devices.toolbar.clear')}
+            </Button>
+          }
+        />
       )}
 
       {/* Homes with devices */}
       {homeGroups.map(({ home, devices: homeDevices }) => (
-        <div key={home.id} className="space-y-4">
+        <section
+          key={home.id}
+          className="space-y-3"
+          aria-labelledby={`home-${home.id}-title`}
+        >
           {/* Home header */}
           <div className="flex items-center gap-3">
             <div
@@ -177,12 +224,16 @@ export default function DevicesPage() {
                   'h-5 w-5',
                   home.connected ? 'text-success' : 'text-destructive',
                 )}
+                aria-hidden="true"
               />
             </div>
             <div>
-              <h3 className="text-xl font-semibold text-foreground">
+              <h2
+                id={`home-${home.id}-title`}
+                className="font-display text-lg font-semibold text-foreground"
+              >
                 {home.name}
-              </h3>
+              </h2>
               <p className="text-sm text-muted-foreground">
                 {t('devices.group', {
                   count: homeDevices.length,
@@ -194,11 +245,18 @@ export default function DevicesPage() {
             </div>
           </div>
 
-          {/* Devices grid */}
-          <div className="grid gap-4 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-            {homeDevices
-              .sort((a, b) => countMainExposes(a) - countMainExposes(b))
-              .map((device) => (
+          {view === 'list' ? (
+            <DeviceList
+              devices={homeDevices}
+              devicesData={devicesData}
+              homes={homes}
+              showHome={false}
+              onCommand={handleCommand}
+            />
+          ) : (
+            // items-start: cards keep their own height (no stretched gaps).
+            <div className="grid items-start gap-4 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
+              {homeDevices.map((device) => (
                 <DeviceCard
                   key={device.id}
                   device={device}
@@ -208,8 +266,9 @@ export default function DevicesPage() {
                   onRemove={handleRemove}
                 />
               ))}
-          </div>
-        </div>
+            </div>
+          )}
+        </section>
       ))}
     </div>
   );

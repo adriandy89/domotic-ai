@@ -108,6 +108,27 @@ Done notes:
 3. DeviceCard: primary value/control, status text, signal bars, battery meter, menu on `DropdownMenu`, no forced equal heights.
 4. `Feature.tsx`: segmented control for enums with ≤4 values, `Slider`, shared `Switch`, minimum 12 px text.
 
+Done notes:
+- Pure, tested modules hold the logic: `lib/device-primary` (the one switch a
+  quick control may flip — never a lock, never an ambiguous multi-gang — and
+  the key readings, by expose semantics), `lib/dashboard-summary` (greeting,
+  security issues, comfort per home with the 19–24 °C fallback, batteries,
+  signal across zigbee LQI and wifi RSSI), `lib/device-filter` (category,
+  accent-free search, `?q=&home=&type=&status=` URL state), `lib/favorites`
+  and `lib/value-store`.
+- The "Live" pill follows the SSE connection (`useSseConnected`, a
+  `useSyncExternalStore` over `sseService.subscribeConnection`).
+- Favourites are stored per user on this device (`favorites-storage`) and
+  toggled from the device card menu; the dashboard shows them as quick
+  controls.
+- Electricity prices showed US$ on dynamic tariffs: the tariff form sent the
+  home's stored currency (USD by default) in every mode, and the API only
+  switches to EUR when no currency is sent. The form no longer sends one in
+  dynamic mode (`tariff-payload`). Homes saved before keep USD until their
+  tariff is saved again.
+- Command sending moved to `lib/device-commands` (shared by Devices and the
+  dashboard). The grid uses `items-start` so cards keep their own height.
+
 ## Branch 5 — `feat/web-homes-plan`
 
 1. Pure helpers (TDD):

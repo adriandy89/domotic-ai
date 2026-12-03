@@ -20,6 +20,8 @@ interface DropdownMenuProps {
   className?: string;
   /** Accessible name for the menu (defaults to the trigger's). */
   'aria-label'?: string;
+  /** Call `e.preventDefault()` to keep focus where an item moved it. */
+  onCloseAutoFocus?: (event: Event) => void;
 }
 
 export function DropdownMenu({
@@ -31,6 +33,7 @@ export function DropdownMenu({
   side = 'bottom',
   className,
   'aria-label': ariaLabel,
+  onCloseAutoFocus,
 }: DropdownMenuProps) {
   return (
     <DropdownMenuPrimitive.Root
@@ -48,6 +51,7 @@ export function DropdownMenu({
           sideOffset={4}
           collisionPadding={8}
           aria-label={ariaLabel}
+          onCloseAutoFocus={onCloseAutoFocus}
           className={cn(
             'z-[100] min-w-[160px] overflow-hidden rounded-lg border border-border bg-popover p-1 text-popover-foreground shadow-lg',
             'data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95',

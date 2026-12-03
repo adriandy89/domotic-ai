@@ -334,6 +334,9 @@ export function getDeviceMeta(device: Device): {
   };
 }
 
+/** Below this battery % a device is flagged as low (dashboard, filters). */
+export const LOW_BATTERY_PERCENT = 20;
+
 export type SignalLevel = 'excellent' | 'good' | 'fair' | 'poor' | 'unknown';
 
 export interface SignalInfo {

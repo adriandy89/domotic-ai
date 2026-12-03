@@ -37,6 +37,7 @@ import {
 } from '../../ui/select';
 import TouPeriodsEditor from '../TouPeriodsEditor';
 import PricePreview from './PricePreview';
+import { buildTariffPayload } from './tariff-payload';
 
 // label/hint resolved via i18n (settings.tariff.modes.*) at render time.
 const MODE_OPTIONS: {
@@ -149,19 +150,23 @@ export default function TariffSection({
     }
 
     setSaving(true);
-    const result = await updateTariff(homeId, {
-      mode,
-      kwh_price: Number(kwhPrice) || 0,
-      currency: currency || undefined,
-      ...(mode === 'tou' && {
+    const result = await updateTariff(
+      homeId,
+      buildTariffPayload({
+        mode,
+        kwhPrice,
+        currency,
         timezone,
+        defaultPrice,
         periods,
-        ...(defaultPrice !== '' && { default_price: Number(defaultPrice) }),
+        provider,
+        zone,
       }),
-      ...(mode === 'dynamic' && { provider, zone }),
-    });
+    );
     setSaving(false);
     if (result) {
+      // The API may change the currency (a dynamic tariff switches it to EUR).
+      if (result.currency) setCurrency(result.currency);
       setSaved(true);
       setPreviewKey((k) => k + 1);
       setTimeout(() => setSaved(false), 2500);
