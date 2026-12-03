@@ -342,7 +342,7 @@ export default function AIChatbox() {
             : 'opacity-0 translate-y-4 pointer-events-none',
         )}
       >
-        <div className="bg-card/95 backdrop-blur-xl border border-border rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[500px]">
+        <div className="bg-card/95 backdrop-blur-xl border border-border rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[min(500px,calc(100dvh-11rem))] md:max-h-[min(500px,calc(100dvh-8rem))]">
           {/* Header */}
           <div className="flex items-center justify-between px-4 py-3 border-b border-border/50 bg-linear-to-r from-primary/10 to-brand-to/10">
             <div className="flex items-center gap-2">
@@ -419,7 +419,7 @@ export default function AIChatbox() {
           </div>
 
           {/* Messages */}
-          <div className="flex-1 overflow-y-auto p-4 space-y-4 min-h-[300px] max-h-[350px]">
+          <div className="flex-1 overflow-y-auto p-4 space-y-4 min-h-[min(300px,25dvh)] max-h-[350px]">
             {messages.length === 0 ? (
               <div className="flex flex-col items-center justify-center h-full text-center text-muted-foreground">
                 <Bot className="w-12 h-12 mb-3 opacity-50" />

@@ -412,7 +412,8 @@ export default function AlexaIntegrationCard() {
 
       {/* One-time secret dialog */}
       <Dialog open={!!secret} onOpenChange={(open) => !open && setSecret(null)}>
-        <DialogContent className="max-w-lg">
+        {/* Shown once: only its own button closes it. */}
+        <DialogContent className="max-w-lg" dismiss="none">
           <DialogHeader>
             <DialogTitle>{t('settings.alexa.secretTitle')}</DialogTitle>
             <DialogDescription>

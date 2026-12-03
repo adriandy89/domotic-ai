@@ -1,6 +1,7 @@
 import * as DropdownMenuPrimitive from '@radix-ui/react-dropdown-menu';
 import { Check } from 'lucide-react';
 import * as React from 'react';
+import { rememberOpener } from '../../lib/focus-return';
 import { cn } from '../../lib/utils';
 
 /*
@@ -24,6 +25,18 @@ interface DropdownMenuProps {
   onCloseAutoFocus?: (event: Event) => void;
 }
 
+/** The menu's trigger, remembered when an item opens a dialog. */
+const TriggerContext =
+  React.createContext<React.RefObject<HTMLButtonElement | null> | null>(null);
+
+function useRememberTrigger(onSelect?: (event: Event) => void) {
+  const trigger = React.useContext(TriggerContext);
+  return (event: Event) => {
+    rememberOpener(trigger?.current ?? null);
+    onSelect?.(event);
+  };
+}
+
 export function DropdownMenu({
   open,
   onOpenChange,
@@ -35,13 +48,14 @@ export function DropdownMenu({
   'aria-label': ariaLabel,
   onCloseAutoFocus,
 }: DropdownMenuProps) {
+  const triggerRef = React.useRef<HTMLButtonElement>(null);
   return (
     <DropdownMenuPrimitive.Root
       open={open}
       onOpenChange={onOpenChange}
       modal={false}
     >
-      <DropdownMenuPrimitive.Trigger asChild>
+      <DropdownMenuPrimitive.Trigger asChild ref={triggerRef}>
         {trigger}
       </DropdownMenuPrimitive.Trigger>
       <DropdownMenuPrimitive.Portal>
@@ -58,7 +72,9 @@ export function DropdownMenu({
             className,
           )}
         >
-          {children}
+          <TriggerContext.Provider value={triggerRef}>
+            {children}
+          </TriggerContext.Provider>
         </DropdownMenuPrimitive.Content>
       </DropdownMenuPrimitive.Portal>
     </DropdownMenuPrimitive.Root>
@@ -78,8 +94,10 @@ interface DropdownMenuItemProps extends Omit<
 export function DropdownMenuItem({
   className,
   variant = 'default',
+  onSelect,
   ...props
 }: DropdownMenuItemProps) {
+  const handleSelect = useRememberTrigger(onSelect);
   return (
     <DropdownMenuPrimitive.Item
       className={cn(
@@ -87,6 +105,7 @@ export function DropdownMenuItem({
         variant === 'destructive' && 'text-destructive',
         className,
       )}
+      onSelect={handleSelect}
       {...props}
     />
   );
@@ -124,11 +143,14 @@ export const DropdownMenuRadioGroup = DropdownMenuPrimitive.RadioGroup;
 export function DropdownMenuRadioItem({
   className,
   children,
+  onSelect,
   ...props
 }: React.ComponentPropsWithoutRef<typeof DropdownMenuPrimitive.RadioItem>) {
+  const handleSelect = useRememberTrigger(onSelect);
   return (
     <DropdownMenuPrimitive.RadioItem
       className={cn(itemBase, 'pr-8', className)}
+      onSelect={handleSelect}
       {...props}
     >
       {children}

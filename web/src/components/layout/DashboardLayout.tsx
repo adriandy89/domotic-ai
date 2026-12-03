@@ -9,9 +9,10 @@ import {
   Settings,
   X,
 } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { useMediaQuery } from '../../hooks/useMediaQuery';
 import { sseService } from '../../lib/sse';
 import { cn } from '../../lib/utils';
 import { useActivityStore } from '../../store/useActivityStore';
@@ -69,6 +70,18 @@ export default function DashboardLayout() {
     setDrawerLocation(location.key);
     setIsMobileMenuOpen(false);
   }
+  // The drawer is mobile-only: widening the window past `md` must close it,
+  // or its hidden modal layer keeps the desktop layout inert.
+  const isDesktop = useMediaQuery('(min-width: 768px)');
+  if (isDesktop && isMobileMenuOpen) setIsMobileMenuOpen(false);
+
+  // No Radix Trigger opens the drawer (hamburger or bottom-nav "More"), so
+  // focus goes back to whichever button did.
+  const drawerOpener = useRef<HTMLElement | null>(null);
+  const openDrawer = (event: React.MouseEvent<HTMLElement>) => {
+    drawerOpener.current = event.currentTarget;
+    setIsMobileMenuOpen(true);
+  };
 
   useEffect(() => {
     const unsubSensor = sseService.on('sensor.data', (payload) => {
@@ -154,6 +167,12 @@ export default function DashboardLayout() {
           <DialogPrimitive.Overlay className="fixed inset-0 z-[90] bg-black/50 backdrop-blur-sm md:hidden data-[state=open]:animate-in data-[state=open]:fade-in-0" />
           <DialogPrimitive.Content
             aria-describedby={undefined}
+            onCloseAutoFocus={(event) => {
+              const opener = drawerOpener.current;
+              if (!opener?.isConnected) return;
+              event.preventDefault();
+              opener.focus();
+            }}
             className="fixed inset-y-0 left-0 z-[90] flex w-72 max-w-[85vw] flex-col border-r border-border bg-sidebar text-sidebar-foreground shadow-xl focus:outline-none md:hidden data-[state=open]:animate-in data-[state=open]:slide-in-from-left"
           >
             <div className="flex h-16 items-center gap-2 border-b border-border/60 px-4">
@@ -197,7 +216,7 @@ export default function DashboardLayout() {
             <Button
               variant="ghost"
               size="icon"
-              onClick={() => setIsMobileMenuOpen(true)}
+              onClick={openDrawer}
               aria-label={t('nav.openMenu')}
               aria-expanded={isMobileMenuOpen}
             >
@@ -217,7 +236,7 @@ export default function DashboardLayout() {
 
       <MobileTabBar
         pathname={location.pathname}
-        onMore={() => setIsMobileMenuOpen(true)}
+        onMore={openDrawer}
       />
 
       <AIChatbox />
@@ -249,16 +268,18 @@ function NavGroups({
   pathname: string;
 }) {
   const { t } = useTranslation();
+  // The sidebar and the drawer both render the groups: ids must differ.
+  const idPrefix = useId();
   return (
     <div className="space-y-4">
       {NAV_GROUPS.map((group, i) => (
         <div
           key={group.key}
           role="group"
-          aria-labelledby={`nav-group-${group.key}`}
+          aria-labelledby={`${idPrefix}-${group.key}`}
         >
           <p
-            id={`nav-group-${group.key}`}
+            id={`${idPrefix}-${group.key}`}
             className={cn(
               'mb-1 px-3 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground/80',
               collapsed && 'sr-only',
@@ -395,7 +416,7 @@ function MobileTabBar({
   onMore,
 }: {
   pathname: string;
-  onMore: () => void;
+  onMore: (event: React.MouseEvent<HTMLElement>) => void;
 }) {
   const { t } = useTranslation();
   const tabs = MOBILE_TABS.map(

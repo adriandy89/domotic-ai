@@ -344,7 +344,8 @@ export default function McpEndpointCard() {
         open={!!revealToken}
         onOpenChange={(open) => !open && setRevealToken(null)}
       >
-        <DialogContent className="max-w-lg">
+        {/* Shown once: only its own button closes it. */}
+        <DialogContent className="max-w-lg" dismiss="none">
           <DialogHeader>
             <DialogTitle>{t('settings.mcp.tokenCreated')}</DialogTitle>
             <DialogDescription>

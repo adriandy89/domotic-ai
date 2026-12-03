@@ -1075,7 +1075,7 @@ export default function RuleFormPage() {
                       </div>
                     ) : selectedExpose?.type === 'binary' ? (
                       <Select
-                        value={String(condition.data?.value || '')}
+                        value={String(condition.data?.value ?? '')}
                         onValueChange={(v: string) => {
                           const val =
                             v === 'true' ? true : v === 'false' ? false : v;
@@ -1105,7 +1105,7 @@ export default function RuleFormPage() {
                     ) : selectedExpose?.type === 'enum' &&
                       selectedExpose.values ? (
                       <Select
-                        value={String(condition.data?.value || '')}
+                        value={String(condition.data?.value ?? '')}
                         onValueChange={(v: string) =>
                           updateCondition(index, 'data', { value: v })
                         }
@@ -1461,7 +1461,7 @@ export default function RuleFormPage() {
                           {/* Value Input */}
                           {selectedExpose?.type === 'binary' ? (
                             <Select
-                              value={String(result.data?.value || '')}
+                              value={String(result.data?.value ?? '')}
                               onValueChange={(v: string) => {
                                 const val =
                                   v === 'true'
@@ -1499,7 +1499,7 @@ export default function RuleFormPage() {
                           ) : selectedExpose?.type === 'enum' &&
                             selectedExpose.values ? (
                             <Select
-                              value={String(result.data?.value || '')}
+                              value={String(result.data?.value ?? '')}
                               onValueChange={(v: string) =>
                                 updateResult(index, 'data', { value: v })
                               }
@@ -1523,7 +1523,7 @@ export default function RuleFormPage() {
                             selectedExpose?.name === 'ir_code_to_send' ? (
                             // IR Remote Control - show learned commands selector
                             <Select
-                              value={String(result.data?.value || '')}
+                              value={String(result.data?.value ?? '')}
                               onValueChange={(v: string) =>
                                 updateResult(index, 'data', { value: v })
                               }
