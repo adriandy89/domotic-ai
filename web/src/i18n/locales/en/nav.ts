@@ -9,6 +9,24 @@ export const nav = {
   access: 'Access',
   activity: 'Activity',
   settings: 'Settings',
+  groups: {
+    home: 'Home',
+    automation: 'Automation',
+    insights: 'Insights',
+    admin: 'Administration',
+  },
+  more: 'More',
+  collapse: 'Collapse sidebar',
+  expand: 'Expand sidebar',
+  openMenu: 'Open menu',
+  closeMenu: 'Close menu',
+  mainNavigation: 'Main navigation',
+  mobileNavigation: 'Quick navigation',
+  userMenu: 'Account menu',
+  profile: 'Profile and settings',
+  appearance: 'Appearance',
+  skipToContent: 'Skip to content',
+  goHome: 'Go to dashboard',
 };
 
 export type NavNS = typeof nav;

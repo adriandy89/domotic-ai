@@ -30,10 +30,12 @@ import HomesWeatherCard from '../components/dashboard/HomesWeatherCard';
 import { useVisibleInterval } from '../hooks/useVisibleInterval';
 import { useWeatherStore } from '../store/useWeatherStore';
 import { usePricingStore } from '../store/usePricingStore';
+import { PageHeader } from '../components/layout/PageHeader';
+import { DashboardSkeleton } from '../components/ui/loading-skeletons';
 
 export default function DashboardPage() {
   const { t } = useTranslation();
-  const { homes, homeIds } = useHomesStore();
+  const { homes, homeIds, isLoading: homesLoading } = useHomesStore();
   const { devices, devicesData } = useDevicesStore();
 
   // Data is already fetched on auth - no need to refetch on page navigation.
@@ -168,16 +170,24 @@ export default function DashboardPage() {
     },
   ];
 
+  if (homesLoading && homeIds.length === 0) {
+    return (
+      <div className="space-y-6" aria-busy="true">
+        <PageHeader
+          title={t('dashboard.title')}
+          description={t('dashboard.subtitle')}
+        />
+        <DashboardSkeleton />
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <div>
-          <h2 className="text-3xl font-bold tracking-tight text-foreground">
-            {t('dashboard.title')}
-          </h2>
-          <p className="text-muted-foreground">{t('dashboard.subtitle')}</p>
-        </div>
-        <div className="flex items-center gap-2">
+      <PageHeader
+        title={t('dashboard.title')}
+        description={t('dashboard.subtitle')}
+        actions={
           <div
             className={`flex items-center gap-1 px-3 py-1.5 rounded-full ${sseService.isConnected() ? 'bg-success/10 text-success' : 'bg-destructive/10 text-destructive'}`}
           >
@@ -188,8 +198,8 @@ export default function DashboardPage() {
                 : t('common.disconnected')}
             </span>
           </div>
-        </div>
-      </div>
+        }
+      />
 
       {/* Summary Cards Row */}
       <div className="grid gap-4 md:grid-cols-3">

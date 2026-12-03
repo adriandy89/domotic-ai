@@ -68,6 +68,13 @@ export const common = {
     'Are you sure you want to delete "{{name}}"? This action cannot be undone.',
 
   themeMenu: 'Theme',
+  errorBoundary: {
+    title: 'Something went wrong',
+    description:
+      'This part of the page failed to load. You can try again or go back to the dashboard.',
+    retry: 'Try again',
+    home: 'Go to dashboard',
+  },
   themeMode: {
     light: 'Light',
     dark: 'Dark',

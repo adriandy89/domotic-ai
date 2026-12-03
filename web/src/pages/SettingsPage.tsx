@@ -21,6 +21,7 @@ import {
   TabsTrigger,
 } from '../components/ui/tabs';
 import { useAuthStore } from '../store/useAuthStore';
+import { PageHeader } from '../components/layout/PageHeader';
 
 const TABS = [
   'general',
@@ -44,15 +45,11 @@ export default function SettingsPage() {
   const providersRef = useRef<HTMLDivElement>(null);
 
   return (
-    <div className="container max-w-4xl mx-auto space-y-3 py-1">
-      <div className="flex items-center justify-between">
-        <div>
-          <h2 className="text-3xl font-bold tracking-tight text-foreground">
-            {t('settings.title')}
-          </h2>
-          <p className="text-muted-foreground">{t('settings.subtitle')}</p>
-        </div>
-      </div>
+    <div className="max-w-4xl mx-auto space-y-4">
+      <PageHeader
+        title={t('settings.title')}
+        description={t('settings.subtitle')}
+      />
 
       <Separator />
 

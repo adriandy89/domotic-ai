@@ -1,8 +1,15 @@
-import * as React from 'react';
-import { createPortal } from 'react-dom';
+import * as DialogPrimitive from '@radix-ui/react-dialog';
 import { X } from 'lucide-react';
+import * as React from 'react';
+import { useTranslation } from 'react-i18next';
 import { cn } from '../../lib/utils';
 import { Button } from './button';
+
+/*
+ * Modal dialog on Radix (focus trap, Escape, scroll lock, aria-modal,
+ * labelled by DialogTitle) behind the original API:
+ * <Dialog open onOpenChange><DialogContent onClose>…</DialogContent></Dialog>.
+ */
 
 interface DialogProps {
   open: boolean;
@@ -10,62 +17,76 @@ interface DialogProps {
   children: React.ReactNode;
 }
 
-const Dialog: React.FC<DialogProps> = ({ open, onOpenChange, children }) => {
-  React.useEffect(() => {
-    if (open) {
-      document.body.style.overflow = 'hidden';
-    } else {
-      document.body.style.overflow = 'unset';
+/**
+ * The element focused before the dialog opened. Dialogs here are controlled
+ * (no Radix Trigger), so Radix has nothing to return focus to on close.
+ */
+const ReturnFocusContext =
+  React.createContext<React.RefObject<HTMLElement | null> | null>(null);
+
+function Dialog({ open, onOpenChange, children }: DialogProps) {
+  const returnFocus = React.useRef<HTMLElement | null>(null);
+  // Layout effect: runs before Radix moves focus into the dialog.
+  React.useLayoutEffect(() => {
+    if (open && document.activeElement instanceof HTMLElement) {
+      returnFocus.current = document.activeElement;
     }
-    return () => {
-      document.body.style.overflow = 'unset';
-    };
   }, [open]);
-
-  if (!open) return null;
-
-  // Use portal to render outside the DOM hierarchy
-  return createPortal(
-    <div className="fixed inset-0 z-[100]">
-      <div
-        className="fixed inset-0 bg-black/50 backdrop-blur-sm"
-        onClick={() => onOpenChange(false)}
-      />
-      <div className="fixed inset-0 flex items-center justify-center p-4">
-        <div className="relative z-[101]">{children}</div>
-      </div>
-    </div>,
-    document.body,
+  return (
+    <ReturnFocusContext.Provider value={returnFocus}>
+      <DialogPrimitive.Root open={open} onOpenChange={onOpenChange}>
+        {children}
+      </DialogPrimitive.Root>
+    </ReturnFocusContext.Provider>
   );
-};
+}
 
 const DialogContent = React.forwardRef<
-  HTMLDivElement,
-  React.HTMLAttributes<HTMLDivElement> & { onClose?: () => void }
->(({ className, children, onClose, ...props }, ref) => (
-  <div
-    ref={ref}
-    className={cn(
-      'relative grid w-full max-w-lg gap-4 border border-border bg-card p-6 shadow-lg duration-200 sm:rounded-lg max-h-[90vh] overflow-y-auto',
-      className,
-    )}
-    onClick={(e) => e.stopPropagation()}
-    {...props}
-  >
-    {children}
-    {onClose && (
-      <Button
-        variant="ghost"
-        size="icon"
-        className="absolute right-4 top-4 rounded-sm opacity-70 ring-offset-background transition-opacity hover:opacity-100"
-        onClick={onClose}
-      >
-        <X className="h-4 w-4" />
-        <span className="sr-only">Close</span>
-      </Button>
-    )}
-  </div>
-));
+  React.ElementRef<typeof DialogPrimitive.Content>,
+  React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content> & {
+    /** Shows a close (X) button that calls this. */
+    onClose?: () => void;
+  }
+>(({ className, children, onClose, onCloseAutoFocus, ...props }, ref) => {
+  const { t } = useTranslation();
+  const returnFocus = React.useContext(ReturnFocusContext);
+  return (
+    <DialogPrimitive.Portal>
+      <DialogPrimitive.Overlay className="fixed inset-0 z-[100] bg-black/50 backdrop-blur-sm data-[state=open]:animate-in data-[state=open]:fade-in-0" />
+      <div className="pointer-events-none fixed inset-0 z-[100] flex items-center justify-center p-4">
+        <DialogPrimitive.Content
+          ref={ref}
+          className={cn(
+            'pointer-events-auto relative grid w-full max-w-lg gap-4 border border-border bg-card p-6 shadow-lg sm:rounded-lg max-h-[90vh] overflow-y-auto',
+            'focus:outline-none data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95',
+            className,
+          )}
+          onCloseAutoFocus={(event) => {
+            onCloseAutoFocus?.(event);
+            const target = returnFocus?.current;
+            if (event.defaultPrevented || !target?.isConnected) return;
+            event.preventDefault();
+            target.focus();
+          }}
+          {...props}
+        >
+          {children}
+          {onClose && (
+            <Button
+              variant="ghost"
+              size="icon"
+              className="absolute right-4 top-4 rounded-sm opacity-70 ring-offset-background transition-opacity hover:opacity-100"
+              onClick={onClose}
+              aria-label={t('common.close')}
+            >
+              <X className="h-4 w-4" />
+            </Button>
+          )}
+        </DialogPrimitive.Content>
+      </div>
+    </DialogPrimitive.Portal>
+  );
+});
 DialogContent.displayName = 'DialogContent';
 
 const DialogHeader = ({
@@ -97,10 +118,10 @@ const DialogFooter = ({
 DialogFooter.displayName = 'DialogFooter';
 
 const DialogTitle = React.forwardRef<
-  HTMLHeadingElement,
-  React.HTMLAttributes<HTMLHeadingElement>
+  React.ElementRef<typeof DialogPrimitive.Title>,
+  React.ComponentPropsWithoutRef<typeof DialogPrimitive.Title>
 >(({ className, ...props }, ref) => (
-  <h2
+  <DialogPrimitive.Title
     ref={ref}
     className={cn(
       'text-lg font-semibold leading-none tracking-tight text-foreground',
@@ -112,10 +133,10 @@ const DialogTitle = React.forwardRef<
 DialogTitle.displayName = 'DialogTitle';
 
 const DialogDescription = React.forwardRef<
-  HTMLParagraphElement,
-  React.HTMLAttributes<HTMLParagraphElement>
+  React.ElementRef<typeof DialogPrimitive.Description>,
+  React.ComponentPropsWithoutRef<typeof DialogPrimitive.Description>
 >(({ className, ...props }, ref) => (
-  <p
+  <DialogPrimitive.Description
     ref={ref}
     className={cn('text-sm text-muted-foreground', className)}
     {...props}
@@ -126,8 +147,8 @@ DialogDescription.displayName = 'DialogDescription';
 export {
   Dialog,
   DialogContent,
-  DialogHeader,
-  DialogFooter,
-  DialogTitle,
   DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
 };

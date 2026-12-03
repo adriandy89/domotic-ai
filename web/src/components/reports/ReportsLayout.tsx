@@ -12,6 +12,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { cn } from '../../lib/utils';
+import { PageHeader } from '../layout/PageHeader';
 
 const TABS = [
   { to: '/reports/energy', key: 'energy', icon: Zap },
@@ -28,15 +29,11 @@ export default function ReportsLayout() {
   const { t } = useTranslation();
   return (
     <div className="space-y-6">
-      <div className="flex items-start justify-between">
-        <div>
-          <h2 className="text-3xl font-bold tracking-tight text-foreground">
-            {t('reports.title')}
-          </h2>
-          <p className="text-muted-foreground mt-1">{t('reports.subtitle')}</p>
-        </div>
-        <Activity className="w-8 h-8 text-primary" />
-      </div>
+      <PageHeader
+        icon={Activity}
+        title={t('reports.title')}
+        description={t('reports.subtitle')}
+      />
       <div className="flex flex-wrap gap-1 border-b border-border">
         {TABS.map((tab) => {
           const Icon = tab.icon;

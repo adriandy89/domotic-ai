@@ -9,24 +9,19 @@ import { Activity } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useActivityStore } from '../store/useActivityStore';
 import { formatDate } from '../lib/format';
+import { PageHeader } from '../components/layout/PageHeader';
 
 export default function ActivityPage() {
   const { t } = useTranslation();
   const { events } = useActivityStore();
 
   return (
-    <div className="container max-w-4xl mx-auto space-y-8 py-8">
-      <div className="flex items-center justify-between">
-        <div>
-          <h2 className="text-3xl font-bold tracking-tight text-foreground">
-            {t('activity.title')}
-          </h2>
-          <p className="text-muted-foreground">{t('activity.subtitle')}</p>
-        </div>
-        <div className="p-3 bg-primary/10 rounded-full">
-          <Activity className="h-8 w-8 text-primary" />
-        </div>
-      </div>
+    <div className="max-w-4xl mx-auto space-y-6">
+      <PageHeader
+        icon={Activity}
+        title={t('activity.title')}
+        description={t('activity.subtitle')}
+      />
 
       <Card className="bg-card/40 border-border h-[calc(100vh-250px)] flex flex-col">
         <CardHeader>

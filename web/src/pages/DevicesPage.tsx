@@ -9,6 +9,8 @@ import DeviceCard from '../components/device/DeviceCard';
 import { Card, CardContent } from '../components/ui/card';
 import { cn } from '../lib/utils';
 import { getDeviceExposes } from '../lib/device-capabilities';
+import { PageHeader } from '../components/layout/PageHeader';
+import { DevicesSkeleton } from '../components/ui/loading-skeletons';
 
 // Count of user-facing (non-diagnostic) properties — used to order the grid.
 function countMainExposes(device: Device): number {
@@ -19,7 +21,7 @@ function countMainExposes(device: Device): number {
 
 export default function DevicesPage() {
   const { t } = useTranslation();
-  const { homes, homeIds } = useHomesStore();
+  const { homes, homeIds, isLoading: homesLoading } = useHomesStore();
   const { devices, devicesByHome, devicesData } = useDevicesStore();
 
   // Data is already fetched on auth - no need to refetch on page navigation
@@ -114,43 +116,38 @@ export default function DevicesPage() {
 
   return (
     <div className="space-y-6">
-      {/* Header */}
-      <div className="flex items-center justify-between">
-        <div>
-          <h2 className="text-3xl font-bold tracking-tight text-foreground">
-            {t('devices.title')}
-          </h2>
-          <p className="text-muted-foreground">
-            {t('devices.subtitle', {
-              count: totalDevices,
-              homes: homeIds.length,
-            })}
-          </p>
-        </div>
-
-        {/* Stats badges */}
-        <div className="flex items-center gap-3">
-          <div className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-success/10 text-success">
-            <Wifi className="h-4 w-4" />
-            <span className="text-sm font-medium">
-              {t('devices.online', { count: connectedHomes })}
-            </span>
-          </div>
-          {homeIds.length - connectedHomes > 0 && (
-            <div className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-destructive/10 text-destructive">
-              <WifiOff className="h-4 w-4" />
+      <PageHeader
+        title={t('devices.title')}
+        description={t('devices.subtitle', {
+          count: totalDevices,
+          homes: homeIds.length,
+        })}
+        actions={
+          <div className="flex items-center gap-3">
+            <div className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-success/10 text-success">
+              <Wifi className="h-4 w-4" />
               <span className="text-sm font-medium">
-                {t('devices.offline', {
-                  count: homeIds.length - connectedHomes,
-                })}
+                {t('devices.online', { count: connectedHomes })}
               </span>
             </div>
-          )}
-        </div>
-      </div>
+            {homeIds.length - connectedHomes > 0 && (
+              <div className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-destructive/10 text-destructive">
+                <WifiOff className="h-4 w-4" />
+                <span className="text-sm font-medium">
+                  {t('devices.offline', {
+                    count: homeIds.length - connectedHomes,
+                  })}
+                </span>
+              </div>
+            )}
+          </div>
+        }
+      />
+
+      {homesLoading && homeIds.length === 0 && <DevicesSkeleton />}
 
       {/* Empty state */}
-      {homeGroups.length === 0 && (
+      {!(homesLoading && homeIds.length === 0) && homeGroups.length === 0 && (
         <Card className="bg-card/40 border-border">
           <CardContent className="flex flex-col items-center justify-center py-12">
             <Search className="h-12 w-12 text-muted-foreground/50 mb-4" />

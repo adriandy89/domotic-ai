@@ -81,6 +81,18 @@ Done notes:
 5. Mobile bottom nav. The drawer closes on Escape and on backdrop tap. The chat bubble sits above the bottom nav.
 6. Skeletons for the dashboard and devices on first load.
 
+Done notes:
+- Select, Dialog, Tabs and Switch run on Radix behind the old API. Dialogs
+  return focus to the element that opened them (they are controlled, so Radix
+  has no Trigger to go back to). `lib/select-label` was removed: Radix shows
+  the selected item's label itself.
+- The app uses `<Routes>`, not a data router, so `errorElement` does not
+  apply: an `ErrorBoundary` wraps the whole app and each page (reset on
+  route change).
+- `PageHeader` is used by the list pages (dashboard, homes, devices, rules,
+  schedules, appliances, reports, activity, access, settings). The form and
+  detail pages keep their own header with a back button and a single h1.
+
 ## Branch 4 — `feat/web-dashboard-devices`
 
 1. Dashboard:

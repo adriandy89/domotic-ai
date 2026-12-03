@@ -336,7 +336,7 @@ export default function AIChatbox() {
         // Hidden panel stays mounted for the transition: keep it out of the tab order.
         inert={!isOpen}
         className={cn(
-          'fixed bottom-24 right-6 z-50 w-[360px] max-w-[calc(100vw-2rem)] transition-all duration-300 ease-out',
+          'fixed bottom-36 right-4 md:bottom-24 md:right-6 z-50 w-[360px] max-w-[calc(100vw-2rem)] transition-all duration-300 ease-out',
           isOpen
             ? 'opacity-100 translate-y-0 pointer-events-auto'
             : 'opacity-0 translate-y-4 pointer-events-none',
@@ -557,7 +557,7 @@ export default function AIChatbox() {
       <button
         onClick={() => setIsOpen(!isOpen)}
         className={cn(
-          'fixed bottom-6 right-6 z-50 w-14 h-14 rounded-full shadow-lg transition-all duration-300 ease-out',
+          'fixed bottom-20 right-4 md:bottom-6 md:right-6 z-50 w-14 h-14 rounded-full shadow-lg transition-all duration-300 ease-out',
           'bg-linear-to-r from-primary to-brand-to hover:from-primary/90 hover:to-brand-to/90',
           'flex items-center justify-center',
           'hover:scale-105 hover:shadow-xl hover:shadow-primary/25',

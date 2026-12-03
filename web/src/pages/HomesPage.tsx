@@ -5,6 +5,7 @@ import { useHomesStore } from '../store/useHomesStore';
 import { Wifi, WifiOff, Home as HomeIcon } from 'lucide-react';
 import { Badge } from '../components/ui/badge';
 import { useDevicesStore } from '../store/useDevicesStore';
+import { PageHeader } from '../components/layout/PageHeader';
 
 export default function HomesPage() {
   const { t } = useTranslation();
@@ -23,10 +24,8 @@ export default function HomesPage() {
   }
 
   return (
-    <div className="space-y-6 p-6">
-      <div className="flex items-center justify-between">
-        <h1 className="text-3xl font-bold tracking-tight">{t('homes.title')}</h1>
-      </div>
+    <div className="space-y-6">
+      <PageHeader title={t('homes.title')} />
 
       {homeIds.length === 0 ? (
         <div className="text-center py-12 text-muted-foreground">

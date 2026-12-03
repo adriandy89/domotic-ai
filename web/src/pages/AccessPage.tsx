@@ -19,6 +19,7 @@ import HomesTable from '../components/access/HomesTable';
 import DevicesTable from '../components/access/DevicesTable';
 import UsersTable from '../components/access/UsersTable';
 import { useHomesStore } from '../store/useHomesStore';
+import { PageHeader } from '../components/layout/PageHeader';
 
 interface HomeStatistics {
   totalHomes: number;
@@ -133,14 +134,10 @@ export default function AccessPage() {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex items-center justify-between">
-        <div>
-          <h2 className="text-3xl font-bold tracking-tight text-foreground">
-            {t('access.title')}
-          </h2>
-          <p className="text-muted-foreground">{t('access.subtitle')}</p>
-        </div>
-      </div>
+      <PageHeader
+        title={t('access.title')}
+        description={t('access.subtitle')}
+      />
 
       {/* Summary Cards */}
       <div className="grid gap-4 md:grid-cols-3">
