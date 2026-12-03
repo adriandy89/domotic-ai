@@ -54,8 +54,8 @@ Spec: `docs/superpowers/specs/2026-12-03-web-visual-themes-design.md`.
 Done notes:
 - `ui/dropdown-menu` moved to Radix here (pulled forward from branch 3): the
   theme menu sits at the bottom of the sidebar and needs collision-aware
-  placement and keyboard support. Same controlled API, so the access tables
-  did not change.
+  placement and keyboard support. Same controlled API at first; the access
+  tables' row menus later became uncontrolled (see review fixes).
 - `ui/segmented-control` and `lib/roving` (arrow-key radio groups, tested)
   were added here for the Appearance tab; branch 3 reuses them.
 - `--default-border-width: var(--border-w)` makes every `border` follow the
@@ -65,6 +65,17 @@ Done notes:
 - Kept on purpose: third-party brand colours (GitHub/Google/Microsoft/Telegram),
   black modal scrims, colour-picker presets in `Feature.tsx`. Floor-plan
   markers are redesigned in branch 5.
+- Review fixes (committed on branch 4):
+  - The access tables' row menus are uncontrolled now. With one shared
+    `openMenuId`, opening row B closed row A through its prop, so A sent focus
+    back to its trigger. B's DismissableLayer saw that as a focus-outside and
+    closed too, leaving no menu open.
+  - The report pages use state tokens.
+  - The mobile drawer closes on any navigation (`location.key`), including
+    "More styles…" from /settings.
+  - The Appearance previews are labelled per card.
+  - Known limitation: a dialog opened from a menu item returns focus to
+    `body` on Escape (the item it came from no longer exists).
 
 ## Branch 3 — `feat/web-layout`
 
@@ -128,6 +139,26 @@ Done notes:
   tariff is saved again.
 - Command sending moved to `lib/device-commands` (shared by Devices and the
   dashboard). The grid uses `items-start` so cards keep their own height.
+- Security review fixes:
+  - **Quick toggles.** A quick toggle needs one of the following:
+    - zigbee: the `state` of a light/switch/fan wrapper, or a top-level `state`;
+    - HA: a component whose platform is `switch`, `light` or `fan`.
+
+    Anything that looks like a lock, alarm, siren, door, gate or valve is
+    refused. That covers LOCK/UNLOCK payloads in any case, and en/es/fr names
+    in the expose name, property and label. A state read under a wrapper
+    property is also refused, because it would be written elsewhere.
+  - HA `door/window/opening/garage_door`, `moisture` and `motion` classes map
+    to contact, leak and occupancy, so the security card sees them.
+  - `?q=` is capped at 100 characters and 10 distinct words.
+  - Favourites skip `__proto__`, keep at most 100 ids and resolve own keys only.
+- Open (not in this round):
+  - The command endpoint does not check home membership (pre-existing, listed
+    in `docs/status/2026-11-04-revision.md`).
+  - A generic relay wired to a gate cannot be told apart. Failing closed for
+    it needs a per-device "no quick control" flag stored on the server.
+  - The full card's switch for locks has no confirmation step.
+  - Offline security sensors are not shown as "unknown".
 
 ## Branch 5 — `feat/web-homes-plan`
 

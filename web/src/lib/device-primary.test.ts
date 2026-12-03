@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { getKeyReadings, getPrimaryToggle } from './device-primary';
 import { bin, haDevice, num, zigbeeDevice } from '../test/device-fixtures';
+import type { DeviceExpose } from '../store/useDevicesStore';
 
 const light = (features = [bin('state', 'ON', 'OFF', 7)]) => ({
   type: 'light',
@@ -28,11 +29,10 @@ describe('getPrimaryToggle', () => {
     expect(getPrimaryToggle(device, {})?.isOn).toBeNull();
   });
 
-  it('reads the value nested under a composite property', () => {
+  it('returns null when the state is nested under a wrapper property', () => {
+    // It is read from `light_l1.state` but would be written as `state`.
     const device = zigbeeDevice('d1', [{ ...light(), property: 'light_l1' }]);
-    expect(getPrimaryToggle(device, { light_l1: { state: 'ON' } })?.isOn).toBe(
-      true,
-    );
+    expect(getPrimaryToggle(device, { light_l1: { state: 'ON' } })).toBeNull();
   });
 
   it('ignores settable binaries that are not the main state (child lock…)', () => {
@@ -80,6 +80,61 @@ describe('getPrimaryToggle', () => {
   it('skips an HA lock', () => {
     const device = haDevice('d2', { door: { p: 'lock' } });
     expect(getPrimaryToggle(device, {})).toBeNull();
+  });
+
+  it.each([
+    ['ON/OFF payloads', { front: { p: 'lock', pl_on: 'ON', pl_off: 'OFF' } }],
+    ['boolean payloads', { entry: { p: 'lock', pl_on: true, pl_off: false } }],
+    ['lowercase payloads', { entry: { p: 'lock', pl_on: 'lock' } }],
+  ])('never offers an HA lock with %s', (_, cmps) => {
+    expect(getPrimaryToggle(haDevice('d2', cmps), {})).toBeNull();
+  });
+
+  it.each([
+    'siren',
+    'alarm',
+    'garage_door',
+    'gate',
+    'arm_away',
+    'alarma',
+    'Sirène',
+    'Portón',
+    'cerradura',
+  ])('never offers an HA relay named %s', (objectId) => {
+    const device = haDevice('d2', { [objectId]: { p: 'switch' } });
+    expect(getPrimaryToggle(device, {})).toBeNull();
+  });
+
+  it('checks the component label too, and only whole short words', () => {
+    const labelled = haDevice('d2', {
+      relay: { p: 'switch', name: 'Front door' },
+    });
+    expect(getPrimaryToggle(labelled, {})).toBeNull();
+    const outdoor = haDevice('d2', { outdoor_light: { p: 'light' } });
+    expect(getPrimaryToggle(outdoor, {})?.property).toBe('outdoor_light');
+  });
+
+  it('never offers the state of a zigbee lock, whatever its values', () => {
+    const device = zigbeeDevice('d1', [
+      {
+        type: 'lock',
+        name: 'door_lock',
+        property: '',
+        label: 'Door lock',
+        access: 7,
+        features: [bin('state', 'ON', 'OFF', 7)],
+      },
+    ]);
+    expect(getPrimaryToggle(device, { state: 'ON' })).toBeNull();
+  });
+
+  it('tolerates a malformed expose without a name', () => {
+    const nameless = { ...bin('state', 'ON', 'OFF', 7), name: undefined };
+    const device = zigbeeDevice('d1', [
+      nameless as unknown as DeviceExpose,
+      bin('state', 'ON', 'OFF', 7),
+    ]);
+    expect(() => getPrimaryToggle(device, { state: 'ON' })).not.toThrow();
   });
 });
 
@@ -135,6 +190,24 @@ describe('getKeyReadings', () => {
       key: 'temperature',
       value: 21.5,
     });
+  });
+
+  it('reads HA door, motion and moisture classes as contact, occupancy, leak', () => {
+    const device = haDevice('d2', {
+      sink: { p: 'binary_sensor', device_class: 'moisture' },
+      hall: { p: 'binary_sensor', device_class: 'motion' },
+      balcony: { p: 'binary_sensor', device_class: 'door' },
+    });
+    const on = { balcony: 'ON', hall: 'ON', sink: 'ON' };
+    expect(getKeyReadings(device, on)).toEqual([
+      { kind: 'binary', key: 'contact', property: 'balcony', active: true },
+      { kind: 'binary', key: 'occupancy', property: 'hall', active: true },
+      { kind: 'binary', key: 'water_leak', property: 'sink', active: true },
+    ]);
+    const off = { balcony: 'OFF', hall: 'OFF', sink: 'OFF' };
+    expect(
+      getKeyReadings(device, off).map((r) => r.kind === 'binary' && r.active),
+    ).toEqual([false, false, false]);
   });
 
   it('limits the number of readings', () => {

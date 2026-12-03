@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  MAX_SEARCH_LENGTH,
   NO_FILTERS,
   activeFilterCount,
   deviceCategory,
@@ -124,6 +125,13 @@ describe('filterDevices', () => {
   it('combines filters', () => {
     expect(ids({ homeId: 'h1', query: 'tv' })).toEqual(['plug']);
   });
+
+  it('uses at most the first ten distinct words', () => {
+    expect(ids({ query: 'puerta '.repeat(5000) })).toEqual(['door']);
+    expect(ids({ query: 'puerta balcon puerta balcon zzz' })).toEqual([]);
+    const words = 'puerta balcon p u e r t a b c'; // ten distinct words
+    expect(ids({ query: `${words} zzz` })).toEqual(['door']);
+  });
 });
 
 describe('parseDeviceFilters / writeDeviceFilters', () => {
@@ -137,6 +145,13 @@ describe('parseDeviceFilters / writeDeviceFilters', () => {
       category: 'lights',
       status: 'offline',
     });
+  });
+
+  it('caps the search text', () => {
+    const params = new URLSearchParams({ q: 'a'.repeat(10_000) });
+    expect(parseDeviceFilters(params, []).query).toHaveLength(
+      MAX_SEARCH_LENGTH,
+    );
   });
 
   it('falls back to "all" for unknown values', () => {

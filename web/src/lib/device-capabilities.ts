@@ -200,6 +200,20 @@ function haComponentToExpose(
   }
 }
 
+/** The HA platform (`switch`, `lock`…) of one HA-discovery component. */
+export function haPlatformOf(
+  device: Device,
+  objectId: string,
+): string | undefined {
+  const cmps = device.attributes?.config?.cmps;
+  if (!isHaDevice(device) || !cmps || !Object.hasOwn(cmps, objectId))
+    return undefined;
+  const component = cmps[objectId];
+  if (!component || typeof component !== 'object') return undefined;
+  const platform = expand(component).platform;
+  return typeof platform === 'string' ? platform : undefined;
+}
+
 /** Derive `DeviceExpose[]` from an HA-discovery raw config. */
 function deriveHaExposes(config: HaRawConfig | undefined): DeviceExpose[] {
   if (!config?.cmps) return [];

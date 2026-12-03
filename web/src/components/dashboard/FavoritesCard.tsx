@@ -2,6 +2,7 @@ import { Star } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import { getDeviceIcon } from '../../lib/device-capabilities';
+import { pinnedDevices } from '../../lib/favorites';
 import { cn } from '../../lib/utils';
 import { useDevicesStore } from '../../store/useDevicesStore';
 import { useFavorites } from '../../store/useFavoritesStore';
@@ -29,7 +30,7 @@ export function FavoritesCard({ onCommand, className }: FavoritesCardProps) {
   const devicesData = useDevicesStore((s) => s.devicesData);
   const homes = useHomesStore((s) => s.homes);
   // Favourites whose device was removed (or isn't loaded yet) are skipped.
-  const pinned = ids.map((id) => devices[id]).filter(Boolean);
+  const pinned = pinnedDevices(ids, devices);
 
   return (
     <Card className={cn('bg-card/40', className)}>

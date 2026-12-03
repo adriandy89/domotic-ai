@@ -2,6 +2,7 @@ import type { Device, DeviceExpose } from '../store/useDevicesStore';
 import {
   FeatureAccessMode,
   getDeviceExposes,
+  haPlatformOf,
   isHaDevice,
 } from './device-capabilities';
 
@@ -52,6 +53,10 @@ export type ReadingKey = (typeof READING_KEYS)[number];
 interface Leaf {
   expose: DeviceExpose;
   value: unknown;
+  /** Type of the nearest wrapper (`light`, `lock`…); undefined at top level. */
+  wrapper?: string;
+  /** Read under a wrapper's property (`light_l1.state`). */
+  nested: boolean;
 }
 
 const isRecord = (v: unknown): v is Record<string, unknown> =>
@@ -67,17 +72,25 @@ function leaves(
   exposes: DeviceExpose[],
   data: Record<string, unknown>,
   out: Leaf[] = [],
+  wrapper?: string,
+  nested = false,
 ): Leaf[] {
   for (const expose of exposes) {
     if (expose.features && expose.features.length > 0) {
       if (expose.type === 'composite') continue;
-      const nested =
+      const inner =
         expose.property && isRecord(data[expose.property])
           ? (data[expose.property] as Record<string, unknown>)
           : data;
-      leaves(expose.features, nested, out);
+      leaves(
+        expose.features,
+        inner,
+        out,
+        expose.type,
+        nested || Boolean(expose.property),
+      );
     } else {
-      out.push({ expose, value: data[expose.property] });
+      out.push({ expose, value: data[expose.property], wrapper, nested });
     }
   }
   return out;
@@ -90,14 +103,70 @@ function binaryIsOn(expose: DeviceExpose, value: unknown): boolean {
     : value === true || value === 'ON';
 }
 
-const isLockLike = (e: DeviceExpose) =>
-  e.value_on === 'LOCK' || e.name.toLowerCase().includes('lock');
+/** Zigbee wrappers and HA platforms whose binary is a plain on/off. */
+const TOGGLE_KINDS = new Set(['switch', 'light', 'fan']);
+
+const LOCK_VALUES = new Set(['LOCK', 'UNLOCK', 'LOCKED', 'UNLOCKED']);
+
+/** Accent-free fragments that name a safety actuator (en/es/fr). */
+const SAFETY_TERMS = [
+  'lock',
+  'alarm',
+  'siren',
+  'sirena',
+  'sirene',
+  'alarma',
+  'alarme',
+  'garage',
+  'garaje',
+  'cerradura',
+  'cerrojo',
+  'serrure',
+  'verrou',
+  'portail',
+  'porton',
+  'puerta',
+  'valve',
+  'valvula',
+  'vanne',
+];
+
+/** Short ones count only as whole words: "outdoor" is not a door. */
+const SAFETY_WORDS = new Set(['arm', 'disarm', 'door', 'gate', 'porte']);
+
+const plainText = (text: string) =>
+  text
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/\p{Diacritic}/gu, '');
 
 /**
- * The one switch a quick control can flip, or null. Zigbee only offers its
- * main `state`; HA-discovery switches are named freely, so any settable
- * binary counts there. Locks are never offered (fail closed), and when there
- * is more than one candidate (multi-gang) the choice is ambiguous: null.
+ * A lock, alarm, siren, door, gate or valve, judged by its payloads and
+ * names. A heuristic: a generic relay wired to a gate cannot be told apart.
+ */
+function isSafetyActuator(expose: DeviceExpose): boolean {
+  const payloads = [expose.value_on, expose.value_off].map((v) =>
+    String(v ?? '').toUpperCase(),
+  );
+  if (payloads.some((p) => LOCK_VALUES.has(p))) return true;
+  const text = plainText(
+    [expose.name, expose.property, expose.label]
+      .map((v) => String(v ?? ''))
+      .join(' '),
+  );
+  return (
+    SAFETY_TERMS.some((term) => text.includes(term)) ||
+    text.split(/[^a-z0-9]+/).some((word) => SAFETY_WORDS.has(word))
+  );
+}
+
+/**
+ * The one switch a quick control can flip, or null. Zigbee only offers the
+ * `state` of a light/switch/fan; HA-discovery switches are named freely, so
+ * any settable binary of a switch/light/fan component counts there. Locks,
+ * alarms, sirens, doors and gates are never offered (fail closed), nor a
+ * state read under a wrapper property (it would be written elsewhere). When
+ * more than one candidate is left (multi-gang) the choice is ambiguous: null.
  */
 export function getPrimaryToggle(
   device: Device,
@@ -105,12 +174,16 @@ export function getPrimaryToggle(
 ): PrimaryToggle | null {
   const ha = isHaDevice(device);
   const candidates = leaves(getDeviceExposes(device), data).filter(
-    ({ expose }) =>
+    ({ expose, wrapper, nested }) =>
       expose.type === 'binary' &&
       (expose.access & FeatureAccessMode.SET) !== 0 &&
       expose.category !== 'diagnostic' &&
-      !isLockLike(expose) &&
-      (ha || expose.name === 'state'),
+      !nested &&
+      (ha
+        ? TOGGLE_KINDS.has(haPlatformOf(device, expose.property) ?? '')
+        : expose.name === 'state' &&
+          (wrapper === undefined || TOGGLE_KINDS.has(wrapper))) &&
+      !isSafetyActuator(expose),
   );
   if (candidates.length !== 1) return null;
   const { expose, value } = candidates[0];
@@ -123,9 +196,24 @@ export function getPrimaryToggle(
   };
 }
 
+/** HA device classes that mean one of the reading keys. */
+const DEVICE_CLASS_KEYS = new Map<string, ReadingKey>([
+  ['door', 'contact'],
+  ['window', 'contact'],
+  ['opening', 'contact'],
+  ['garage_door', 'contact'],
+  ['moisture', 'water_leak'],
+  ['motion', 'occupancy'],
+]);
+
 function readingKey(expose: DeviceExpose): ReadingKey | undefined {
   const names = [expose.name, expose.property, expose.device_class];
-  return READING_KEYS.find((key) => names.includes(key));
+  return (
+    READING_KEYS.find((key) => names.includes(key)) ??
+    (expose.device_class
+      ? DEVICE_CLASS_KEYS.get(expose.device_class)
+      : undefined)
+  );
 }
 
 /**

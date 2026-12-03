@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import {
   DEVICE_CATEGORIES,
   DEVICE_STATUSES,
+  MAX_SEARCH_LENGTH,
   NO_FILTERS,
   activeFilterCount,
   type DeviceFilters,
@@ -62,6 +63,7 @@ export function DevicesToolbar({
             id={searchId}
             type="search"
             value={filters.query}
+            maxLength={MAX_SEARCH_LENGTH}
             onChange={(e) => set({ query: e.target.value })}
             onKeyDown={(e) => {
               if (e.key === 'Escape' && filters.query) {

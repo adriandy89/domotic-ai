@@ -29,6 +29,12 @@ export interface DeviceFilters {
   status: DeviceStatus | 'all';
 }
 
+/** Longest search text read from the URL or typed. */
+export const MAX_SEARCH_LENGTH = 100;
+
+/** Words of the query that count; a pasted wall of text stays cheap. */
+const MAX_SEARCH_WORDS = 10;
+
 export const NO_FILTERS: DeviceFilters = {
   query: '',
   homeId: 'all',
@@ -118,7 +124,9 @@ export function filterDevices(
   devicesData: Record<string, DeviceData>,
   filters: DeviceFilters,
 ): Device[] {
-  const words = normalizeSearch(filters.query).split(' ').filter(Boolean);
+  const words = [
+    ...new Set(normalizeSearch(filters.query).split(' ').filter(Boolean)),
+  ].slice(0, MAX_SEARCH_WORDS);
   return devices.filter((device) => {
     if (filters.homeId !== 'all' && device.home_id !== filters.homeId)
       return false;
@@ -162,7 +170,7 @@ export function parseDeviceFilters(
   homeIds: readonly string[],
 ): DeviceFilters {
   return {
-    query: params.get(PARAM.query) ?? '',
+    query: (params.get(PARAM.query) ?? '').slice(0, MAX_SEARCH_LENGTH),
     homeId: oneOf(params.get(PARAM.homeId), homeIds),
     category: oneOf(params.get(PARAM.category), DEVICE_CATEGORIES),
     status: oneOf(params.get(PARAM.status), DEVICE_STATUSES),

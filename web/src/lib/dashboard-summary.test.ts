@@ -76,6 +76,23 @@ describe('securityIssues', () => {
   it('ignores devices that have not reported', () => {
     expect(securityIssues([door], {})).toEqual([]);
   });
+
+  it('understands HA door and moisture sensors', () => {
+    const balcony = haDevice('balcony', {
+      contact: { p: 'binary_sensor', device_class: 'door' },
+    });
+    const sink = haDevice('sink', {
+      leak: { p: 'binary_sensor', device_class: 'moisture' },
+    });
+    const issues = securityIssues(
+      [balcony, sink],
+      dataOf({ balcony: { contact: 'ON' }, sink: { leak: 'ON' } }),
+    );
+    expect(issues.map((i) => [i.device.id, i.kind])).toEqual([
+      ['sink', 'waterLeak'],
+      ['balcony', 'open'],
+    ]);
+  });
 });
 
 describe('comfortRange / comfortLevel', () => {
