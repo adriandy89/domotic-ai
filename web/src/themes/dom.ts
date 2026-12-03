@@ -40,8 +40,16 @@ function syncThemeColor(): void {
 }
 
 /**
+ * The latest theme requested while a view transition is pending. The
+ * transition's update runs a frame or more later, so a second request in
+ * between (a quick double click) must not be compared against the stale DOM.
+ */
+let pendingTarget: { mode: ResolvedMode; style: ThemeStyle } | null = null;
+
+/**
  * Set data-theme/data-style on <html>. With `animate`, cross-fade through the
- * View Transitions API when available and motion is allowed.
+ * View Transitions API when available and motion is allowed. The document
+ * always ends on the most recent request.
  */
 export function applyThemeToDocument(
   mode: ResolvedMode,
@@ -50,6 +58,12 @@ export function applyThemeToDocument(
 ): void {
   if (typeof document === 'undefined') return;
   const root = document.documentElement;
+
+  if (pendingTarget) {
+    // A transition is about to apply: retarget it to this request.
+    pendingTarget = { mode, style };
+    return;
+  }
   if (
     root.getAttribute('data-theme') === mode &&
     root.getAttribute('data-style') === style
@@ -57,18 +71,25 @@ export function applyThemeToDocument(
     syncThemeColor();
     return;
   }
-  const update = () => {
-    root.setAttribute('data-theme', mode);
-    root.setAttribute('data-style', style);
+
+  const apply = (target: { mode: ResolvedMode; style: ThemeStyle }) => {
+    root.setAttribute('data-theme', target.mode);
+    root.setAttribute('data-style', target.style);
     syncThemeColor();
   };
+
   if (
     animate &&
     typeof document.startViewTransition === 'function' &&
     !prefersReducedMotion()
   ) {
-    document.startViewTransition(update);
+    pendingTarget = { mode, style };
+    document.startViewTransition(() => {
+      const target = pendingTarget ?? { mode, style };
+      pendingTarget = null;
+      apply(target);
+    });
   } else {
-    update();
+    apply({ mode, style });
   }
 }

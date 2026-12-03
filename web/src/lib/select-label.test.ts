@@ -48,3 +48,13 @@ describe('findItemLabel', () => {
     expect(findItemLabel(t, 'es', isItem)).toBeUndefined();
   });
 });
+
+describe('findItemLabel (defensive)', () => {
+  it('returns undefined instead of throwing on non-node children', () => {
+    // e.g. <Trans>{{ name }}</Trans> interpolation objects inside a Select.
+    const odd = createElement(Content, null, {
+      name: 'x',
+    } as unknown as ReactNode);
+    expect(findItemLabel(odd, 'es', isItem)).toBeUndefined();
+  });
+});

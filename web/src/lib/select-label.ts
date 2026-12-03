@@ -10,6 +10,20 @@ export function findItemLabel(
   value: string,
   isItem: (type: unknown) => boolean,
 ): ReactNode | undefined {
+  try {
+    return walk(node, value, isItem);
+  } catch {
+    // Children.forEach throws on non-node children (plain objects, e.g. <Trans>
+    // interpolation): fall back to the raw value rather than break the render.
+    return undefined;
+  }
+}
+
+function walk(
+  node: ReactNode,
+  value: string,
+  isItem: (type: unknown) => boolean,
+): ReactNode | undefined {
   let found: ReactNode | undefined;
   Children.forEach(node, (child) => {
     if (found !== undefined || !isValidElement(child)) return;
@@ -19,7 +33,7 @@ export function findItemLabel(
       return;
     }
     if (props.children !== undefined) {
-      found = findItemLabel(props.children, value, isItem);
+      found = walk(props.children, value, isItem);
     }
   });
   return found;

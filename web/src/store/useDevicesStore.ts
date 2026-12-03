@@ -20,6 +20,8 @@ export interface DeviceExpose {
   value_max?: number;
   value_min?: number;
   value_step?: number;
+  // Protocol enums can also carry numbers at runtime (libs/models exposes:
+  // (string | number)[]); display helpers such as enumValueLabel accept any value.
   values?: string[];
   description?: string;
   features?: DeviceExpose[];

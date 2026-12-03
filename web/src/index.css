@@ -121,8 +121,9 @@
  * come from the theme (solid styles set alpha 100% and blur 0). */
 @utility surface {
   background-color: color-mix(in oklab, var(--card) var(--surface-alpha), transparent);
+  /* No manual -webkit- copy: Lightning CSS keeps only the last of the pair
+   * (dropping the standard one) and adds the prefix itself when needed. */
   backdrop-filter: blur(var(--surface-blur));
-  -webkit-backdrop-filter: blur(var(--surface-blur));
   box-shadow: var(--app-shadow);
 }
 
