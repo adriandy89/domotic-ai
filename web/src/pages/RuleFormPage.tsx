@@ -722,7 +722,7 @@ export default function RuleFormPage() {
         <Card className="bg-card/40 border-border">
           <CardHeader className="pb-3">
             <CardTitle className="text-base flex items-center gap-2">
-              <HeartPulse className="w-4 h-4 text-rose-500" />
+              <HeartPulse className="w-4 h-4 text-destructive" />
               {t('rules.templates.title')}
             </CardTitle>
             <p className="text-xs text-muted-foreground">
@@ -743,7 +743,7 @@ export default function RuleFormPage() {
                     className={cn(
                       'flex items-center gap-2 rounded-full border px-3 py-1.5 text-sm transition-colors',
                       selected
-                        ? 'border-rose-500/60 bg-rose-500/10 text-rose-600 dark:text-rose-400'
+                        ? 'border-destructive/60 bg-destructive/10 text-destructive'
                         : 'border-border bg-background/50 hover:bg-accent/50',
                     )}
                   >
@@ -1296,10 +1296,10 @@ export default function RuleFormPage() {
 
       {/* Care options */}
       {isCareContext && (
-        <Card className="bg-rose-500/5 border-rose-500/20">
+        <Card className="bg-destructive/5 border-destructive/20">
           <CardHeader className="pb-3">
             <CardTitle className="text-lg flex items-center gap-2">
-              <HeartPulse className="w-5 h-5 text-rose-500" />
+              <HeartPulse className="w-5 h-5 text-destructive" />
               {t('rules.care.title')}
             </CardTitle>
             <p className="text-sm text-muted-foreground">
@@ -1323,7 +1323,7 @@ export default function RuleFormPage() {
             </div>
 
             {/* Add-on conditions (toggles) — editable on create and edit. */}
-            <div className="space-y-2 pt-2 border-t border-rose-500/10">
+            <div className="space-y-2 pt-2 border-t border-destructive/10">
               <div className="flex items-center justify-between p-3 rounded-lg bg-background/40">
                 <Label className="cursor-pointer font-normal">
                   {t('rules.care.addonLowBattery')}

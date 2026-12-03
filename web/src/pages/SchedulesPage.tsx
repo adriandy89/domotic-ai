@@ -89,7 +89,7 @@ export default function SchedulesPage() {
           </Card>
           <Card className="bg-card/40 border-border">
             <CardContent className="p-4 text-center">
-              <div className="text-2xl font-bold text-emerald-500">
+              <div className="text-2xl font-bold text-success">
                 {schedules.filter((s) => s.active).length}
               </div>
               <div className="text-xs text-muted-foreground">
@@ -99,7 +99,7 @@ export default function SchedulesPage() {
           </Card>
           <Card className="bg-card/40 border-border">
             <CardContent className="p-4 text-center">
-              <div className="flex items-center justify-center gap-1 text-2xl font-bold text-violet-500">
+              <div className="flex items-center justify-center gap-1 text-2xl font-bold text-chart-1">
                 <Repeat className="w-5 h-5" />
                 {recurrentCount}
               </div>
@@ -110,7 +110,7 @@ export default function SchedulesPage() {
           </Card>
           <Card className="bg-card/40 border-border">
             <CardContent className="p-4 text-center">
-              <div className="flex items-center justify-center gap-1 text-2xl font-bold text-blue-500">
+              <div className="flex items-center justify-center gap-1 text-2xl font-bold text-info">
                 <Clock className="w-5 h-5" />
                 {onceCount}
               </div>

@@ -431,7 +431,7 @@ export default function McpEndpointCard() {
               {t('settings.mcp.urlPasteHint')}
             </p>
 
-            <p className="text-xs text-amber-600 dark:text-amber-400">
+            <p className="text-xs text-warning">
               {t('settings.mcp.treatLikePassword')}
             </p>
           </div>

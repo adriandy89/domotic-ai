@@ -93,8 +93,8 @@ export default function TvRemoteModal({
                 className={cn(
                   'h-16 w-16 rounded-full border-2 flex items-center justify-center transition-all',
                   isOn
-                    ? 'border-emerald-500 bg-emerald-500/15 text-emerald-500 hover:bg-emerald-500/25'
-                    : 'border-border bg-background/40 text-muted-foreground hover:border-red-500/60 hover:text-red-500',
+                    ? 'border-success bg-success/15 text-success hover:bg-success/25'
+                    : 'border-border bg-background/40 text-muted-foreground hover:border-destructive/60 hover:text-destructive',
                 )}
               >
                 <Power className="h-7 w-7" />
@@ -121,7 +121,7 @@ export default function TvRemoteModal({
                   className={cn(
                     'w-full text-xs py-1.5 rounded border transition-colors',
                     isMuted
-                      ? 'border-amber-500/60 bg-amber-500/10 text-amber-500'
+                      ? 'border-warning/60 bg-warning/10 text-warning'
                       : 'border-border/50 text-muted-foreground hover:text-foreground',
                   )}
                 >

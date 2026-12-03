@@ -11,7 +11,7 @@ export default function ProtectedRoute() {
 
   if (isLoading) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-slate-950 text-cyan-500">
+      <div className="min-h-screen flex items-center justify-center bg-background text-primary">
         <div className="animate-spin rounded-full h-12 w-12 border-t-2 border-b-2 border-current"></div>
       </div>
     );

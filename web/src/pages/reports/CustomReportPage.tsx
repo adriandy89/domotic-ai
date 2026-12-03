@@ -29,14 +29,14 @@ import {
 import { cn } from '../../lib/utils';
 
 const SERIES_COLORS = [
-  '#22d3ee',
-  '#f59e0b',
-  '#10b981',
-  '#a855f7',
-  '#ef4444',
-  '#3b82f6',
-  '#eab308',
-  '#14b8a6',
+  'var(--chart-2)',
+  'var(--chart-4)',
+  'var(--chart-3)',
+  'var(--chart-1)',
+  'var(--chart-5)',
+  'var(--chart-6)',
+  'var(--chart-7)',
+  'var(--chart-8)',
 ];
 
 const NUMERIC_TEXT = /^-?\d+(\.\d+)?$/;
@@ -44,7 +44,7 @@ const NUMERIC_TEXT = /^-?\d+(\.\d+)?$/;
 /** Badge tint for a logbook state value (ON/true green, OFF/false muted). */
 function stateBadgeClass(value: string): string {
   const v = value.toLowerCase();
-  if (v === 'on' || v === 'true') return 'bg-emerald-500/15 text-emerald-500';
+  if (v === 'on' || v === 'true') return 'bg-success/15 text-success';
   if (v === 'off' || v === 'false') return 'bg-muted text-muted-foreground';
   return 'bg-primary/10 text-primary';
 }

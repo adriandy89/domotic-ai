@@ -1,10 +1,11 @@
-import { Bell, Plug, User, Zap } from 'lucide-react';
+import { Bell, Palette, Plug, User, Zap } from 'lucide-react';
 import { useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router-dom';
 import ActiveSessionsCard from '../components/settings/ActiveSessionsCard';
 import AiConfigCard from '../components/settings/AiConfigCard';
 import AlexaIntegrationCard from '../components/settings/AlexaIntegrationCard';
+import AppearanceCard from '../components/settings/AppearanceCard';
 import MarketProvidersSection from '../components/settings/energy/MarketProvidersSection';
 import TariffSection from '../components/settings/energy/TariffSection';
 import LanguageCard from '../components/settings/LanguageCard';
@@ -21,7 +22,13 @@ import {
 } from '../components/ui/tabs';
 import { useAuthStore } from '../store/useAuthStore';
 
-const TABS = ['general', 'notifications', 'integrations', 'energy'] as const;
+const TABS = [
+  'general',
+  'appearance',
+  'notifications',
+  'integrations',
+  'energy',
+] as const;
 type SettingsTab = (typeof TABS)[number];
 
 export default function SettingsPage() {
@@ -60,6 +67,10 @@ export default function SettingsPage() {
             <User className="h-4 w-4" />
             {t('settings.tabs.general')}
           </TabsTrigger>
+          <TabsTrigger value="appearance" className="gap-2">
+            <Palette className="h-4 w-4" />
+            {t('settings.tabs.appearance')}
+          </TabsTrigger>
           <TabsTrigger value="notifications" className="gap-2">
             <Bell className="h-4 w-4" />
             {t('settings.tabs.notifications')}
@@ -78,6 +89,10 @@ export default function SettingsPage() {
           <ProfileCard />
           <LanguageCard />
           <ActiveSessionsCard />
+        </TabsContent>
+
+        <TabsContent value="appearance" className="space-y-3">
+          <AppearanceCard />
         </TabsContent>
 
         <TabsContent value="notifications" className="space-y-3">

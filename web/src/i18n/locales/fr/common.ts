@@ -66,7 +66,7 @@ export const common: CommonNS = {
   confirmDelete:
     'Voulez-vous vraiment supprimer « {{name}} » ? Cette action est irréversible.',
 
-  toggleTheme: 'Changer de thème',
+  themeMenu: 'Thème',
   themeMode: {
     light: 'Clair',
     dark: 'Sombre',

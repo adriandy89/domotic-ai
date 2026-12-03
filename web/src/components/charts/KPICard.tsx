@@ -40,8 +40,8 @@ export default function KPICard({
     isGood == null
       ? 'text-muted-foreground'
       : isGood
-        ? 'text-emerald-500'
-        : 'text-red-500';
+        ? 'text-success'
+        : 'text-destructive';
 
   return (
     <Card className="bg-card/40 border-border">

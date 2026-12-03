@@ -107,8 +107,8 @@ export default function AccessPage() {
       value: stats?.homes?.totalHomes ?? '-',
       enabledCount: stats?.homes?.enabledHomes ?? null,
       maxValue: stats?.homes?.maxHomes ?? null,
-      color: 'text-cyan-400',
-      bgColor: 'bg-cyan-500/10',
+      color: 'text-primary',
+      bgColor: 'bg-primary/10',
     },
     {
       tab: 'devices',
@@ -116,8 +116,8 @@ export default function AccessPage() {
       value: stats?.devices?.totalDevices ?? '-',
       enabledCount: stats?.devices?.enabledDevices ?? null,
       maxValue: stats?.devices?.maxDevices ?? null,
-      color: 'text-emerald-400',
-      bgColor: 'bg-emerald-500/10',
+      color: 'text-success',
+      bgColor: 'bg-success/10',
     },
     {
       tab: 'users',
@@ -125,8 +125,8 @@ export default function AccessPage() {
       value: stats?.users?.totalUsers ?? '-',
       enabledCount: stats?.users?.enabledUsers ?? null,
       maxValue: stats?.users?.maxUsers ?? null,
-      color: 'text-purple-400',
-      bgColor: 'bg-purple-500/10',
+      color: 'text-chart-1',
+      bgColor: 'bg-chart-1/10',
     },
   ];
 
@@ -181,7 +181,7 @@ export default function AccessPage() {
                         className={`shrink-0 rounded-full border px-2 py-0.5 text-[11px] font-medium leading-none ${
                           typeof item.value === 'number' &&
                           item.value >= item.maxValue
-                            ? 'border-amber-500/30 bg-amber-500/10 text-amber-500'
+                            ? 'border-warning/30 bg-warning/10 text-warning'
                             : 'border-border/60 bg-muted/60 text-muted-foreground'
                         }`}
                         title={t('access.summary.limit', {

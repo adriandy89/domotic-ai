@@ -130,14 +130,14 @@ export default function DevicesPage() {
 
         {/* Stats badges */}
         <div className="flex items-center gap-3">
-          <div className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-emerald-500/10 text-emerald-500">
+          <div className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-success/10 text-success">
             <Wifi className="h-4 w-4" />
             <span className="text-sm font-medium">
               {t('devices.online', { count: connectedHomes })}
             </span>
           </div>
           {homeIds.length - connectedHomes > 0 && (
-            <div className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-red-500/10 text-red-500">
+            <div className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-destructive/10 text-destructive">
               <WifiOff className="h-4 w-4" />
               <span className="text-sm font-medium">
                 {t('devices.offline', {
@@ -172,13 +172,13 @@ export default function DevicesPage() {
             <div
               className={cn(
                 'p-2 rounded-lg',
-                home.connected ? 'bg-emerald-500/10' : 'bg-red-500/10',
+                home.connected ? 'bg-success/10' : 'bg-destructive/10',
               )}
             >
               <Home
                 className={cn(
                   'h-5 w-5',
-                  home.connected ? 'text-emerald-500' : 'text-red-500',
+                  home.connected ? 'text-success' : 'text-destructive',
                 )}
               />
             </div>

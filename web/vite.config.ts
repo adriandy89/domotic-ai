@@ -78,7 +78,23 @@ export default defineConfig({
       },
       workbox: {
         navigateFallbackDenylist: [/^\/api\//],
-        globPatterns: ['**/*.{js,css,html,svg,png,ico,woff2}'],
+        // Precache only the default style's font (Inter, latin subsets): the
+        // other styles' fonts are fetched on demand and cached at runtime, so
+        // the install size does not grow with every style.
+        globPatterns: [
+          '**/*.{js,css,html,svg,png,ico}',
+          '**/inter-latin-*.woff2',
+        ],
+        runtimeCaching: [
+          {
+            urlPattern: /\/assets\/[^/]+\.woff2$/,
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'fonts',
+              expiration: { maxEntries: 60, maxAgeSeconds: 60 * 60 * 24 * 365 },
+            },
+          },
+        ],
         cleanupOutdatedCaches: true,
       },
       devOptions: {

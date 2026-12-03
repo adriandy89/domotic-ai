@@ -234,7 +234,7 @@ export default function AlexaIntegrationCard() {
               <div className="flex items-center gap-2 text-sm">
                 {status?.linked ? (
                   <>
-                    <Link2 className="h-4 w-4 text-emerald-500" />
+                    <Link2 className="h-4 w-4 text-success" />
                     <span>{t('settings.alexa.linked')}</span>
                     {status.last_linked_at && (
                       <span className="text-xs text-muted-foreground">
@@ -477,7 +477,7 @@ export default function AlexaIntegrationCard() {
                 </p>
               )}
             </div>
-            <p className="text-xs text-amber-600 dark:text-amber-400">
+            <p className="text-xs text-warning">
               {t('settings.alexa.secretWarning')}
             </p>
           </div>

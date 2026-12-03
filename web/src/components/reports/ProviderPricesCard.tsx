@@ -9,7 +9,14 @@ import {
 import { useHomesStore } from '../../store/useHomesStore';
 import { Card, CardContent, CardHeader, CardTitle } from '../ui/card';
 
-const PALETTE = ['#22d3ee', '#8b5cf6', '#10b981', '#f59e0b', '#ef4444', '#ec4899'];
+const PALETTE = [
+  'var(--chart-2)',
+  'var(--chart-1)',
+  'var(--chart-3)',
+  'var(--chart-4)',
+  'var(--chart-5)',
+  'var(--chart-7)',
+];
 const SHORT_PROVIDER: Record<string, string> = {
   esios_pvpc: 'PVPC',
   entsoe: 'ENTSO-E',

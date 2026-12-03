@@ -160,7 +160,7 @@ export default function CommandSelector({
               size="icon"
               onClick={handleDelete}
               disabled={!selectedCommandId}
-              className="text-red-500 hover:text-red-600"
+              className="text-destructive hover:text-destructive"
               title={t('devices.commands.deleteTitle')}
             >
               <Trash2 className="h-4 w-4" />

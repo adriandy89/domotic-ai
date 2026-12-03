@@ -122,7 +122,7 @@ export default function LearnIRModal({
           </div>
 
           {!learningResult && isLearning && (
-            <div className="text-center text-sm text-blue-500 py-2">
+            <div className="text-center text-sm text-info py-2">
               {t('devices.ir.instruction')}
             </div>
           )}
@@ -131,7 +131,7 @@ export default function LearnIRModal({
             <div
               className={cn(
                 'text-center text-sm font-medium py-2',
-                learningResult.success ? 'text-emerald-500' : 'text-red-500',
+                learningResult.success ? 'text-success' : 'text-destructive',
               )}
             >
               {learningResult.message}

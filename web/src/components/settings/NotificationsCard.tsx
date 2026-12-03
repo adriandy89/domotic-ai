@@ -127,7 +127,7 @@ export default function NotificationsCard() {
           ))}
         </div>
         {error && (
-          <p className="text-red-500 text-sm text-center bg-red-500/10 p-2 rounded">
+          <p className="text-destructive text-sm text-center bg-destructive/10 p-2 rounded">
             {error}
           </p>
         )}

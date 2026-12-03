@@ -85,28 +85,28 @@ export default function DevicesHealthReportPage() {
           label={t('reports.devicesHealth.lowBattery')}
           value={String(lowBattery.length)}
           subtitle={t('reports.devicesHealth.lowBatterySub')}
-          accentColor="#f59e0b"
+          accentColor="var(--chart-4)"
           icon={<Battery className="w-4 h-4" />}
         />
         <KPICard
           label={t('reports.devicesHealth.weakSignal')}
           value={String(weakSignal.length)}
           subtitle={t('reports.devicesHealth.weakSignalSub')}
-          accentColor="#ef4444"
+          accentColor="var(--chart-5)"
           icon={<SignalLow className="w-4 h-4" />}
         />
         <KPICard
           label={t('reports.devicesHealth.silent')}
           value={String(silent.length)}
           subtitle={t('reports.devicesHealth.silentSub')}
-          accentColor="#6b7280"
+          accentColor="var(--muted-foreground)"
           icon={<WifiOff className="w-4 h-4" />}
         />
         <KPICard
           label={t('reports.devicesHealth.lowUptime')}
           value={String(lowUptime.length)}
           subtitle={t('reports.devicesHealth.lowUptimeSub')}
-          accentColor="#3b82f6"
+          accentColor="var(--chart-6)"
           icon={<HeartPulse className="w-4 h-4" />}
         />
       </div>
@@ -192,10 +192,10 @@ export default function DevicesHealthReportPage() {
                             d.battery == null
                               ? 'text-muted-foreground'
                               : d.battery < 10
-                                ? 'text-red-500'
+                                ? 'text-destructive'
                                 : d.battery < 20
-                                  ? 'text-amber-500'
-                                  : 'text-emerald-500',
+                                  ? 'text-warning'
+                                  : 'text-success',
                           )}
                         >
                           {d.battery == null ? '—' : `${d.battery}%`}
@@ -211,10 +211,10 @@ export default function DevicesHealthReportPage() {
                             d.lqi_avg == null
                               ? 'text-muted-foreground'
                               : d.lqi_avg < 40
-                                ? 'text-red-500'
+                                ? 'text-destructive'
                                 : d.lqi_avg < 60
-                                  ? 'text-amber-500'
-                                  : 'text-emerald-500',
+                                  ? 'text-warning'
+                                  : 'text-success',
                           )}
                         >
                           {formatNumber(d.lqi_avg, 0)}
@@ -225,10 +225,10 @@ export default function DevicesHealthReportPage() {
                             d.uptime_pct_30d == null
                               ? 'text-muted-foreground'
                               : d.uptime_pct_30d < 80
-                                ? 'text-red-500'
+                                ? 'text-destructive'
                                 : d.uptime_pct_30d < 95
-                                  ? 'text-amber-500'
-                                  : 'text-emerald-500',
+                                  ? 'text-warning'
+                                  : 'text-success',
                           )}
                         >
                           {d.uptime_pct_30d == null

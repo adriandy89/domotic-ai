@@ -79,7 +79,7 @@ export default function ProviderRow({ provider, onSave }: ProviderRowProps) {
       </div>
 
       {provider.token_status === 'rejected' && (
-        <p className="text-sm text-red-500 bg-red-500/10 p-2 rounded">
+        <p className="text-sm text-destructive bg-destructive/10 p-2 rounded">
           {t('settings.providerRow.rejectedNote')}
         </p>
       )}
@@ -138,7 +138,7 @@ export default function ProviderRow({ provider, onSave }: ProviderRowProps) {
             {saving ? (
               <Loader2 className="w-4 h-4 mr-1 animate-spin" />
             ) : saved ? (
-              <Check className="w-4 h-4 mr-1 text-green-500" />
+              <Check className="w-4 h-4 mr-1 text-success" />
             ) : null}
             {saved ? t('common.saved') : t('settings.providerRow.saveToken')}
           </Button>
@@ -160,7 +160,7 @@ export default function ProviderRow({ provider, onSave }: ProviderRowProps) {
       )}
 
       {error && (
-        <p className="text-red-500 text-sm bg-red-500/10 p-2 rounded">{error}</p>
+        <p className="text-destructive text-sm bg-destructive/10 p-2 rounded">{error}</p>
       )}
     </div>
   );

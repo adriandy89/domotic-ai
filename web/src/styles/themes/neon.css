@@ -1,0 +1,106 @@
+/*
+ * Theme style "Neón" (neon) — generated from the approved preview palette
+ * (docs/superpowers/specs/2026-12-03-web-visual-themes-design.md). Colours are OKLCH.
+ * Light tokens on [data-style], dark tokens on [data-style][data-theme='dark'].
+ */
+[data-style='neon'] {
+  --radius: 0.25rem;
+  --border-w: 1px;
+  --app-font: 'Space Grotesk Variable', 'Space Grotesk', ui-sans-serif, system-ui, sans-serif;
+  --app-font-display: 'Space Grotesk Variable', 'Space Grotesk', ui-sans-serif, system-ui, sans-serif;
+  --app-font-mono: 'JetBrains Mono Variable', 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+  --app-tracking: -0.01em;
+  --app-display-weight: 700;
+  --app-word-spacing: 0em;
+  color-scheme: light;
+  --background: oklch(0.965 0.019 299.1);
+  --foreground: oklch(0.203 0.06 297.1);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.203 0.06 297.1);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.203 0.06 297.1);
+  --primary: oklch(0.536 0.225 335.7);
+  --primary-foreground: oklch(1 0 0);
+  --secondary: oklch(0.94 0.03 300.3);
+  --secondary-foreground: oklch(0.203 0.06 297.1);
+  --muted: oklch(0.94 0.03 300.3);
+  --muted-foreground: oklch(0.488 0.063 298.2);
+  --accent: oklch(0.94 0.03 300.3);
+  --accent-foreground: oklch(0.203 0.06 297.1);
+  --destructive: oklch(0.586 0.222 17.6);
+  --destructive-foreground: oklch(1 0 0);
+  --success: oklch(0.453 0.113 130.9);
+  --success-foreground: oklch(1 0 0);
+  --warning: oklch(0.555 0.146 49);
+  --warning-foreground: oklch(1 0 0);
+  --info: oklch(0.52 0.094 223.1);
+  --info-foreground: oklch(1 0 0);
+  --border: oklch(0.87 0.053 299.7);
+  --input: oklch(0.87 0.053 299.7);
+  --ring: oklch(0.536 0.225 335.7);
+  --brand-from: oklch(0.536 0.225 335.7);
+  --brand-to: oklch(0.532 0.141 131.6);
+  --sidebar: oklch(0.985 0.008 301.4);
+  --sidebar-foreground: oklch(0.203 0.06 297.1);
+  --chart-1: oklch(0.536 0.225 335.7);
+  --chart-2: oklch(0.532 0.141 131.6);
+  --chart-3: oklch(0.609 0.111 221.7);
+  --chart-4: oklch(0.555 0.146 49);
+  --chart-5: oklch(0.541 0.247 293);
+  --chart-6: oklch(0.586 0.222 17.6);
+  --chart-7: oklch(0.596 0.127 163.2);
+  --chart-8: oklch(0.554 0.121 66.4);
+  --surface-alpha: 100%;
+  --surface-blur: 0px;
+  --app-shadow: 0 1px 0 rgba(26,15,46,.04);
+  --app-glow: 0 0 14px rgba(181,23,158,.25);
+  --app-bg-image: radial-gradient(rgba(76,29,149,.12) 1px, transparent 1px);
+  --app-bg-size: 18px 18px;
+}
+
+[data-style='neon'][data-theme='dark'] {
+  color-scheme: dark;
+  --background: oklch(0.136 0.028 299.6);
+  --foreground: oklch(0.954 0.026 302.6);
+  --card: oklch(0.172 0.043 297);
+  --card-foreground: oklch(0.954 0.026 302.6);
+  --popover: oklch(0.172 0.043 297);
+  --popover-foreground: oklch(0.954 0.026 302.6);
+  --primary: oklch(0.699 0.269 338.8);
+  --primary-foreground: oklch(0.15 0.067 334.4);
+  --secondary: oklch(0.21 0.06 295.7);
+  --secondary-foreground: oklch(0.954 0.026 302.6);
+  --muted: oklch(0.21 0.06 295.7);
+  --muted-foreground: oklch(0.709 0.074 300.1);
+  --accent: oklch(0.21 0.06 295.7);
+  --accent-foreground: oklch(0.954 0.026 302.6);
+  --destructive: oklch(0.679 0.213 14.7);
+  --destructive-foreground: oklch(0.136 0.028 299.6);
+  --success: oklch(0.919 0.224 128.6);
+  --success-foreground: oklch(0.136 0.028 299.6);
+  --warning: oklch(0.813 0.165 75);
+  --warning-foreground: oklch(0.136 0.028 299.6);
+  --info: oklch(0.797 0.134 211.5);
+  --info-foreground: oklch(0.136 0.028 299.6);
+  --border: oklch(0.289 0.089 294.6);
+  --input: oklch(0.289 0.089 294.6);
+  --ring: oklch(0.699 0.269 338.8);
+  --brand-from: oklch(0.699 0.269 338.8);
+  --brand-to: oklch(0.919 0.224 128.6);
+  --sidebar: oklch(0.151 0.034 296.8);
+  --sidebar-foreground: oklch(0.954 0.026 302.6);
+  --chart-1: oklch(0.699 0.269 338.8);
+  --chart-2: oklch(0.919 0.224 128.6);
+  --chart-3: oklch(0.797 0.134 211.5);
+  --chart-4: oklch(0.813 0.165 75);
+  --chart-5: oklch(0.709 0.159 293.5);
+  --chart-6: oklch(0.679 0.213 14.7);
+  --chart-7: oklch(0.773 0.153 163.2);
+  --chart-8: oklch(0.861 0.173 91.9);
+  --surface-alpha: 100%;
+  --surface-blur: 0px;
+  --app-shadow: 0 0 0 1px rgba(255,59,212,.08);
+  --app-glow: 0 0 16px rgba(255,59,212,.55);
+  --app-bg-image: radial-gradient(rgba(255,255,255,.07) 1px, transparent 1px);
+  --app-bg-size: 18px 18px;
+}

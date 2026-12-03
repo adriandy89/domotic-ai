@@ -67,7 +67,7 @@ export const common = {
   confirmDelete:
     'Are you sure you want to delete "{{name}}"? This action cannot be undone.',
 
-  toggleTheme: 'Toggle theme',
+  themeMenu: 'Theme',
   themeMode: {
     light: 'Light',
     dark: 'Dark',

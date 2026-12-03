@@ -150,7 +150,7 @@ export default function TouPeriodsEditor({
             size="sm"
             disabled={disabled || periods.length <= 1}
             onClick={() => onChange(periods.filter((_, i) => i !== index))}
-            className="ml-auto h-8 w-8 p-0 text-muted-foreground hover:text-red-500"
+            className="ml-auto h-8 w-8 p-0 text-muted-foreground hover:text-destructive"
           >
             <Trash2 className="w-4 h-4" />
           </Button>
@@ -168,7 +168,7 @@ export default function TouPeriodsEditor({
           {t('settings.touEditor.addPeriod')}
         </Button>
         {overlap && (
-          <p className="text-xs text-amber-500">
+          <p className="text-xs text-warning">
             {t('settings.touEditor.overlap', { a: overlap.a, b: overlap.b })}
           </p>
         )}

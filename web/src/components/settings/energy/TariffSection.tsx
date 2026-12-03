@@ -443,7 +443,7 @@ export default function TariffSection({
         )}
 
         {error && (
-          <p className="text-red-500 text-sm bg-red-500/10 p-2 rounded">
+          <p className="text-destructive text-sm bg-destructive/10 p-2 rounded">
             {error}
           </p>
         )}
@@ -453,7 +453,7 @@ export default function TariffSection({
             {saving ? (
               <Loader2 className="w-4 h-4 mr-1 animate-spin" />
             ) : saved ? (
-              <Check className="w-4 h-4 mr-1 text-green-500" />
+              <Check className="w-4 h-4 mr-1 text-success" />
             ) : null}
             {saved ? t('common.saved') : t('settings.tariff.save')}
           </Button>

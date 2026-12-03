@@ -52,10 +52,10 @@ export function BinaryFeature({ expose, value, onChange }: FeatureProps) {
     // so it visually matches the marker's red glow on the map.
     const stateColor = isContact
       ? isOn
-        ? 'text-amber-500'
-        : 'text-emerald-500'
+        ? 'text-warning'
+        : 'text-success'
       : isOn
-        ? 'text-emerald-500'
+        ? 'text-success'
         : 'text-muted-foreground';
     return (
       <div className="flex items-center justify-between py-1 px-2 bg-background/30 rounded">
@@ -88,7 +88,7 @@ export function BinaryFeature({ expose, value, onChange }: FeatureProps) {
             onChange={handleChange}
             className="sr-only peer"
           />
-          <div className="w-7 h-4 bg-muted-foreground/30 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-3 after:w-3 after:transition-all peer-checked:bg-emerald-500"></div>
+          <div className="w-7 h-4 bg-muted-foreground/30 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-background after:rounded-full after:h-3 after:w-3 after:transition-all peer-checked:bg-primary"></div>
         </label>
         <button
           onClick={() => onChange(expose.property, valueOn)}

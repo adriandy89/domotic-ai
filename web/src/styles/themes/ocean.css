@@ -12,6 +12,7 @@
   --app-font-mono: 'Inter Variable', 'Inter', ui-monospace, SFMono-Regular, monospace;
   --app-tracking: -0.02em;
   --app-display-weight: 700;
+  --app-word-spacing: 0em;
   color-scheme: light;
   --background: oklch(0.977 0.006 239.8);
   --foreground: oklch(0.183 0.031 263.4);

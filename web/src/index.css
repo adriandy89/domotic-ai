@@ -5,6 +5,12 @@
  * ([data-style][data-theme='dark']). ocean.css also owns :root, so a missing
  * attribute renders the default style. */
 @import "./styles/themes/ocean.css";
+@import "./styles/themes/aurora.css";
+@import "./styles/themes/forest.css";
+@import "./styles/themes/sunset.css";
+@import "./styles/themes/graphite.css";
+@import "./styles/themes/neon.css";
+@import "./styles/themes/contrast.css";
 
 @custom-variant dark (&:where([data-theme=dark], [data-theme=dark] *));
 
@@ -78,6 +84,9 @@
 
   --shadow-card: var(--app-shadow);
   --shadow-glow: var(--app-glow);
+
+  /* `border` follows the style (Alto contraste uses 2px). */
+  --default-border-width: var(--border-w);
 }
 
 @layer base {
@@ -88,6 +97,8 @@
     background-attachment: fixed;
     color: var(--foreground);
     font-family: var(--app-font);
+    /* Some style fonts ship a narrow space (Plus Jakarta Sans, Manrope). */
+    word-spacing: var(--app-word-spacing);
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     transition:
@@ -107,6 +118,7 @@
   h2,
   h3 {
     font-family: var(--app-font-display);
+    letter-spacing: var(--app-tracking);
   }
 
   /* Themed scrollbars (standard properties; WebKit fallback below). */
@@ -125,6 +137,16 @@
    * (dropping the standard one) and adds the prefix itself when needed. */
   backdrop-filter: blur(var(--surface-blur));
   box-shadow: var(--app-shadow);
+}
+
+/* The app background of the current style (body, theme previews). */
+@utility app-canvas {
+  background-color: var(--background);
+  background-image: var(--app-bg-image);
+  background-size: var(--app-bg-size);
+  color: var(--foreground);
+  font-family: var(--app-font);
+  word-spacing: var(--app-word-spacing);
 }
 
 /* Brand gradient (logo, premium buttons, accents). */
@@ -210,4 +232,10 @@
   ::view-transition-new(root) {
     animation: none;
   }
+}
+
+/* Leaflet (home location map): OSM tiles have no dark variant, so invert them
+ * in dark mode; markers and controls are not in the tile pane. */
+[data-theme='dark'] .leaflet-tile-pane {
+  filter: invert(1) hue-rotate(180deg) brightness(0.95) contrast(0.9);
 }

@@ -51,9 +51,9 @@ interface XiaozhiIntegrationRow {
 
 const STATE_COLORS: Record<ConnectionState, string> = {
   idle: 'bg-muted-foreground',
-  connecting: 'bg-amber-500 animate-pulse',
-  connected: 'bg-green-500',
-  error: 'bg-red-500',
+  connecting: 'bg-warning animate-pulse',
+  connected: 'bg-success',
+  error: 'bg-destructive',
 };
 
 function formatDate(value: string | null) {
@@ -253,7 +253,7 @@ export default function XiaozhiIntegrationCard() {
                     {row.endpoint_prefix}…
                   </p>
                   {row.last_error && row.connection_state === 'error' && (
-                    <p className="text-xs text-red-500 flex items-center gap-1">
+                    <p className="text-xs text-destructive flex items-center gap-1">
                       <AlertTriangle className="h-3 w-3" />
                       {row.last_error}
                     </p>
@@ -316,7 +316,7 @@ export default function XiaozhiIntegrationCard() {
             </p>
             <p>{t('settings.xiaozhi.setupStep2')}</p>
             <p>{t('settings.xiaozhi.setupStep3')}</p>
-            <p className="text-amber-600 dark:text-amber-400">
+            <p className="text-warning">
               {t('settings.xiaozhi.setupSafety')}
             </p>
           </div>

@@ -71,7 +71,7 @@ export default function RulesPage() {
           </Card>
           <Card className="bg-card/40 border-border">
             <CardContent className="p-4 text-center">
-              <div className="text-2xl font-bold text-emerald-500">
+              <div className="text-2xl font-bold text-success">
                 {rules.filter((r) => r.active).length}
               </div>
               <div className="text-xs text-muted-foreground">
@@ -91,7 +91,7 @@ export default function RulesPage() {
           </Card>
           <Card className="bg-card/40 border-border">
             <CardContent className="p-4 text-center">
-              <div className="text-2xl font-bold text-amber-500">
+              <div className="text-2xl font-bold text-warning">
                 {rules.reduce((acc, r) => acc + r._count.conditions, 0)}
               </div>
               <div className="text-xs text-muted-foreground">

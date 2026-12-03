@@ -73,21 +73,21 @@ export default function DashboardPage() {
           device,
           type: t('dashboard.security.open'),
           icon: ShieldAlert,
-          color: 'text-red-500',
+          color: 'text-destructive',
         };
       if (hasSmoke && data.smoke === true)
         return {
           device,
           type: t('dashboard.security.smoke'),
           icon: ShieldAlert,
-          color: 'text-red-500 animate-pulse',
+          color: 'text-destructive animate-pulse',
         };
       if (hasWater && data.water_leak === true)
         return {
           device,
           type: t('dashboard.security.waterLeak'),
           icon: Droplets,
-          color: 'text-blue-500 animate-pulse',
+          color: 'text-info animate-pulse',
         };
       return null;
     })
@@ -145,14 +145,14 @@ export default function DashboardPage() {
         online: connectedHomes,
         offline: disconnectedHomes,
       }),
-      color: 'text-cyan-400',
+      color: 'text-primary',
     },
     {
       title: t('dashboard.cards.totalDevices'),
       icon: Cpu,
       value: totalDevices.toString(),
       subtitle: t('dashboard.cards.totalDevicesSub', { count: activeDevices }),
-      color: 'text-emerald-400',
+      color: 'text-success',
     },
     {
       title: t('dashboard.cards.connectionStatus'),
@@ -164,8 +164,7 @@ export default function DashboardPage() {
       subtitle: sseService.isConnected()
         ? t('dashboard.cards.sseConnected')
         : t('dashboard.cards.sseDisconnected'),
-      color:
-        connectedHomes === totalHomes ? 'text-emerald-400' : 'text-amber-400',
+      color: connectedHomes === totalHomes ? 'text-success' : 'text-warning',
     },
   ];
 
@@ -180,7 +179,7 @@ export default function DashboardPage() {
         </div>
         <div className="flex items-center gap-2">
           <div
-            className={`flex items-center gap-1 px-3 py-1.5 rounded-full ${sseService.isConnected() ? 'bg-emerald-500/10 text-emerald-500' : 'bg-red-500/10 text-red-500'}`}
+            className={`flex items-center gap-1 px-3 py-1.5 rounded-full ${sseService.isConnected() ? 'bg-success/10 text-success' : 'bg-destructive/10 text-destructive'}`}
           >
             <Radio className="h-3 w-3" />
             <span className="text-xs font-medium">
@@ -227,7 +226,7 @@ export default function DashboardPage() {
           </CardHeader>
           <CardContent>
             {poorSignalDevices.length === 0 ? (
-              <div className="flex flex-col items-center justify-center py-6 text-emerald-500 gap-2">
+              <div className="flex flex-col items-center justify-center py-6 text-success gap-2">
                 <Wifi className="h-10 w-10 opacity-50" />
                 <span className="font-medium">
                   {t('dashboard.network.strong')}
@@ -238,7 +237,7 @@ export default function DashboardPage() {
               </div>
             ) : (
               <div className="space-y-3">
-                <p className="text-sm font-medium text-amber-500">
+                <p className="text-sm font-medium text-warning">
                   {t('dashboard.network.weakSignal', {
                     count: poorSignalDevices.length,
                   })}
@@ -272,9 +271,9 @@ export default function DashboardPage() {
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-lg">
               {isSecure ? (
-                <ShieldCheck className="h-5 w-5 text-emerald-500" />
+                <ShieldCheck className="h-5 w-5 text-success" />
               ) : (
-                <ShieldAlert className="h-5 w-5 text-red-500 animate-pulse" />
+                <ShieldAlert className="h-5 w-5 text-destructive animate-pulse" />
               )}
               {t('dashboard.security.title')}
             </CardTitle>
@@ -286,7 +285,7 @@ export default function DashboardPage() {
           </CardHeader>
           <CardContent>
             {isSecure ? (
-              <div className="flex flex-col items-center justify-center py-6 text-emerald-500 gap-2">
+              <div className="flex flex-col items-center justify-center py-6 text-success gap-2">
                 <ShieldCheck className="h-12 w-12 opacity-50" />
                 <span className="font-medium">
                   {t('dashboard.security.systemSecure')}
@@ -297,7 +296,7 @@ export default function DashboardPage() {
                 {securityIssues.map((issue, idx) => (
                   <div
                     key={idx}
-                    className="flex items-center justify-between p-3 rounded bg-red-500/10 border border-red-500/20"
+                    className="flex items-center justify-between p-3 rounded bg-destructive/10 border border-destructive/20"
                   >
                     <div className="flex items-center gap-2">
                       <issue.icon className={`h-4 w-4 ${issue.color}`} />
@@ -305,7 +304,7 @@ export default function DashboardPage() {
                         {issue.device.name}
                       </span>
                     </div>
-                    <span className="text-xs font-bold text-red-400 uppercase">
+                    <span className="text-xs font-bold text-destructive uppercase">
                       {issue.type}
                     </span>
                   </div>
@@ -319,7 +318,7 @@ export default function DashboardPage() {
         <Card className="bg-card/40 border-border col-span-1">
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-lg">
-              <Thermometer className="h-5 w-5 text-rose-500" />
+              <Thermometer className="h-5 w-5 text-destructive" />
               {t('dashboard.climate.title')}
             </CardTitle>
             <CardDescription>
@@ -358,12 +357,12 @@ export default function DashboardPage() {
                       </span>
                       <div className="flex items-center gap-3">
                         <span
-                          className={`text-sm font-medium ${sensor.temp > 25 ? 'text-amber-500' : 'text-emerald-400'}`}
+                          className={`text-sm font-medium ${sensor.temp > 25 ? 'text-warning' : 'text-success'}`}
                         >
                           {`${formatNumber(sensor.temp, 1)}°C`}
                         </span>
                         {sensor.humidity && (
-                          <span className="text-xs text-blue-400 flex items-center gap-0.5">
+                          <span className="text-xs text-info flex items-center gap-0.5">
                             <Droplets className="h-3 w-3" />
                             {formatNumber(sensor.humidity)}%
                           </span>
@@ -384,9 +383,9 @@ export default function DashboardPage() {
       <div className="grid gap-4 grid-cols-[repeat(auto-fit,minmax(min(100%,22rem),1fr))]">
         {/* BATTERY HEALTH (Only if issues exist) */}
         {lowBatteryDevices.length > 0 && (
-          <Card className="bg-card/40 border-amber-500/30">
+          <Card className="bg-card/40 border-warning/30">
             <CardHeader>
-              <CardTitle className="flex items-center gap-2 text-lg text-amber-500">
+              <CardTitle className="flex items-center gap-2 text-lg text-warning">
                 <Battery className="h-5 w-5" />
                 {t('dashboard.battery.title')}
               </CardTitle>
@@ -403,7 +402,7 @@ export default function DashboardPage() {
                   .map((item) => (
                     <div
                       key={item.device.id}
-                      className="flex items-center justify-between p-2 rounded bg-amber-500/10 border border-amber-500/20"
+                      className="flex items-center justify-between p-2 rounded bg-warning/10 border border-warning/20"
                     >
                       <span
                         className="text-sm font-medium truncate"
@@ -412,7 +411,7 @@ export default function DashboardPage() {
                         {item.device.name}
                       </span>
                       <span
-                        className={`text-xs font-bold ${item.battery < 10 ? 'text-red-500' : 'text-amber-500'}`}
+                        className={`text-xs font-bold ${item.battery < 10 ? 'text-destructive' : 'text-warning'}`}
                       >
                         {item.battery}%
                       </span>

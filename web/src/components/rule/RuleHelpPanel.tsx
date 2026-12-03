@@ -120,7 +120,7 @@ export function RuleHelpPanel({ open, onClose, hasConditions }: RuleHelpPanelPro
     {
       id: 'basic',
       icon: SlidersHorizontal,
-      iconClass: 'text-sky-500 bg-sky-500/10',
+      iconClass: 'text-info bg-info/10',
       body: (
         <dl className="space-y-3">
           <Term name={t('rules.help.basic.typeName')}>
@@ -147,7 +147,7 @@ export function RuleHelpPanel({ open, onClose, hasConditions }: RuleHelpPanelPro
     {
       id: 'conditions',
       icon: ListChecks,
-      iconClass: 'text-purple-400 bg-purple-400/10',
+      iconClass: 'text-chart-1 bg-chart-1/10',
       body: (
         <div className="space-y-3">
           <p className="text-sm text-muted-foreground">
@@ -170,7 +170,7 @@ export function RuleHelpPanel({ open, onClose, hasConditions }: RuleHelpPanelPro
     {
       id: 'window',
       icon: CalendarClock,
-      iconClass: 'text-emerald-500 bg-emerald-500/10',
+      iconClass: 'text-success bg-success/10',
       body: (
         <div className="space-y-3">
           <p className="text-sm text-muted-foreground">
@@ -185,7 +185,7 @@ export function RuleHelpPanel({ open, onClose, hasConditions }: RuleHelpPanelPro
     {
       id: 'results',
       icon: Zap,
-      iconClass: 'text-amber-500 bg-amber-500/10',
+      iconClass: 'text-warning bg-warning/10',
       body: (
         <dl className="space-y-3">
           <Term name={t('rules.help.results.commandName')}>
@@ -200,7 +200,7 @@ export function RuleHelpPanel({ open, onClose, hasConditions }: RuleHelpPanelPro
     {
       id: 'example',
       icon: Lightbulb,
-      iconClass: 'text-rose-400 bg-rose-400/10',
+      iconClass: 'text-destructive bg-destructive/10',
       body: (
         <div className="space-y-3">
           {/* A real sequence, so numbered steps carry meaning here. */}

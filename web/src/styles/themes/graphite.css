@@ -1,0 +1,106 @@
+/*
+ * Theme style "Grafito" (graphite) — generated from the approved preview palette
+ * (docs/superpowers/specs/2026-12-03-web-visual-themes-design.md). Colours are OKLCH.
+ * Light tokens on [data-style], dark tokens on [data-style][data-theme='dark'].
+ */
+[data-style='graphite'] {
+  --radius: 0.375rem;
+  --border-w: 1px;
+  --app-font: 'Geist Variable', 'Geist', ui-sans-serif, system-ui, sans-serif;
+  --app-font-display: 'Geist Variable', 'Geist', ui-sans-serif, system-ui, sans-serif;
+  --app-font-mono: 'Geist Mono Variable', 'Geist Mono', ui-monospace, SFMono-Regular, monospace;
+  --app-tracking: -0.03em;
+  --app-display-weight: 600;
+  --app-word-spacing: 0em;
+  color-scheme: light;
+  --background: oklch(0.985 0 0);
+  --foreground: oklch(0.145 0 0);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.145 0 0);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.145 0 0);
+  --primary: oklch(0.178 0 0);
+  --primary-foreground: oklch(1 0 0);
+  --secondary: oklch(0.964 0 0);
+  --secondary-foreground: oklch(0.145 0 0);
+  --muted: oklch(0.964 0 0);
+  --muted-foreground: oklch(0.51 0 0);
+  --accent: oklch(0.964 0 0);
+  --accent-foreground: oklch(0.145 0 0);
+  --destructive: oklch(0.577 0.215 27.3);
+  --destructive-foreground: oklch(1 0 0);
+  --success: oklch(0.527 0.137 150.1);
+  --success-foreground: oklch(1 0 0);
+  --warning: oklch(0.554 0.121 66.4);
+  --warning-foreground: oklch(1 0 0);
+  --info: oklch(0.546 0.215 262.9);
+  --info-foreground: oklch(1 0 0);
+  --border: oklch(0.919 0 0);
+  --input: oklch(0.919 0 0);
+  --ring: oklch(0.178 0 0);
+  --brand-from: oklch(0.178 0 0);
+  --brand-to: oklch(0.178 0 0);
+  --sidebar: oklch(0.985 0 0);
+  --sidebar-foreground: oklch(0.145 0 0);
+  --chart-1: oklch(0.205 0 0);
+  --chart-2: oklch(0.546 0.215 262.9);
+  --chart-3: oklch(0.627 0.17 149.2);
+  --chart-4: oklch(0.666 0.157 58.3);
+  --chart-5: oklch(0.577 0.215 27.3);
+  --chart-6: oklch(0.541 0.247 293);
+  --chart-7: oklch(0.609 0.111 221.7);
+  --chart-8: oklch(0.592 0.218 0.6);
+  --surface-alpha: 100%;
+  --surface-blur: 0px;
+  --app-shadow: 0 0 #0000;
+  --app-glow: 0 0 #0000;
+  --app-bg-image: none;
+  --app-bg-size: auto;
+}
+
+[data-style='graphite'][data-theme='dark'] {
+  color-scheme: dark;
+  --background: oklch(0.145 0 0);
+  --foreground: oklch(0.946 0 0);
+  --card: oklch(0.178 0 0);
+  --card-foreground: oklch(0.946 0 0);
+  --popover: oklch(0.178 0 0);
+  --popover-foreground: oklch(0.946 0 0);
+  --primary: oklch(0.946 0 0);
+  --primary-foreground: oklch(0.145 0 0);
+  --secondary: oklch(0.218 0 0);
+  --secondary-foreground: oklch(0.946 0 0);
+  --muted: oklch(0.218 0 0);
+  --muted-foreground: oklch(0.709 0 0);
+  --accent: oklch(0.218 0 0);
+  --accent-foreground: oklch(0.946 0 0);
+  --destructive: oklch(0.711 0.166 22.2);
+  --destructive-foreground: oklch(0.145 0 0);
+  --success: oklch(0.8 0.182 151.7);
+  --success-foreground: oklch(0.145 0 0);
+  --warning: oklch(0.861 0.173 91.9);
+  --warning-foreground: oklch(0.145 0 0);
+  --info: oklch(0.714 0.143 254.6);
+  --info-foreground: oklch(0.145 0 0);
+  --border: oklch(0.269 0 0);
+  --input: oklch(0.269 0 0);
+  --ring: oklch(0.946 0 0);
+  --brand-from: oklch(0.946 0 0);
+  --brand-to: oklch(0.946 0 0);
+  --sidebar: oklch(0.145 0 0);
+  --sidebar-foreground: oklch(0.946 0 0);
+  --chart-1: oklch(0.922 0 0);
+  --chart-2: oklch(0.714 0.143 254.6);
+  --chart-3: oklch(0.8 0.182 151.7);
+  --chart-4: oklch(0.837 0.164 84.4);
+  --chart-5: oklch(0.711 0.166 22.2);
+  --chart-6: oklch(0.709 0.159 293.5);
+  --chart-7: oklch(0.797 0.134 211.5);
+  --chart-8: oklch(0.725 0.175 349.8);
+  --surface-alpha: 100%;
+  --surface-blur: 0px;
+  --app-shadow: 0 0 #0000;
+  --app-glow: 0 0 #0000;
+  --app-bg-image: none;
+  --app-bg-size: auto;
+}

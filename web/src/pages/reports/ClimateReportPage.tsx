@@ -152,25 +152,25 @@ export default function ClimateReportPage() {
         <KPICard
           label={t('reports.climate.avgTemperature')}
           value={formatWithUnit(aggregate?.temperature_avg, '°C', 1)}
-          accentColor="#f59e0b"
+          accentColor="var(--chart-4)"
           icon={<Thermometer className="w-4 h-4" />}
         />
         <KPICard
           label={t('reports.climate.minMax')}
           value={`${formatNumber(aggregate?.temperature_min, 1)} / ${formatNumber(aggregate?.temperature_max, 1)} °C`}
-          accentColor="#3b82f6"
+          accentColor="var(--chart-6)"
         />
         <KPICard
           label={t('reports.climate.avgHumidity')}
           value={formatWithUnit(aggregate?.humidity_avg, '%', 0)}
-          accentColor="#22d3ee"
+          accentColor="var(--chart-2)"
           icon={<Droplets className="w-4 h-4" />}
         />
         <KPICard
           label={t('reports.climate.timeInComfort')}
           value={formatPercent(comfortPct, 0)}
           subtitle={`${comfortMin}°C – ${comfortMax}°C`}
-          accentColor="#10b981"
+          accentColor="var(--chart-3)"
         />
       </div>
 
@@ -188,25 +188,25 @@ export default function ClimateReportPage() {
                 key: 'temperature',
                 label: t('reports.climate.series.temperature'),
                 unit: '°C',
-                color: '#f59e0b',
+                color: 'var(--chart-4)',
               },
               {
                 key: 'humidity',
                 label: t('reports.climate.series.humidity'),
                 unit: '%',
-                color: '#22d3ee',
+                color: 'var(--chart-2)',
               },
             ]}
             referenceLines={[
               {
                 value: comfortMin,
                 label: t('reports.climate.comfortMin'),
-                color: '#10b981',
+                color: 'var(--chart-3)',
               },
               {
                 value: comfortMax,
                 label: t('reports.climate.comfortMax'),
-                color: '#10b981',
+                color: 'var(--chart-3)',
               },
             ]}
             height={320}

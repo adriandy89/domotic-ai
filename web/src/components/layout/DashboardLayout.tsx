@@ -153,7 +153,7 @@ export default function DashboardLayout() {
             )}
           >
             <div className="flex justify-center align-center">
-              <ThemeToggle />
+              <ThemeToggle side="top" align="left" />
             </div>
             {!isCollapsed && (
               <div className="flex-1 min-w-0">
@@ -238,7 +238,7 @@ export default function DashboardLayout() {
             <div className="p-4 border-t border-border mt-auto">
               <div className="flex items-center gap-3 mb-4 px-2">
                 <div className="flex justify-center align-center">
-                  <ThemeToggle />
+                  <ThemeToggle side="top" align="left" />
                 </div>
                 <div className="flex-1 min-w-0">
                   <p className="text-sm font-medium truncate">

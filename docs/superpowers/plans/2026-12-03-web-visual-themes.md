@@ -51,9 +51,24 @@ Spec: `docs/superpowers/specs/2026-12-03-web-visual-themes-design.md`.
 4. ThemeToggle becomes a menu (Light / Dark / System / More styles…).
 5. Move the remaining palette classes to tokens (dashboard, weather, rules, schedules, access, reports, device detail charts, auth layout, map dark filter).
 
+Done notes:
+- `ui/dropdown-menu` moved to Radix here (pulled forward from branch 3): the
+  theme menu sits at the bottom of the sidebar and needs collision-aware
+  placement and keyboard support. Same controlled API, so the access tables
+  did not change.
+- `ui/segmented-control` and `lib/roving` (arrow-key radio groups, tested)
+  were added here for the Appearance tab; branch 3 reuses them.
+- `--default-border-width: var(--border-w)` makes every `border` follow the
+  style (High contrast = 2px) without per-class overrides.
+- `--app-word-spacing` per style: Plus Jakarta Sans (Aurora) and Manrope
+  (Forest) ship a narrow space glyph that merged words under `tracking-tight`.
+- Kept on purpose: third-party brand colours (GitHub/Google/Microsoft/Telegram),
+  black modal scrims, colour-picker presets in `Feature.tsx`. Floor-plan
+  markers are redesigned in branch 5.
+
 ## Branch 3 — `feat/web-layout`
 
-1. Radix primitives under `ui/select`, `dialog`, `tabs`, `dropdown-menu`, plus new `popover`, `tooltip`, `slider`, `segmented-control`, `skeleton`, `empty-state`, `avatar`.
+1. Radix primitives under `ui/select`, `dialog`, `tabs` (`dropdown-menu` done in branch 2), plus new `popover`, `tooltip`, `slider`, `skeleton`, `empty-state`, `avatar` (`segmented-control` done in branch 2).
 2. `ErrorBoundary` + route `errorElement`.
 3. `PageHeader` adopted by every page.
 4. Sidebar:

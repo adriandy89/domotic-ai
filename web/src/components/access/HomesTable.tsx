@@ -855,7 +855,7 @@ export default function HomesTable({ onDataChange }: HomesTableProps) {
                                         }
                                       >
                                         {copiedField === `host-${home.id}` ? (
-                                          <Check className="h-3 w-3 text-emerald-500" />
+                                          <Check className="h-3 w-3 text-success" />
                                         ) : (
                                           <Copy className="h-3 w-3" />
                                         )}
@@ -909,7 +909,7 @@ export default function HomesTable({ onDataChange }: HomesTableProps) {
                                           >
                                             {copiedField ===
                                             `user-${home.id}` ? (
-                                              <Check className="h-3 w-3 text-emerald-500" />
+                                              <Check className="h-3 w-3 text-success" />
                                             ) : (
                                               <Copy className="h-3 w-3" />
                                             )}
@@ -965,7 +965,7 @@ export default function HomesTable({ onDataChange }: HomesTableProps) {
                                           >
                                             {copiedField ===
                                             `pass-${home.id}` ? (
-                                              <Check className="h-3 w-3 text-emerald-500" />
+                                              <Check className="h-3 w-3 text-success" />
                                             ) : (
                                               <Copy className="h-3 w-3" />
                                             )}
@@ -1021,7 +1021,7 @@ export default function HomesTable({ onDataChange }: HomesTableProps) {
                                           >
                                             {copiedField ===
                                             `client-${home.id}` ? (
-                                              <Check className="h-3 w-3 text-emerald-500" />
+                                              <Check className="h-3 w-3 text-success" />
                                             ) : (
                                               <Copy className="h-3 w-3" />
                                             )}
@@ -1077,7 +1077,7 @@ export default function HomesTable({ onDataChange }: HomesTableProps) {
                                           >
                                             {copiedField ===
                                             `topic-${home.id}` ? (
-                                              <Check className="h-3 w-3 text-emerald-500" />
+                                              <Check className="h-3 w-3 text-success" />
                                             ) : (
                                               <Copy className="h-3 w-3" />
                                             )}
@@ -1139,7 +1139,7 @@ export default function HomesTable({ onDataChange }: HomesTableProps) {
                                       >
                                         {copiedField ===
                                         `mcp-host-${home.id}` ? (
-                                          <Check className="h-3 w-3 text-emerald-500" />
+                                          <Check className="h-3 w-3 text-success" />
                                         ) : (
                                           <Copy className="h-3 w-3" />
                                         )}
@@ -1193,7 +1193,7 @@ export default function HomesTable({ onDataChange }: HomesTableProps) {
                                           >
                                             {copiedField ===
                                             `mcp-user-${home.id}` ? (
-                                              <Check className="h-3 w-3 text-emerald-500" />
+                                              <Check className="h-3 w-3 text-success" />
                                             ) : (
                                               <Copy className="h-3 w-3" />
                                             )}
@@ -1249,7 +1249,7 @@ export default function HomesTable({ onDataChange }: HomesTableProps) {
                                           >
                                             {copiedField ===
                                             `mcp-pass-${home.id}` ? (
-                                              <Check className="h-3 w-3 text-emerald-500" />
+                                              <Check className="h-3 w-3 text-success" />
                                             ) : (
                                               <Copy className="h-3 w-3" />
                                             )}
@@ -1307,7 +1307,7 @@ export default function HomesTable({ onDataChange }: HomesTableProps) {
                                           >
                                             {copiedField ===
                                             `mcp-client-${home.id}` ? (
-                                              <Check className="h-3 w-3 text-emerald-500" />
+                                              <Check className="h-3 w-3 text-success" />
                                             ) : (
                                               <Copy className="h-3 w-3" />
                                             )}
@@ -1363,7 +1363,7 @@ export default function HomesTable({ onDataChange }: HomesTableProps) {
                                           >
                                             {copiedField ===
                                             `mcp-topic-${home.id}` ? (
-                                              <Check className="h-3 w-3 text-emerald-500" />
+                                              <Check className="h-3 w-3 text-success" />
                                             ) : (
                                               <Copy className="h-3 w-3" />
                                             )}

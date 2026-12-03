@@ -186,19 +186,19 @@ export default function SecurityReportPage() {
         <KPICard
           label={t('reports.security.eventsInPeriod')}
           value={formatNumber(totalEvents, 0)}
-          accentColor="#f59e0b"
+          accentColor="var(--chart-4)"
           icon={<ShieldAlert className="w-4 h-4" />}
         />
         <KPICard
           label={t('reports.security.lastEvent')}
           value={lastEvent ? new Date(lastEvent).toLocaleString() : '—'}
-          accentColor="#3b82f6"
+          accentColor="var(--chart-6)"
         />
         {isAlarmMetric && (
           <KPICard
             label={t('reports.security.daysWithoutAlarm')}
             value={daysSinceLast == null ? '∞' : String(daysSinceLast)}
-            accentColor="#10b981"
+            accentColor="var(--chart-3)"
             icon={<ShieldCheck className="w-4 h-4" />}
           />
         )}
@@ -220,7 +220,7 @@ export default function SecurityReportPage() {
               {
                 key: 'events',
                 label: t('reports.security.series.events'),
-                color: '#f59e0b',
+                color: 'var(--chart-4)',
               },
             ]}
             height={260}

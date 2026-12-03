@@ -43,9 +43,9 @@ interface DeviceCardProps {
 // Get battery status color
 function getBatteryColor(battery?: number): string {
   if (battery === undefined) return 'text-muted-foreground';
-  if (battery <= 10) return 'text-red-500';
-  if (battery <= 30) return 'text-amber-500';
-  return 'text-emerald-500';
+  if (battery <= 10) return 'text-destructive';
+  if (battery <= 30) return 'text-warning';
+  return 'text-success';
 }
 
 export default function DeviceCard({
@@ -144,7 +144,7 @@ export default function DeviceCard({
                     <span
                       className={cn(
                         'h-2 w-2 rounded-full shrink-0',
-                        footer.online ? 'bg-emerald-500' : 'bg-muted-foreground/40',
+                        footer.online ? 'bg-success' : 'bg-muted-foreground/40',
                       )}
                       title={footer.online ? t('common.online') : t('common.offline')}
                     />
@@ -216,7 +216,7 @@ export default function DeviceCard({
                   onRemove?.(device.id);
                   setShowActions(false);
                 }}
-                className="flex items-center gap-2 w-full px-3 py-2 text-sm text-red-500 hover:bg-red-500/10 rounded-md transition-colors"
+                className="flex items-center gap-2 w-full px-3 py-2 text-sm text-destructive hover:bg-destructive/10 rounded-md transition-colors"
               >
                 <Trash2 className="h-4 w-4" />
                 {t('devices.card.remove')}
@@ -263,7 +263,7 @@ export default function DeviceCard({
               variant="default"
               size="sm"
               onClick={() => setShowCommands(true)}
-              className="text-xs h-7 bg-emerald-600 hover:bg-emerald-700 text-white"
+              className="text-xs h-7 bg-success hover:bg-success/90 text-success-foreground"
             >
               {t('devices.card.learnedCommands', {
                 count: device.learned_commands?.length || 0,
@@ -377,7 +377,7 @@ export default function DeviceCard({
               {/* Power source indicator for mains */}
               {footer.isMains && (
                 <div
-                  className="flex items-center gap-1 text-cyan-500"
+                  className="flex items-center gap-1 text-primary"
                   title={t('devices.card.acPowered')}
                 >
                   <Power className="h-3.5 w-3.5" />
@@ -398,7 +398,7 @@ export default function DeviceCard({
           {(data.battery_low === true ||
             data.tamper === true ||
             data.device_fault === true) && (
-              <div className="mt-2 flex items-center gap-1 text-amber-500">
+              <div className="mt-2 flex items-center gap-1 text-warning">
                 <AlertTriangle className="h-3.5 w-3.5" />
                 <span className="text-xs">
                   {[

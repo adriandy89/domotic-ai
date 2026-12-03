@@ -1195,7 +1195,7 @@ export default function UsersTable({ onDataChange }: UsersTableProps) {
               </div>
             </div>
 
-            <div className="bg-blue-50 dark:bg-blue-950/20 p-4 rounded-lg text-sm text-blue-800 dark:text-blue-200 w-full">
+            <div className="bg-info/10 p-4 rounded-lg text-sm text-info w-full">
               <p className="font-semibold mb-1">
                 {t('access.users.telegram_modal.instructions')}
               </p>
@@ -1227,7 +1227,7 @@ export default function UsersTable({ onDataChange }: UsersTableProps) {
             {botLink && (
               <Button
                 onClick={() => window.open(botLink, '_blank')}
-                className="sm:flex-1 gap-2 bg-[#229ED9] hover:bg-[#1f8rbc] text-white"
+                className="sm:flex-1 gap-2 bg-[#229ED9] hover:bg-[#229ED9]/90 text-white"
               >
                 <ExternalLink className="h-4 w-4" />
                 {t('access.users.telegram_modal.openBot')}
