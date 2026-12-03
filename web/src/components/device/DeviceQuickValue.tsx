@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import type { Device } from '../../store/useDevicesStore';
 import { getKeyReadings, getPrimaryToggle } from '../../lib/device-primary';
 import { cn } from '../../lib/utils';
-import { Switch } from '../ui/switch';
+import { BinaryToggle } from './BinaryToggle';
 import { TONE_TEXT, formatReading } from './readings';
 
 interface DeviceQuickValueProps {
@@ -36,7 +36,7 @@ export function DeviceQuickValue({
   if (toggle) {
     return (
       <span className={cn('inline-flex items-center gap-2', className)}>
-        {showState && (
+        {showState && toggle.isOn !== null && (
           <span
             className={cn(
               'text-xs font-medium',
@@ -44,16 +44,14 @@ export function DeviceQuickValue({
             )}
             aria-hidden="true"
           >
-            {toggle.isOn === null
-              ? t('devices.card.unknownState')
-              : t(toggle.isOn ? 'devices.reading.on' : 'devices.reading.off')}
+            {t(toggle.isOn ? 'devices.reading.on' : 'devices.reading.off')}
           </span>
         )}
-        <Switch
-          checked={toggle.isOn === true}
+        <BinaryToggle
+          isOn={toggle.isOn}
           disabled={!onChange}
-          aria-label={device.name || device.unique_id}
-          onCheckedChange={(on) =>
+          label={device.name || device.unique_id}
+          onSet={(on) =>
             onChange?.(toggle.property, on ? toggle.valueOn : toggle.valueOff)
           }
         />

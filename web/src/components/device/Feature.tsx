@@ -1,13 +1,14 @@
-import { useCallback, useState, useEffect } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import convert from 'color-convert';
 import type { DeviceExpose } from '../../store/useDevicesStore';
 import { ScheduleFeature } from './ScheduleFeature';
 import { enumValueLabel } from '../../lib/enum-label';
-import { Switch } from '../ui/switch';
 import { Slider } from '../ui/slider';
 import { SegmentedControl } from '../ui/segmented-control';
 import { formatWithUnit } from '../../lib/format';
+import { binaryState } from '../../lib/device-primary';
+import { BinaryToggle } from './BinaryToggle';
 import { TONE_TEXT, binaryReadingLabels } from './readings';
 
 // Feature access modes (bitmask)
@@ -40,12 +41,6 @@ export function BinaryFeature({ expose, value, onChange }: FeatureProps) {
       ? value === expose.value_on
       : value === true || value === 'ON';
 
-  const handleChange = useCallback(() => {
-    if (!canSet) return;
-    const newValue = isOn ? valueOff : valueOn;
-    onChange(expose.property, newValue);
-  }, [canSet, isOn, valueOn, valueOff, expose.property, onChange]);
-
   // Known sensors read as what they mean (contact: open/closed, occupancy:
   // detected/clear…). zigbee2mqtt's contact convention is ON = open, so the
   // labels follow isOn, not the raw value.
@@ -76,6 +71,7 @@ export function BinaryFeature({ expose, value, onChange }: FeatureProps) {
     );
   }
 
+  const state = binaryState(expose, value);
   return (
     <div className="flex items-center justify-between gap-2 rounded-md bg-background/30 px-2 py-1.5 transition-colors hover:bg-background/50">
       <span className="text-xs text-muted-foreground">
@@ -83,15 +79,15 @@ export function BinaryFeature({ expose, value, onChange }: FeatureProps) {
       </span>
       <div className="flex items-center gap-2">
         <span
-          className={`text-xs font-medium ${isOn ? 'text-primary' : 'text-muted-foreground'}`}
+          className={`text-xs font-medium ${state ? 'text-primary' : 'text-muted-foreground'}`}
           aria-hidden="true"
         >
-          {value === undefined ? t('common.na') : isOn ? displayOn : displayOff}
+          {state === null ? t('common.na') : state ? displayOn : displayOff}
         </span>
-        <Switch
-          checked={isOn}
-          onCheckedChange={handleChange}
-          aria-label={expose.label || expose.name}
+        <BinaryToggle
+          isOn={state}
+          label={expose.label || expose.name}
+          onSet={(on) => onChange(expose.property, on ? valueOn : valueOff)}
         />
       </div>
     </div>
@@ -110,16 +106,25 @@ export function NumericFeature({ expose, value, onChange }: FeatureProps) {
 
   // Use local state to avoid sending commands while dragging
   const [currentValue, setCurrentValue] = useState(numValue);
+  // The last value sent, until the device reports: Enter then blur (or a
+  // second Enter) must not send it twice.
+  const lastSent = useRef<number | null>(null);
 
   // Update local state when prop value changes
   useEffect(() => {
     setCurrentValue(numValue);
+    lastSent.current = null;
   }, [numValue]);
 
-  const handleCommit = () => {
-    if (Number.isFinite(currentValue) && currentValue !== numValue) {
-      onChange(expose.property, currentValue);
+  const commit = (v: number) => {
+    // An emptied field goes back to the device's value.
+    if (!Number.isFinite(v)) {
+      setCurrentValue(numValue);
+      return;
     }
+    if (v === numValue || v === lastSent.current) return;
+    lastSent.current = v;
+    onChange(expose.property, v);
   };
 
   if (!canSet) {
@@ -151,8 +156,9 @@ export function NumericFeature({ expose, value, onChange }: FeatureProps) {
             step={step}
             aria-label={label}
             onChange={(e) => setCurrentValue(parseFloat(e.target.value))}
-            onBlur={handleCommit}
-            onKeyDown={(e) => e.key === 'Enter' && handleCommit()}
+            onBlur={() => commit(currentValue)}
+            // Enter commits through blur, so it sends once.
+            onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
             className="h-6 w-16 rounded border border-border bg-background px-1 text-right text-xs tabular-nums focus:outline-none focus:ring-1 focus:ring-primary"
           />
           {unit && <span className="text-xs text-muted-foreground">{unit}</span>}
@@ -165,9 +171,7 @@ export function NumericFeature({ expose, value, onChange }: FeatureProps) {
         step={step}
         thumbLabel={label}
         onValueChange={([v]) => setCurrentValue(v)}
-        onValueCommit={([v]) => {
-          if (v !== numValue) onChange(expose.property, v);
-        }}
+        onValueCommit={([v]) => commit(v)}
       />
     </div>
   );
@@ -205,6 +209,8 @@ export function EnumFeature({ expose, value, onChange }: FeatureProps) {
           size="sm"
           aria-label={label}
           className="flex w-full"
+          // Each pick is a device command: arrows must not send one per step.
+          activation="manual"
           value={currentValue == null ? '' : String(currentValue)}
           onValueChange={(v) =>
             onChange(

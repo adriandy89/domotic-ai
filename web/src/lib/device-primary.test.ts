@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { getKeyReadings, getPrimaryToggle } from './device-primary';
+import {
+  binaryState,
+  getKeyReadings,
+  getPrimaryToggle,
+} from './device-primary';
 import { bin, haDevice, num, zigbeeDevice } from '../test/device-fixtures';
 import type { DeviceExpose } from '../store/useDevicesStore';
 
@@ -27,6 +31,8 @@ describe('getPrimaryToggle', () => {
   it('reports an unknown state as null', () => {
     const device = zigbeeDevice('d1', [light()]);
     expect(getPrimaryToggle(device, {})?.isOn).toBeNull();
+    // Neither its on nor its off payload: unknown too, not "off".
+    expect(getPrimaryToggle(device, { state: 'on' })?.isOn).toBeNull();
   });
 
   it('returns null when the state is nested under a wrapper property', () => {
@@ -219,5 +225,28 @@ describe('getKeyReadings', () => {
     expect(
       getKeyReadings(device, { temperature: 1, humidity: 2, pressure: 3 }, 2),
     ).toHaveLength(2);
+  });
+});
+
+describe('binaryState', () => {
+  it('follows the declared payloads', () => {
+    const contact = bin('contact', false, true);
+    expect(binaryState(contact, false)).toBe(true);
+    expect(binaryState(contact, true)).toBe(false);
+    expect(binaryState(contact, 'OPEN')).toBeNull();
+  });
+
+  it('accepts true/ON and false/OFF when payloads are not declared', () => {
+    const plain = {
+      ...bin('state', 'x', 'y'),
+      value_on: undefined,
+      value_off: undefined,
+    };
+    expect(binaryState(plain, true)).toBe(true);
+    expect(binaryState(plain, 'ON')).toBe(true);
+    expect(binaryState(plain, false)).toBe(false);
+    expect(binaryState(plain, 'OFF')).toBe(false);
+    expect(binaryState(plain, undefined)).toBeNull();
+    expect(binaryState(plain, null)).toBeNull();
   });
 });

@@ -218,20 +218,17 @@ export default function DashboardPage() {
       </div>
 
       {/* Desktop: two independent columns, so a tall card never stretches
-          its neighbour into an empty box. Mobile: one column (the wrappers
-          dissolve) ordered favourites, security, climate, network. */}
+          its neighbour into an empty box. Mobile: one column in DOM order
+          (favourites, security, climate, network), so reading and Tab order
+          match what is shown. */}
       <div className="grid items-start gap-4 lg:grid-cols-3">
-        <div className="contents lg:col-span-2 lg:block lg:space-y-4">
-          <FavoritesCard onCommand={handleCommand} className="order-1" />
-          <ClimateCard readings={climate} homes={homes} className="order-3" />
+        <div className="space-y-4 lg:col-span-2">
+          <FavoritesCard onCommand={handleCommand} />
+          <SecurityCard issues={issues} homes={homes} />
         </div>
-        <div className="contents lg:block lg:space-y-4">
-          <SecurityCard issues={issues} homes={homes} className="order-2" />
-          <NetworkHealthCard
-            signal={signal}
-            lowBattery={lowBattery}
-            className="order-4"
-          />
+        <div className="space-y-4">
+          <ClimateCard readings={climate} homes={homes} />
+          <NetworkHealthCard signal={signal} lowBattery={lowBattery} />
         </div>
       </div>
 

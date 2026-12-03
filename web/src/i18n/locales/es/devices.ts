@@ -42,6 +42,8 @@ export const devices: DevicesNS = {
     batteryLevel: 'Batería: {{value}} %',
     networkType: 'Función en la red: {{type}}',
     unknownState: 'Desconocido',
+    turnOn: 'Encender',
+    turnOff: 'Apagar',
   },
   remote: {
     offHint: 'El dispositivo está apagado — encenderlo usa Wake-on-LAN.',

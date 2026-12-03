@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { lqiToSignal, rssiToSignal } from './device-capabilities';
+import {
+  getDeviceFooterMeta,
+  lqiToSignal,
+  rssiToSignal,
+} from './device-capabilities';
+import { haDevice, zigbeeDevice } from '../test/device-fixtures';
 
 describe('lqiToSignal (zigbee link quality 0-255)', () => {
   it.each([
@@ -39,6 +44,24 @@ describe('rssiToSignal (wifi dBm, closer to 0 is better)', () => {
     expect(rssiToSignal(undefined)).toMatchObject({
       level: 'unknown',
       bars: 0,
+    });
+  });
+});
+
+describe('getDeviceFooterMeta battery', () => {
+  it('only reports a battery level that is a finite number', () => {
+    const device = zigbeeDevice('d1', []);
+    expect(getDeviceFooterMeta(device, { battery: 80 }).battery).toBe(80);
+    expect(
+      getDeviceFooterMeta(device, { battery: null }).battery,
+    ).toBeUndefined();
+    expect(
+      getDeviceFooterMeta(device, { battery: '80' }).battery,
+    ).toBeUndefined();
+    const ha = haDevice('d2', { battery: { p: 'sensor' } });
+    expect(getDeviceFooterMeta(ha, { battery: null })).toMatchObject({
+      battery: undefined,
+      hasBattery: false,
     });
   });
 });

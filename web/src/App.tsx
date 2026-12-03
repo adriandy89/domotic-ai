@@ -46,7 +46,10 @@ function PublicRoute({ children }: { children: React.ReactNode }) {
 function App() {
   const resolvedTheme = useThemeStore((s) => s.resolved);
   return (
-    <BrowserRouter>
+    // Location updates are urgent, not transitions: inputs bound to the URL
+    // (Devices search, ?q=) would otherwise drop keystrokes and move the caret.
+    // No route is lazy, so no Suspense fallback depends on transitions.
+    <BrowserRouter useTransitions={false}>
       <TooltipProvider delayDuration={300}>
         <ErrorBoundary>
           <PwaUpdatePrompt />

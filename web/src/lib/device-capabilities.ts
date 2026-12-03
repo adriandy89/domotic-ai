@@ -420,7 +420,11 @@ export function getDeviceFooterMeta(
   device: Device,
   data: Record<string, unknown>,
 ): DeviceFooterMeta {
-  const battery = data.battery as number | undefined;
+  // A null or textual level must not render as an empty (0%) battery.
+  const battery =
+    typeof data.battery === 'number' && Number.isFinite(data.battery)
+      ? data.battery
+      : undefined;
   if (isHaDevice(device)) {
     return {
       online: device.online,

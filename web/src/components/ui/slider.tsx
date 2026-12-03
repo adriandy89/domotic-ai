@@ -9,13 +9,23 @@ const Slider = React.forwardRef<
     /** Accessible name of the thumb (the root is not focusable). */
     thumbLabel?: string;
   }
->(({ className, thumbLabel, ...props }, ref) => (
+>(({ className, thumbLabel, onPointerDown, ...props }, ref) => (
   <SliderPrimitive.Root
     ref={ref}
     className={cn(
-      'relative flex w-full touch-none select-none items-center py-1.5 data-[disabled]:opacity-50',
+      'relative flex w-full touch-pan-y select-none items-center py-1.5 data-[disabled]:opacity-50',
       className,
     )}
+    onPointerDown={(event) => {
+      onPointerDown?.(event);
+      // Touch: only the thumb drags. A finger landing on the track is usually
+      // scrolling the page; Radix would jump the value there and commit it.
+      if (
+        event.pointerType === 'touch' &&
+        !(event.target as Element).closest('[role="slider"]')
+      )
+        event.preventDefault();
+    }}
     {...props}
   >
     <SliderPrimitive.Track className="relative h-1.5 w-full grow overflow-hidden rounded-full bg-muted">
@@ -23,7 +33,9 @@ const Slider = React.forwardRef<
     </SliderPrimitive.Track>
     <SliderPrimitive.Thumb
       aria-label={thumbLabel}
-      className="block h-4 w-4 rounded-full border-2 border-primary bg-background shadow transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:pointer-events-none"
+      // touch-none: dragging the thumb never scrolls; the ::after pad makes
+      // a 32px touch target around the 16px knob.
+      className="relative block h-4 w-4 touch-none rounded-full border-2 border-primary bg-background shadow transition-colors after:absolute after:-inset-2 after:content-[''] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:pointer-events-none"
     />
   </SliderPrimitive.Root>
 ));

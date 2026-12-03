@@ -103,6 +103,19 @@ Done notes:
 - `PageHeader` is used by the list pages (dashboard, homes, devices, rules,
   schedules, appliances, reports, activity, access, settings). The form and
   detail pages keep their own header with a back button and a single h1.
+- Review fixes (committed on branch 4):
+  - **Dialogs.** Escape closes them, a click outside does not (old dialogs
+    closed only from their buttons). The MCP token and Alexa secret dialogs
+    (`dismiss="none"`) close only from their own button. Focus goes back to
+    the menu trigger when a menu item opened the dialog (`lib/focus-return`).
+  - **Drawer.** It closes when the window widens past `md`, so its modal
+    layer no longer leaves the desktop inert. It returns focus to the button
+    that opened it, and nav group ids are unique (`useId`).
+  - **RuleForm.** Selects show a stored `false`/`0` instead of the
+    placeholder.
+  - **Chat.** The panel fits short screens.
+  - Not changed: a Select whose value matches no item shows nothing (provider
+    lists while loading).
 
 ## Branch 4 — `feat/web-dashboard-devices`
 
@@ -152,6 +165,24 @@ Done notes:
     to contact, leak and occupancy, so the security card sees them.
   - `?q=` is capped at 100 characters and 10 distinct words.
   - Favourites skip `__proto__`, keep at most 100 ids and resolve own keys only.
+- Code review fixes:
+  - **Router.** `BrowserRouter useTransitions={false}`. Location updates in a
+    transition made the URL-bound search drop keystrokes and move the caret;
+    no route is lazy.
+  - **Enum controls.** Enums with 4 or fewer values use manual activation:
+    arrows move focus, Enter/Space sends. One command per arrow press would
+    drive a cover through every state.
+  - **Sliders.** On touch only the thumb drags (32px target); the track
+    scrolls the page instead of jumping the value.
+  - **Numeric fields.** They send once (Enter blurs, the last sent value is
+    remembered), and an emptied field reverts.
+  - **Unknown on/off states.** Not reported yet, or neither payload: the
+    state shows two buttons (`BinaryToggle`, `binaryState`) instead of a
+    switch that reads "off".
+  - **Battery.** A null battery is no longer shown as 0%.
+  - **Dashboard columns.** The columns are favourites + security and climate
+    + network, so the mobile order is the DOM order.
+  - Not changed: keyboard repeat on a slider still commits each step.
 - Open (not in this round):
   - The command endpoint does not check home membership (pre-existing, listed
     in `docs/status/2026-11-04-revision.md`).

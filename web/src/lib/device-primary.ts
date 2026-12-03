@@ -96,6 +96,23 @@ function leaves(
   return out;
 }
 
+/**
+ * On, off, or null when unknown: not reported yet, or a value that is
+ * neither the on nor the off payload (`'on'` for `'ON'`). Undeclared
+ * payloads accept true/'ON' and false/'OFF'.
+ */
+export function binaryState(
+  expose: DeviceExpose,
+  value: unknown,
+): boolean | null {
+  const on = expose.value_on !== undefined ? [expose.value_on] : [true, 'ON'];
+  const off =
+    expose.value_off !== undefined ? [expose.value_off] : [false, 'OFF'];
+  if (on.includes(value as boolean | string)) return true;
+  if (off.includes(value as boolean | string)) return false;
+  return null;
+}
+
 /** Same rule as the card's BinaryFeature: trust `value_on` when declared. */
 function binaryIsOn(expose: DeviceExpose, value: unknown): boolean {
   return expose.value_on !== undefined
@@ -191,8 +208,7 @@ export function getPrimaryToggle(
     property: expose.property,
     valueOn: expose.value_on ?? true,
     valueOff: expose.value_off ?? false,
-    isOn:
-      value === undefined || value === null ? null : binaryIsOn(expose, value),
+    isOn: binaryState(expose, value),
   };
 }
 

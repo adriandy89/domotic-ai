@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import type { Device } from '../../store/useDevicesStore';
 import { getKeyReadings, getPrimaryToggle } from '../../lib/device-primary';
 import { cn } from '../../lib/utils';
-import { Switch } from '../ui/switch';
+import { BinaryToggle } from './BinaryToggle';
 import { TONE_TEXT, formatReading } from './readings';
 
 interface DevicePrimaryProps {
@@ -50,13 +50,13 @@ export function DevicePrimary({
               ? t('devices.card.unknownState')
               : t(toggle.isOn ? 'devices.reading.on' : 'devices.reading.off')}
           </span>
-          <Switch
+          <BinaryToggle
             size="lg"
-            checked={toggle.isOn === true}
+            isOn={toggle.isOn}
             disabled={!onChange}
             // role=switch announces on/off itself; the name says what it powers.
-            aria-label={name}
-            onCheckedChange={(on) =>
+            label={name}
+            onSet={(on) =>
               onChange?.(toggle.property, on ? toggle.valueOn : toggle.valueOff)
             }
           />

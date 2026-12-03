@@ -17,11 +17,18 @@ interface SegmentedControlProps<T extends string> {
   size?: 'sm' | 'md';
   disabled?: boolean;
   className?: string;
+  /**
+   * `automatic` (default): arrow keys move and select. `manual`: arrow keys
+   * only move focus and Enter/Space selects, for options that act right away
+   * (a device command per arrow press would drive a cover through every
+   * state on the way).
+   */
+  activation?: 'automatic' | 'manual';
 }
 
 /**
  * A small set of mutually exclusive options shown side by side (radio group
- * semantics: one tab stop, arrow keys move and select).
+ * semantics: one tab stop, arrow keys move and, by default, select).
  */
 export function SegmentedControl<T extends string>({
   value,
@@ -30,16 +37,20 @@ export function SegmentedControl<T extends string>({
   size = 'md',
   disabled,
   className,
+  activation = 'automatic',
   ...aria
 }: SegmentedControlProps<T>) {
   const refs = React.useRef<(HTMLButtonElement | null)[]>([]);
   const selected = options.findIndex((o) => o.value === value);
 
   const onKeyDown = (e: React.KeyboardEvent) => {
-    const next = rovingIndex(selected, e.key, options.length);
-    if (next === null || disabled) return;
+    if (disabled) return;
+    const focused = refs.current.findIndex((el) => el === e.target);
+    const from = activation === 'manual' && focused >= 0 ? focused : selected;
+    const next = rovingIndex(from, e.key, options.length);
+    if (next === null) return;
     e.preventDefault();
-    onValueChange(options[next].value);
+    if (activation === 'automatic') onValueChange(options[next].value);
     refs.current[next]?.focus();
   };
 

@@ -42,6 +42,8 @@ export const devices: DevicesNS = {
     batteryLevel: 'Batterie : {{value}} %',
     networkType: 'Rôle réseau : {{type}}',
     unknownState: 'Inconnu',
+    turnOn: 'Allumer',
+    turnOff: 'Éteindre',
   },
   remote: {
     offHint: 'L’appareil est éteint — l’allumage utilise le Wake-on-LAN.',

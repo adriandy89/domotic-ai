@@ -40,6 +40,8 @@ export const devices = {
     batteryLevel: 'Battery: {{value}}%',
     networkType: 'Network role: {{type}}',
     unknownState: 'Unknown',
+    turnOn: 'Turn on',
+    turnOff: 'Turn off',
   },
   remote: {
     offHint: 'The device is off — turning it on uses Wake-on-LAN.',
