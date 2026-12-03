@@ -55,4 +55,12 @@ export function setAppLanguage(
   return lang;
 }
 
+// Keep <html lang> in step with the UI language (screen readers, hyphenation,
+// number/date formatting by the browser).
+function syncHtmlLang(lng: string) {
+  if (typeof document !== 'undefined') document.documentElement.lang = lng;
+}
+syncHtmlLang(i18n.language);
+i18n.on('languageChanged', syncHtmlLang);
+
 export default i18n;

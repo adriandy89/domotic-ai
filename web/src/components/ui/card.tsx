@@ -8,8 +8,8 @@ const Card = React.forwardRef<
   <div
     ref={ref}
     className={cn(
-      'rounded-xl border border-border bg-card/60 text-card-foreground shadow-xl backdrop-blur-xl relative',
-      'before:absolute before:inset-0 before:bg-gradient-to-b before:from-white/5 before:to-transparent before:pointer-events-none before:rounded-xl',
+      // Glass or solid depending on the style (--surface-alpha / --surface-blur / --app-shadow).
+      'surface rounded-xl border border-border text-card-foreground relative',
       className,
     )}
     {...props}
@@ -36,7 +36,7 @@ const CardTitle = React.forwardRef<
   <h3
     ref={ref}
     className={cn(
-      'text-2xl font-semibold leading-none tracking-tight bg-gradient-to-r from-primary to-purple-400 bg-clip-text text-transparent',
+      'font-display text-2xl font-semibold leading-none tracking-tight text-foreground',
       className,
     )}
     {...props}

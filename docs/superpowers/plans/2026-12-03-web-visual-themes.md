@@ -1,0 +1,96 @@
+# Plan — Web visual refresh + theme styles
+
+Spec: `docs/superpowers/specs/2026-12-03-web-visual-themes-design.md`.
+
+- One local branch per block, one commit per block.
+- Nothing is pushed.
+- Every task ends with `pnpm -C web exec tsc -b` + `pnpm -C web test` green.
+
+## Branch 1 — `feat/web-theme-foundation`
+
+1. **Test runner.**
+   - Add `vitest` (node environment) to `web/` and a `test` script.
+   - Check the release age with `node scripts/dev/release-age.mjs 7 web`.
+2. **Theme registry (TDD).** `src/themes/registry.ts`:
+   - `THEME_STYLES`, `isThemeStyle`, `normalizeStyle`, `resolveMode`, `resolveBootTheme(raw, prefersDark)`.
+   - Tests cover unknown style → `ocean`, garbage storage → defaults, and `system` → OS preference.
+3. **Tokens.** `src/index.css`:
+   - OKLCH values with `@theme inline`;
+   - new semantic tokens;
+   - ocean values in `:root` / `[data-theme=dark]`;
+   - scrollbar on tokens, `custom-scrollbar`;
+   - `tw-animate-css` import.
+4. **Store + boot.**
+   - `useThemeStore` gets `{ theme, style }`, `applyTheme`, the system listener and `theme-color`.
+   - Inline boot script in `index.html`.
+   - `<Toaster theme>`.
+   - `html[lang]` synced from i18n.
+5. **Select label (TDD).**
+   - `ui/select.tsx`: `SelectValue` shows the selected item's label, via a pure `findItemLabel` helper.
+   - Fixes the raw `es`, the UUID and the provider key.
+6. **Primitives on tokens:**
+   - `badge` (success/warning/destructive/info);
+   - `button` (glow, premium = brand gradient);
+   - `card` (surface tokens; `CardTitle` plain foreground);
+   - fix the 4 invalid `rgba(var(--primary))` glows.
+7. **Charts on tokens.**
+   - `chart-tokens.ts` uses `var(--chart-N)`, with tooltip/grid/axis on tokens.
+   - `useThemeColors()` hook for places that need resolved colours.
+8. **i18n quick fixes:**
+   - AIChatbox strings;
+   - signal labels;
+   - device type label;
+   - humanised enum values in `Feature.tsx`;
+   - map strings (HomeMap).
+
+## Branch 2 — `feat/web-theme-styles`
+
+1. Add `styles/themes/{aurora,forest,sunset,graphite,neon,contrast}.css` with the preview values converted to OKLCH.
+2. Fonts: install `@fontsource-variable/*`, keep only Inter in the precache, and add `runtimeCaching` for the other fonts.
+3. Appearance tab: `AppearanceCard`, `ThemePreview` and the mode segmented control. i18n in en/es/fr.
+4. ThemeToggle becomes a menu (Light / Dark / System / More styles…).
+5. Move the remaining palette classes to tokens (dashboard, weather, rules, schedules, access, reports, device detail charts, auth layout, map dark filter).
+
+## Branch 3 — `feat/web-layout`
+
+1. Radix primitives under `ui/select`, `dialog`, `tabs`, `dropdown-menu`, plus new `popover`, `tooltip`, `slider`, `segmented-control`, `skeleton`, `empty-state`, `avatar`.
+2. `ErrorBoundary` + route `errorElement`.
+3. `PageHeader` adopted by every page.
+4. Sidebar:
+   - groups;
+   - logo;
+   - collapsed state persisted;
+   - tooltips;
+   - `aria-current`;
+   - avatar menu.
+5. Mobile bottom nav. The drawer closes on Escape and on backdrop tap. The chat bubble sits above the bottom nav.
+6. Skeletons for the dashboard and devices on first load.
+
+## Branch 4 — `feat/web-dashboard-devices`
+
+1. Dashboard:
+   - greeting + summary + reactive live pill;
+   - KPI tiles;
+   - quick-control favourites, stored in localStorage per user;
+   - security status;
+   - climate tiles;
+   - meters.
+2. Devices:
+   - toolbar (search, home/type/status filters, grid/list) built on a pure `filterDevices` (TDD);
+   - list view.
+3. DeviceCard: primary value/control, status text, signal bars, battery meter, menu on `DropdownMenu`, no forced equal heights.
+4. `Feature.tsx`: segmented control for enums with ≤4 values, `Slider`, shared `Switch`, minimum 12 px text.
+
+## Branch 5 — `feat/web-homes-plan`
+
+1. Pure helpers (TDD):
+   - `clientToPercent` / `applyZoom` coordinate maths;
+   - `optimisticPositionUpdate` with rollback.
+2. `HomeViewTabs` (`?view=plan|3d`) with a shared device list, selection and action layer; 3D shows the coming-soon `EmptyState`.
+3. Plan view:
+   - Pointer Events drag;
+   - long-press / place mode instead of right-click;
+   - zoom/pan;
+   - edit toolbar (add, remove, undo, done).
+4. `DeviceMarker` on tokens: halo per state, live value chip, names toggle, `<button aria-label>`, arrow keys in edit mode.
+5. Quick-action popover + detail side panel. Improved image selector. Homes list cards with stats.

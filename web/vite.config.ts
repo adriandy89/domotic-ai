@@ -3,6 +3,7 @@ import react from '@vitejs/plugin-react';
 import { execSync } from 'node:child_process';
 import { defineConfig, type Plugin } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
+import { bootThemeScript } from './src/themes/boot';
 
 // Identificador único por build: APP_VERSION (CI) > hash de git > timestamp.
 // Se incrusta en el bundle (__APP_VERSION__) y se emite a /version.json; el
@@ -33,12 +34,24 @@ function emitVersionJson(version: string): Plugin {
   };
 }
 
+// Paints the persisted theme (mode + style) before React mounts: no flash of
+// the default theme on reload. The logic is unit-tested in src/themes/boot.test.ts.
+function themeBootScript(): Plugin {
+  return {
+    name: 'theme-boot-script',
+    transformIndexHtml() {
+      return [{ tag: 'script', children: bootThemeScript(), injectTo: 'head' }];
+    },
+  };
+}
+
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [
     tailwindcss(),
     react(),
     emitVersionJson(buildId),
+    themeBootScript(),
     VitePWA({
       registerType: 'autoUpdate',
       injectRegister: 'auto',

@@ -30,7 +30,7 @@ export default function LoginPage() {
     <Card className="w-full shadow-2xl border-border bg-card/80 backdrop-blur-xl">
       <CardHeader className="space-y-1 text-center">
         <div className="flex justify-center mb-4">
-          <div className="w-12 h-12 rounded-xl bg-gradient-to-tr from-primary to-purple-500 flex items-center justify-center shadow-lg shadow-primary/30">
+          <div className="w-12 h-12 rounded-xl bg-gradient-to-tr from-primary to-brand-to flex items-center justify-center shadow-lg shadow-primary/30">
             <div className="w-6 h-6 border-2 border-white rounded-full" />
           </div>
         </div>

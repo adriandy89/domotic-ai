@@ -17,17 +17,17 @@ const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
   ({ className, variant = 'default', size = 'default', ...props }, ref) => {
     const variants = {
       default:
-        'bg-primary text-primary-foreground hover:bg-primary/90 shadow-[0_0_15px_rgba(var(--primary),0.5)] border border-primary/50',
+        'bg-primary text-primary-foreground hover:bg-primary/90 shadow-glow border border-primary/50',
       destructive:
         'bg-destructive text-destructive-foreground hover:bg-destructive/90 shadow-sm',
       outline:
-        'border border-input bg-background hover:bg-accent hover:text-accent-foreground backdrop-blur-sm',
+        'border border-input bg-background/60 hover:bg-accent hover:text-accent-foreground backdrop-blur-sm',
       secondary:
         'bg-secondary text-secondary-foreground hover:bg-secondary/80 shadow-sm',
       ghost: 'hover:bg-accent hover:text-accent-foreground',
       link: 'text-primary underline-offset-4 hover:underline',
       premium:
-        'bg-gradient-to-r from-primary to-purple-600 text-white shadow-lg hover:shadow-primary/25 border-none',
+        'bg-brand text-primary-foreground shadow-card hover:opacity-90 border-none',
     };
 
     const sizes = {

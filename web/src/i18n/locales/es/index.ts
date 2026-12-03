@@ -2,6 +2,7 @@ import { activity } from './activity';
 import { access } from './access';
 import { applianceMonitors } from './applianceMonitors';
 import { auth } from './auth';
+import { chat } from './chat';
 import { common } from './common';
 import { dashboard } from './dashboard';
 import { devices } from './devices';
@@ -28,6 +29,7 @@ const es = {
   rules,
   schedules,
   applianceMonitors,
+  chat,
 };
 
 export default es;

@@ -26,7 +26,7 @@ interface HeatmapChartProps {
 export default function HeatmapChart({
   data,
   height = 220,
-  colorScale = ['#1e293b', '#8b5cf6'],
+  colorScale = ['var(--muted)', 'var(--chart-1)'],
   emptyLabel = 'No data',
 }: HeatmapChartProps) {
   const grid = useMemo(() => {
@@ -70,7 +70,7 @@ export default function HeatmapChart({
         {grid.matrix.map((row, dayIdx) =>
           row.map((value, hourIdx) => {
             const t = grid.max > 0 ? value / grid.max : 0;
-            const fill = mixColor(colorScale[0], colorScale[1], t);
+            const fill = `color-mix(in oklab, ${colorScale[1]} ${Math.round(t * 100)}%, ${colorScale[0]})`;
             return (
               <rect
                 key={`${dayIdx}-${hourIdx}`}
@@ -78,7 +78,8 @@ export default function HeatmapChart({
                 y={dayIdx * cellHeight}
                 width={cellW - 0.2}
                 height={cellHeight - 1}
-                fill={fill}
+                // Inline style (not the fill attribute) so var()/color-mix resolve everywhere.
+                style={{ fill }}
                 rx={1}
               >
                 <title>
@@ -98,17 +99,4 @@ export default function HeatmapChart({
       </div>
     </div>
   );
-}
-
-function mixColor(a: string, b: string, t: number): string {
-  const ar = parseInt(a.slice(1, 3), 16);
-  const ag = parseInt(a.slice(3, 5), 16);
-  const ab = parseInt(a.slice(5, 7), 16);
-  const br = parseInt(b.slice(1, 3), 16);
-  const bg = parseInt(b.slice(3, 5), 16);
-  const bb = parseInt(b.slice(5, 7), 16);
-  const r = Math.round(ar + (br - ar) * t);
-  const g = Math.round(ag + (bg - ag) * t);
-  const bl = Math.round(ab + (bb - ab) * t);
-  return `rgb(${r},${g},${bl})`;
 }

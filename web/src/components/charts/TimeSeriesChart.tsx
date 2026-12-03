@@ -133,7 +133,7 @@ export default function TimeSeriesChart({
           <ReferenceLine
             key={i}
             y={rl.value}
-            stroke={rl.color ?? '#f59e0b'}
+            stroke={rl.color ?? 'var(--warning)'}
             strokeDasharray="4 4"
             label={{ value: rl.label ?? '', fontSize: 10, fill: rl.color }}
           />

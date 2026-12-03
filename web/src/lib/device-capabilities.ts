@@ -334,44 +334,68 @@ export function getDeviceMeta(device: Device): {
   };
 }
 
+export type SignalLevel = 'excellent' | 'good' | 'fair' | 'poor' | 'unknown';
+
+export interface SignalInfo {
+  /** Translate with `devices.signalLevel.<level>`. */
+  level: SignalLevel;
+  /** 0-4 bars for the signal meter (0 = unknown). */
+  bars: 0 | 1 | 2 | 3 | 4;
+  /** Text colour token class for the level. */
+  color: string;
+  /** Raw reading for tooltips (LQI number or "-65dBm"). */
+  value: number | string;
+}
+
 export interface DeviceFooterMeta {
   /** Online state when known (HA availability / `Device.online`); undefined = unknown. */
   online?: boolean;
-  /** Link/signal strength label + raw value for the badge. */
-  signal: { label: string; color: string; value: number | string };
+  /** Link/signal strength (LQI for zigbee, wifi RSSI for HA). */
+  signal: SignalInfo;
   battery?: number;
   /** Whether to show the battery badge. */
   hasBattery: boolean;
   /** Whether the device is mains-powered (AC badge). */
   isMains: boolean;
+  /** Raw network role ("EndDevice", "Router"…); translate with `devices.networkRole.<type>`. */
   typeLabel: string;
 }
 
-function lqiToSignal(lqi?: number): DeviceFooterMeta['signal'] {
-  if (lqi === undefined)
-    return { label: 'N/A', color: 'text-muted-foreground', value: 'N/A' };
-  if (lqi >= 150)
-    return { label: 'Excellent', color: 'text-emerald-500', value: lqi };
-  if (lqi >= 80) return { label: 'Good', color: 'text-cyan-500', value: lqi };
-  if (lqi >= 40) return { label: 'Fair', color: 'text-amber-500', value: lqi };
-  return { label: 'Poor', color: 'text-red-500', value: lqi };
+const SIGNAL_STYLE: Record<Exclude<SignalLevel, 'unknown'>, Pick<SignalInfo, 'bars' | 'color'>> = {
+  excellent: { bars: 4, color: 'text-success' },
+  good: { bars: 3, color: 'text-primary' },
+  fair: { bars: 2, color: 'text-warning' },
+  poor: { bars: 1, color: 'text-destructive' },
+};
+
+const UNKNOWN_SIGNAL: SignalInfo = {
+  level: 'unknown',
+  bars: 0,
+  color: 'text-muted-foreground',
+  value: 'N/A',
+};
+
+function signal(level: Exclude<SignalLevel, 'unknown'>, value: number | string): SignalInfo {
+  return { level, value, ...SIGNAL_STYLE[level] };
 }
 
-function rssiToSignal(rssi?: number): DeviceFooterMeta['signal'] {
-  if (rssi === undefined)
-    return { label: 'N/A', color: 'text-muted-foreground', value: 'N/A' };
-  // WiFi RSSI (dBm): closer to 0 is better.
-  if (rssi >= -60)
-    return {
-      label: 'Excellent',
-      color: 'text-emerald-500',
-      value: `${rssi}dBm`,
-    };
-  if (rssi >= -70)
-    return { label: 'Good', color: 'text-cyan-500', value: `${rssi}dBm` };
-  if (rssi >= -80)
-    return { label: 'Fair', color: 'text-amber-500', value: `${rssi}dBm` };
-  return { label: 'Poor', color: 'text-red-500', value: `${rssi}dBm` };
+/** Zigbee link quality (0-255). */
+export function lqiToSignal(lqi?: number): SignalInfo {
+  if (lqi === undefined) return UNKNOWN_SIGNAL;
+  if (lqi >= 150) return signal('excellent', lqi);
+  if (lqi >= 80) return signal('good', lqi);
+  if (lqi >= 40) return signal('fair', lqi);
+  return signal('poor', lqi);
+}
+
+/** WiFi RSSI in dBm: closer to 0 is better. */
+export function rssiToSignal(rssi?: number): SignalInfo {
+  if (rssi === undefined) return UNKNOWN_SIGNAL;
+  const value = `${rssi}dBm`;
+  if (rssi >= -60) return signal('excellent', value);
+  if (rssi >= -70) return signal('good', value);
+  if (rssi >= -80) return signal('fair', value);
+  return signal('poor', value);
 }
 
 /** Normalized footer metadata for the card, protocol-aware. */

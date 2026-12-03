@@ -22,9 +22,9 @@ import { formatCurrency } from '../../lib/format';
 import { usePricingStore, type PriceCurve } from '../../store/usePricingStore';
 import { Card, CardContent, CardHeader, CardTitle } from '../ui/card';
 
-const CHEAP = '#10b981';
-const MID = '#f59e0b';
-const EXPENSIVE = '#ef4444';
+const CHEAP = 'var(--success)';
+const MID = 'var(--warning)';
+const EXPENSIVE = 'var(--destructive)';
 
 interface PriceCurveCardProps {
   homeId: string;

@@ -2,6 +2,7 @@ import * as React from 'react';
 import { createPortal } from 'react-dom';
 import { cn } from '../../lib/utils';
 import { ChevronDown, Check } from 'lucide-react';
+import { findItemLabel } from '../../lib/select-label';
 
 interface SelectContextValue {
   value: string;
@@ -9,6 +10,8 @@ interface SelectContextValue {
   open: boolean;
   setOpen: (open: boolean) => void;
   triggerRef: React.RefObject<HTMLButtonElement | null>;
+  /** The Select's children, so the closed trigger can look up the item label. */
+  items: React.ReactNode;
 }
 
 const SelectContext = React.createContext<SelectContextValue | null>(null);
@@ -37,6 +40,7 @@ const Select = ({
         open,
         setOpen,
         triggerRef,
+        items: children,
       }}
     >
       <div
@@ -94,8 +98,13 @@ const SelectValue = ({
   children?: React.ReactNode;
 }) => {
   const ctx = React.useContext(SelectContext);
-  // Show children if provided and value is set, otherwise show value or placeholder
-  const displayValue = children || (ctx?.value ? ctx.value : null);
+  // Explicit children win; otherwise show the selected item's label (falling
+  // back to the raw value only if no item matches), then the placeholder.
+  const displayValue =
+    children ||
+    (ctx?.value
+      ? (findItemLabel(ctx.items, ctx.value, isSelectItem) ?? ctx.value)
+      : null);
   return <span className="truncate">{displayValue || placeholder}</span>;
 };
 
@@ -215,5 +224,9 @@ const SelectItem = React.forwardRef<HTMLDivElement, SelectItemProps>(
   },
 );
 SelectItem.displayName = 'SelectItem';
+
+function isSelectItem(type: unknown): boolean {
+  return type === SelectItem;
+}
 
 export { Select, SelectContent, SelectItem, SelectTrigger, SelectValue };

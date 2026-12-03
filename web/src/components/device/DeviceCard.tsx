@@ -348,7 +348,9 @@ export default function DeviceCard({
               {/* Link / signal quality (linkquality for zigbee, wifi_rssi for HA) */}
               <div
                 className={cn('flex items-center gap-1', footer.signal.color)}
-                title={t('devices.card.signal', { label: footer.signal.label })}
+                title={t('devices.card.signal', {
+                  label: t(`devices.signalLevel.${footer.signal.level}`),
+                })}
               >
                 <Wifi className="h-3.5 w-3.5" />
                 <span className="text-xs font-medium">{footer.signal.value}</span>
@@ -386,7 +388,9 @@ export default function DeviceCard({
 
             {/* Device type badge */}
             <span className="text-xs px-2 py-0.5 bg-muted/50 rounded text-muted-foreground">
-              {footer.typeLabel}
+              {t(`devices.networkRole.${footer.typeLabel}`, {
+                defaultValue: footer.typeLabel,
+              })}
             </span>
           </div>
 

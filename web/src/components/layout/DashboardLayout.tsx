@@ -88,7 +88,7 @@ export default function DashboardLayout() {
       >
         <div className="p-4 flex items-center justify-between border-b border-border/50">
           {!isCollapsed && (
-            <h1 className="text-xl font-bold bg-gradient-to-r from-primary to-purple-400 bg-clip-text text-transparent whitespace-nowrap overflow-hidden">
+            <h1 className="text-xl font-bold text-brand whitespace-nowrap overflow-hidden">
               {t('common.appName')}
             </h1>
           )}
@@ -122,7 +122,7 @@ export default function DashboardLayout() {
                 className={cn(
                   'flex items-center gap-3 px-3 py-3 rounded-lg transition-all duration-200 group',
                   isActive
-                    ? 'bg-primary/10 text-primary border border-primary/20 shadow-[0_0_10px_rgba(var(--primary),0.1)]'
+                    ? 'bg-primary/10 text-primary border border-primary/20 shadow-glow'
                     : 'text-muted-foreground hover:text-foreground hover:bg-accent/50',
                   isCollapsed ? 'justify-center' : '',
                 )}
@@ -189,7 +189,7 @@ export default function DashboardLayout() {
         <div className="fixed inset-0 z-50 bg-background/80 backdrop-blur-sm md:hidden">
           <div className="fixed inset-y-0 left-0 z-50 w-64 h-full bg-card border-r border-border shadow-lg transition-transform duration-300">
             <div className="flex items-center justify-between p-6 border-b border-border">
-              <h2 className="text-xl font-bold bg-gradient-to-r from-primary to-purple-400 bg-clip-text text-transparent">
+              <h2 className="text-xl font-bold text-brand">
                 {t('common.menu')}
               </h2>
               <Button
@@ -217,7 +217,7 @@ export default function DashboardLayout() {
                     className={cn(
                       'flex items-center gap-3 px-4 py-3 rounded-lg transition-all duration-200 group',
                       isActive
-                        ? 'bg-primary/10 text-primary border border-primary/20 shadow-[0_0_10px_rgba(var(--primary),0.1)]'
+                        ? 'bg-primary/10 text-primary border border-primary/20 shadow-glow'
                         : 'text-muted-foreground hover:text-foreground hover:bg-accent/50',
                     )}
                   >
@@ -277,7 +277,7 @@ export default function DashboardLayout() {
             >
               <Menu className="w-6 h-6" />
             </Button>
-            <h1 className="text-xl font-bold bg-gradient-to-r from-primary to-purple-400 bg-clip-text text-transparent">
+            <h1 className="text-xl font-bold text-brand">
               {t('common.appName')}
             </h1>
           </div>

@@ -3,6 +3,7 @@ import { Line, LineChart, ResponsiveContainer } from 'recharts';
 import { formatDelta } from '../../lib/format';
 import { Card, CardContent } from '../ui/card';
 import { cn } from '../../lib/utils';
+import { withAlpha } from './chart-tokens';
 
 interface KPICardProps {
   label: string;
@@ -28,7 +29,7 @@ export default function KPICard({
   inverse = false,
   sparkline,
   icon,
-  accentColor = '#8b5cf6',
+  accentColor = 'var(--chart-1)',
 }: KPICardProps) {
   const delta = formatDelta(current, previous);
   const isGood =
@@ -75,7 +76,10 @@ export default function KPICard({
           {icon && (
             <div
               className="shrink-0 p-2 rounded-md"
-              style={{ background: `${accentColor}1a`, color: accentColor }}
+              style={{
+                background: withAlpha(accentColor, 10),
+                color: accentColor,
+              }}
             >
               {icon}
             </div>

@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import convert from 'color-convert';
 import type { DeviceExpose } from '../../store/useDevicesStore';
 import { ScheduleFeature } from './ScheduleFeature';
+import { enumValueLabel } from '../../lib/enum-label';
 
 // Feature access modes (bitmask)
 const FeatureAccessMode = {
@@ -186,7 +187,7 @@ export function EnumFeature({ expose, value, onChange }: FeatureProps) {
           {expose.label || expose.name}
         </span>
         <span className="text-xs font-medium text-foreground">
-          {currentValue ?? t('common.na')}
+          {currentValue != null ? enumValueLabel(t, currentValue) : t('common.na')}
         </span>
       </div>
     );
@@ -209,7 +210,7 @@ export function EnumFeature({ expose, value, onChange }: FeatureProps) {
                 : 'bg-muted/50 text-muted-foreground hover:bg-muted'
                 }`}
             >
-              {val}
+              {enumValueLabel(t, val)}
             </button>
           ))}
         </div>
@@ -232,7 +233,7 @@ export function EnumFeature({ expose, value, onChange }: FeatureProps) {
         </option>
         {values.map((val) => (
           <option key={val} value={val}>
-            {val}
+            {enumValueLabel(t, val)}
           </option>
         ))}
       </select>

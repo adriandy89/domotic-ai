@@ -235,7 +235,7 @@ export function RuleHelpPanel({ open, onClose, hasConditions }: RuleHelpPanelPro
         className="pointer-events-auto absolute right-0 top-0 flex h-full w-full flex-col border-l border-border bg-card shadow-2xl animate-slide-in-right md:w-[420px]"
       >
         <header className="flex items-center justify-between border-b border-border px-4 py-3">
-          <h2 className="flex items-center gap-2 text-lg font-semibold bg-gradient-to-r from-primary to-purple-400 bg-clip-text text-transparent">
+          <h2 className="flex items-center gap-2 text-lg font-semibold text-brand">
             <BookOpen className="w-5 h-5 text-primary" />
             {t('rules.help.title')}
           </h2>

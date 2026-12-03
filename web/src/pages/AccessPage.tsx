@@ -148,9 +148,7 @@ export default function AccessPage() {
           <Card
             key={item.tab}
             className={`bg-card/40 border-border cursor-pointer hover:border-primary/30 transition-all duration-300 ${
-              activeTab === item.tab
-                ? 'border-primary/50 shadow-[0_0_10px_rgba(var(--primary),0.1)]'
-                : ''
+              activeTab === item.tab ? 'border-primary/50 shadow-glow' : ''
             }`}
             onClick={() => setActiveTab(item.tab)}
           >

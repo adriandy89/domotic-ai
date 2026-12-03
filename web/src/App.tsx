@@ -28,6 +28,7 @@ import AiUsageReportPage from './pages/reports/AiUsageReportPage';
 import AirQualityReportPage from './pages/reports/AirQualityReportPage';
 import CustomReportPage from './pages/reports/CustomReportPage';
 import ProtectedRoute from './ProtectedRoute';
+import { useThemeStore } from './store/useThemeStore';
 
 // Public Route wrapper to redirect authenticated users to dashboard
 import { useAuthStore } from './store/useAuthStore';
@@ -41,10 +42,11 @@ function PublicRoute({ children }: { children: React.ReactNode }) {
 }
 
 function App() {
+  const resolvedTheme = useThemeStore((s) => s.resolved);
   return (
     <BrowserRouter>
       <PwaUpdatePrompt />
-      <Toaster richColors position="top-right" />
+      <Toaster richColors theme={resolvedTheme} position="top-right" />
       <Routes>
         {/* Auth Routes */}
         <Route element={<AuthLayout />}>
