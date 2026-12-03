@@ -29,6 +29,7 @@ export default function AppearanceCard() {
   const { t } = useTranslation();
   const theme = useThemeStore((s) => s.theme);
   const style = useThemeStore((s) => s.style);
+  const resolved = useThemeStore((s) => s.resolved);
   const setTheme = useThemeStore((s) => s.setTheme);
   const setStyle = useThemeStore((s) => s.setStyle);
   const modeLabelId = useId();
@@ -110,6 +111,8 @@ export default function AppearanceCard() {
                   type="button"
                   role="radio"
                   aria-checked={checked}
+                  aria-labelledby={`${styleLabelId}-${id}-name`}
+                  aria-describedby={`${styleLabelId}-${id}-desc`}
                   tabIndex={checked ? 0 : -1}
                   onClick={() => setStyle(id)}
                   className={cn(
@@ -125,12 +128,17 @@ export default function AppearanceCard() {
                     <span className="min-w-0">
                       {/* The name is set in the style's own display font. */}
                       <span
+                        id={`${styleLabelId}-${id}-name`}
                         data-style={id}
+                        data-theme={resolved}
                         className="block font-display text-sm font-semibold"
                       >
                         {t(`settings.appearance.styles.${id}.name`)}
                       </span>
-                      <span className="block text-xs text-muted-foreground">
+                      <span
+                        id={`${styleLabelId}-${id}-desc`}
+                        className="block text-xs text-muted-foreground"
+                      >
                         {t(`settings.appearance.styles.${id}.description`)}
                       </span>
                     </span>

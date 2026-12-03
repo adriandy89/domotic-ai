@@ -61,11 +61,12 @@ export default function DashboardLayout() {
     }
   }, [isCollapsed]);
 
-  // Close the drawer whenever the route changes (state adjusted during render,
-  // React's pattern for resetting state on a prop change).
-  const [drawerPath, setDrawerPath] = useState(location.pathname);
-  if (drawerPath !== location.pathname) {
-    setDrawerPath(location.pathname);
+  // Close the drawer on every navigation (state adjusted during render,
+  // React's pattern for resetting state on a prop change). The location key
+  // changes even when only the query does (/settings → ?tab=appearance).
+  const [drawerLocation, setDrawerLocation] = useState(location.key);
+  if (drawerLocation !== location.key) {
+    setDrawerLocation(location.key);
     setIsMobileMenuOpen(false);
   }
 

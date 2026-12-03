@@ -58,7 +58,8 @@ const FREQ_META: Record<
 > = {
   ONCE: { icon: Clock, color: 'bg-info/10 text-info' },
   DAILY: { icon: Repeat, color: 'bg-success/10 text-success' },
-  CUSTOM: { icon: CalendarDays, color: 'bg-chart-1/10 text-chart-1' },
+  // Neutral: chart colours are too light for small text in some styles.
+  CUSTOM: { icon: CalendarDays, color: 'bg-muted text-foreground' },
 };
 
 export default function ScheduleCard({

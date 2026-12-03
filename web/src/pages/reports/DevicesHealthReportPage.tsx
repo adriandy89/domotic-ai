@@ -85,14 +85,14 @@ export default function DevicesHealthReportPage() {
           label={t('reports.devicesHealth.lowBattery')}
           value={String(lowBattery.length)}
           subtitle={t('reports.devicesHealth.lowBatterySub')}
-          accentColor="var(--chart-4)"
+          accentColor="var(--warning)"
           icon={<Battery className="w-4 h-4" />}
         />
         <KPICard
           label={t('reports.devicesHealth.weakSignal')}
           value={String(weakSignal.length)}
           subtitle={t('reports.devicesHealth.weakSignalSub')}
-          accentColor="var(--chart-5)"
+          accentColor="var(--destructive)"
           icon={<SignalLow className="w-4 h-4" />}
         />
         <KPICard

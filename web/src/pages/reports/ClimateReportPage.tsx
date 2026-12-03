@@ -8,6 +8,7 @@ import {
   TimeSeriesChart,
   type RangeValue,
 } from '../../components/charts';
+import { COMFORT_GREEN } from '../../components/charts/chart-tokens';
 import DeviceSelector from '../../components/reports/DeviceSelector';
 import {
   Card,
@@ -170,7 +171,7 @@ export default function ClimateReportPage() {
           label={t('reports.climate.timeInComfort')}
           value={formatPercent(comfortPct, 0)}
           subtitle={`${comfortMin}°C – ${comfortMax}°C`}
-          accentColor="var(--chart-3)"
+          accentColor={COMFORT_GREEN}
         />
       </div>
 
@@ -201,12 +202,12 @@ export default function ClimateReportPage() {
               {
                 value: comfortMin,
                 label: t('reports.climate.comfortMin'),
-                color: 'var(--chart-3)',
+                color: COMFORT_GREEN,
               },
               {
                 value: comfortMax,
                 label: t('reports.climate.comfortMax'),
-                color: 'var(--chart-3)',
+                color: COMFORT_GREEN,
               },
             ]}
             height={320}

@@ -138,7 +138,6 @@ export default function HomesTable({ onDataChange }: HomesTableProps) {
   const [showEditModal, setShowEditModal] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<HomeData | null>(null);
   const [editTarget, setEditTarget] = useState<HomeData | null>(null);
-  const [openMenuId, setOpenMenuId] = useState<string | null>(null);
   const [showLinkModal, setShowLinkModal] = useState(false);
   const [linkTarget, setLinkTarget] = useState<HomeData | null>(null);
   const [formData, setFormData] = useState({
@@ -319,19 +318,16 @@ export default function HomesTable({ onDataChange }: HomesTableProps) {
       timezone: home.timezone ?? null,
     });
     setShowEditModal(true);
-    setOpenMenuId(null);
   };
 
   const openDelete = (home: HomeData) => {
     setDeleteTarget(home);
     setShowDeleteModal(true);
-    setOpenMenuId(null);
   };
 
   const openLink = (home: HomeData) => {
     setLinkTarget(home);
     setShowLinkModal(true);
-    setOpenMenuId(null);
   };
 
   const openAdd = () => {
@@ -734,10 +730,6 @@ export default function HomesTable({ onDataChange }: HomesTableProps) {
                       </TableCell>
                       <TableCell>
                         <DropdownMenu
-                          open={openMenuId === home.id}
-                          onOpenChange={(open) =>
-                            setOpenMenuId(open ? home.id : null)
-                          }
                           trigger={
                             <Button
                               variant="ghost"

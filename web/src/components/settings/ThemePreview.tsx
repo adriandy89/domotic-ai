@@ -8,17 +8,19 @@ const MODES: readonly ResolvedMode[] = ['light', 'dark'];
  * half side by side. Each half sets its own data-style/data-theme, so the CSS
  * variables resolve for that style whatever the app is using. Only token
  * classes (never `dark:`), so the app's own mode does not leak in.
+ * Built from spans: it sits inside a <button>, which only allows phrasing
+ * content (flex/grid children are blockified, so the layout is the same).
  */
 export function ThemePreview({ style }: { style: ThemeStyle }) {
   return (
-    <div
+    <span
       aria-hidden="true"
       className="grid grid-cols-2 overflow-hidden rounded-lg border border-border"
     >
       {MODES.map((mode) => (
         <MiniApp key={mode} style={style} mode={mode} />
       ))}
-    </div>
+    </span>
   );
 }
 
@@ -30,38 +32,38 @@ function MiniApp({ style, mode }: { style: ThemeStyle; mode: ResolvedMode }) {
   }).format(21.5);
 
   return (
-    <div data-style={style} data-theme={mode} className="app-canvas flex h-28">
+    <span data-style={style} data-theme={mode} className="app-canvas flex h-28">
       {/* Sidebar */}
-      <div className="flex w-1/4 flex-col gap-1.5 border-r border-border bg-sidebar p-1.5">
-        <div className="h-2.5 w-2.5 rounded-sm bg-brand" />
-        <div className="h-1.5 rounded-full bg-primary" />
-        <div className="h-1.5 w-4/5 rounded-full bg-muted-foreground/30" />
-        <div className="h-1.5 w-3/5 rounded-full bg-muted-foreground/30" />
-      </div>
+      <span className="flex w-1/4 flex-col gap-1.5 border-r border-border bg-sidebar p-1.5">
+        <span className="h-2.5 w-2.5 rounded-sm bg-brand" />
+        <span className="h-1.5 rounded-full bg-primary" />
+        <span className="h-1.5 w-4/5 rounded-full bg-muted-foreground/30" />
+        <span className="h-1.5 w-3/5 rounded-full bg-muted-foreground/30" />
+      </span>
 
       {/* Content */}
-      <div className="flex min-w-0 flex-1 flex-col gap-1.5 p-1.5">
-        <div className="h-2 w-1/2 rounded-full bg-foreground/80" />
-        <div className="surface flex flex-1 flex-col justify-between rounded-md border border-border p-1.5">
-          <div className="flex items-center justify-between gap-1">
+      <span className="flex min-w-0 flex-1 flex-col gap-1.5 p-1.5">
+        <span className="h-2 w-1/2 rounded-full bg-foreground/80" />
+        <span className="surface flex flex-1 flex-col justify-between rounded-md border border-border p-1.5">
+          <span className="flex items-center justify-between gap-1">
             <span className="font-mono text-[11px] font-semibold leading-none tabular-nums text-card-foreground">
               {`${temperature}°`}
             </span>
             <span className="flex h-3 w-5 shrink-0 items-center justify-end rounded-full bg-primary p-[2px]">
               <span className="h-2 w-2 rounded-full bg-primary-foreground" />
             </span>
-          </div>
-          <div className="flex items-center gap-1">
+          </span>
+          <span className="flex items-center gap-1">
             <span className="h-1.5 w-5 rounded-full bg-success" />
             <span className="h-1.5 w-3 rounded-full bg-warning" />
             <span className="h-1.5 w-2 rounded-full bg-destructive" />
-          </div>
-        </div>
-        <div className="flex gap-1">
-          <div className="h-3 flex-1 rounded-sm bg-primary shadow-glow" />
-          <div className="h-3 w-1/3 rounded-sm border border-border bg-card" />
-        </div>
-      </div>
-    </div>
+          </span>
+        </span>
+        <span className="flex gap-1">
+          <span className="h-3 flex-1 rounded-sm bg-primary shadow-glow" />
+          <span className="h-3 w-1/3 rounded-sm border border-border bg-card" />
+        </span>
+      </span>
+    </span>
   );
 }

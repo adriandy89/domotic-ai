@@ -128,7 +128,6 @@ export default function UsersTable({ onDataChange }: UsersTableProps) {
   const [showEditModal, setShowEditModal] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<UserData | null>(null);
   const [editTarget, setEditTarget] = useState<UserData | null>(null);
-  const [openMenuId, setOpenMenuId] = useState<string | null>(null);
   const [showLinkModal, setShowLinkModal] = useState(false);
   const [linkTarget, setLinkTarget] = useState<UserData | null>(null);
   const { user: currentUser } = useAuthStore();
@@ -290,19 +289,16 @@ export default function UsersTable({ onDataChange }: UsersTableProps) {
       channels: user.channels || [],
     });
     setShowEditModal(true);
-    setOpenMenuId(null);
   };
 
   const openDelete = (user: UserData) => {
     setDeleteTarget(user);
     setShowDeleteModal(true);
-    setOpenMenuId(null);
   };
 
   const openLink = (user: UserData) => {
     setLinkTarget(user);
     setShowLinkModal(true);
-    setOpenMenuId(null);
   };
 
   const openAdd = () => {
@@ -333,7 +329,6 @@ export default function UsersTable({ onDataChange }: UsersTableProps) {
         setTelegramCode(response.data.code);
         setBotLink(response.data.botLink || null);
         setShowTelegramModal(true);
-        setOpenMenuId(null);
       } else {
         console.error('Failed to generate Telegram code:', response.data.error);
         // Optionally show toast or alert here
@@ -643,10 +638,6 @@ export default function UsersTable({ onDataChange }: UsersTableProps) {
                         {user.is_org_admin ? (
                           currentUser?.id === user.id ? (
                             <DropdownMenu
-                              open={openMenuId === user.id}
-                              onOpenChange={(open) =>
-                                setOpenMenuId(open ? user.id : null)
-                              }
                               trigger={
                                 <Button
                                   variant="ghost"
@@ -679,10 +670,6 @@ export default function UsersTable({ onDataChange }: UsersTableProps) {
                           )
                         ) : (
                           <DropdownMenu
-                            open={openMenuId === user.id}
-                            onOpenChange={(open) =>
-                              setOpenMenuId(open ? user.id : null)
-                            }
                             trigger={
                               <Button
                                 variant="ghost"

@@ -45,7 +45,7 @@ export default function AutomationsReportPage() {
         <KPICard
           label={t('reports.automations.ruleErrors')}
           value={String(report?.totals.rule_executions_failed ?? 0)}
-          accentColor="var(--chart-5)"
+          accentColor="var(--destructive)"
           inverse
           icon={<XCircle className="w-4 h-4" />}
         />
@@ -58,7 +58,7 @@ export default function AutomationsReportPage() {
         <KPICard
           label={t('reports.automations.commandFailures')}
           value={String(report?.totals.commands_failed ?? 0)}
-          accentColor="var(--chart-4)"
+          accentColor="var(--warning)"
           inverse
           icon={<CheckCircle2 className="w-4 h-4" />}
         />

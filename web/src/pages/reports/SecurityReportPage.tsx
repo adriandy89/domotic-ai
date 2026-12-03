@@ -186,7 +186,7 @@ export default function SecurityReportPage() {
         <KPICard
           label={t('reports.security.eventsInPeriod')}
           value={formatNumber(totalEvents, 0)}
-          accentColor="var(--chart-4)"
+          accentColor="var(--warning)"
           icon={<ShieldAlert className="w-4 h-4" />}
         />
         <KPICard
@@ -198,7 +198,7 @@ export default function SecurityReportPage() {
           <KPICard
             label={t('reports.security.daysWithoutAlarm')}
             value={daysSinceLast == null ? '∞' : String(daysSinceLast)}
-            accentColor="var(--chart-3)"
+            accentColor="var(--success)"
             icon={<ShieldCheck className="w-4 h-4" />}
           />
         )}
