@@ -1,4 +1,4 @@
-import { DbService } from '@app/db';
+import { DbService, memberDeviceWhere } from '@app/db';
 import { NormalizeWarning, getAdapter } from '@app/models';
 import { NatsClientService } from '@app/nats-client';
 import { createTool } from '@mastra/core/tools';
@@ -40,11 +40,13 @@ export async function executeOneCommand(
 ): Promise<ExecuteOneCommandResult> {
   const { dbService, natsClient, organizationId, userId, source = 'ai' } = deps;
 
-  const device = await dbService.device.findUnique({
+  // Only devices in a home the acting user belongs to (any role); throws
+  // without an organization or user.
+  const device = await dbService.device.findFirst({
     where: {
       id: deviceId,
-      organization_id: organizationId,
       disabled: false,
+      ...memberDeviceWhere(organizationId, userId),
     },
     select: {
       id: true,
@@ -57,7 +59,10 @@ export async function executeOneCommand(
   });
 
   if (!device) {
-    return { success: false, error: 'Device not found or disabled' };
+    return {
+      success: false,
+      error: 'Device not found, disabled or not in your homes',
+    };
   }
   if (!device.home) {
     return { success: false, error: 'Device is not assigned to a home' };

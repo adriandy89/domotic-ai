@@ -64,6 +64,7 @@ export class DeviceController {
         id,
         positionDTO,
         user.organization_id,
+        user.id,
       );
     } catch (error: any) {
       throw new BadRequestException('Bad request');

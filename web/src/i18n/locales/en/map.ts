@@ -77,7 +77,7 @@ export const map = {
     previewAlt: 'Preview of the chosen floor plan',
     noImage: 'No image selected',
     loadFailed: "This image couldn't be loaded. Check the URL.",
-    invalidUrl: 'Use an image URL that starts with https:// or http://.',
+    invalidUrl: 'Use an image URL that starts with https://.',
     required: 'Choose a floor plan or enter an image URL.',
     saveFailed: "Couldn't save the floor plan. Try again.",
   },

@@ -9,6 +9,7 @@ import {
   Length,
   IsNumber,
 } from 'class-validator';
+import { IsHomeImage } from '../decorators/is-home-image.decorator';
 
 export class CreateHomeDto {
   @ApiProperty({
@@ -47,15 +48,16 @@ export class CreateHomeDto {
   readonly icon?: string;
 
   @ApiProperty({
-    description: 'image',
-    example: 'image',
+    description:
+      'Floor plan: a bundled plan (/homes/home-N.jpg) or an https URL',
+    example: '/homes/home-1.jpg',
     required: false,
     maxLength: 500,
     minLength: 1,
   })
   @IsOptional()
   @IsString()
-  @Length(1, 500)
+  @IsHomeImage()
   readonly image?: string;
 
   @ApiProperty({

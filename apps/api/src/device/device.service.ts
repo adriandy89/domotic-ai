@@ -14,7 +14,7 @@ import {
   UpdateCommandNameDto,
   UpdatePositionDto,
 } from '@app/models';
-import { DbService } from '@app/db';
+import { DbService, memberDeviceWhere } from '@app/db';
 import { Prisma } from 'generated/prisma/client';
 import { CacheService } from '@app/cache';
 import { NatsClientService } from '@app/nats-client';
@@ -235,16 +235,12 @@ export class DeviceService {
     id: string,
     positionDTO: UpdatePositionDto,
     organization_id: string,
+    user_id: string,
   ) {
+    // Throws without an organization or user (fail closed).
+    const scope = memberDeviceWhere(organization_id, user_id);
     try {
-      const verifyPermissions = await this.verifyOrganizationDevicesAccess(
-        [id],
-        organization_id,
-      );
-      if (!verifyPermissions.ok) {
-        throw new Error('Access denied to update request devices');
-      }
-
+      // One query: a device outside the user's homes is "not found" (P2025).
       const updated = await this.dbService.device.update({
         data: {
           x: positionDTO.x,
@@ -268,7 +264,7 @@ export class DeviceService {
           x: true,
           y: true,
         },
-        where: { id },
+        where: { ...scope, id },
       });
       return { ok: true, data: updated };
     } catch (error: any) {
@@ -528,13 +524,15 @@ export class DeviceService {
   }: {
     commandDTO: CommandDeviceDto;
     organization_id: string;
-    user_id?: string;
+    user_id: string;
   }) {
-    const device = await this.dbService.device.findUnique({
+    // Only devices in a home the user belongs to, whatever their role;
+    // throws without an organization or user (fail closed).
+    const device = await this.dbService.device.findFirst({
       where: {
         id: commandDTO.device_id,
-        organization_id,
         disabled: false,
+        ...memberDeviceWhere(organization_id, user_id),
       },
       select: { unique_id: true, home: { select: { unique_id: true } } },
     });
@@ -542,7 +540,7 @@ export class DeviceService {
       return {
         ok: false,
         code: 'DEVICE_NOT_FOUND',
-        error: 'Device not found or disabled',
+        error: 'Device not found, disabled or not in your homes',
       };
     }
     return await this.natsClient.sendMessage<
