@@ -87,11 +87,7 @@ export class HomeController {
     @GetUserInfo() user: SessionUser,
   ) {
     try {
-      return await this.homeService.updateAttributes(
-        id,
-        attributes,
-        user.organization_id,
-      );
+      return await this.homeService.updateAttributes(id, attributes, user);
     } catch (error: any) {
       throw new BadRequestException('Bad request');
     }
@@ -180,10 +176,7 @@ export class HomeController {
     @GetUserInfo() user: SessionUser,
   ) {
     try {
-      return await this.homeService.disableMany(
-        uuidArrayDto.uuids,
-        user.organization_id,
-      );
+      return await this.homeService.disableMany(uuidArrayDto.uuids, user);
     } catch (error: any) {
       throw new BadRequestException('Bad request');
     }
@@ -197,10 +190,7 @@ export class HomeController {
     @GetUserInfo() user: SessionUser,
   ) {
     try {
-      return await this.homeService.enableMany(
-        uuidArrayDto.uuids,
-        user.organization_id,
-      );
+      return await this.homeService.enableMany(uuidArrayDto.uuids, user);
     } catch (error: any) {
       throw new BadRequestException('Bad request');
     }

@@ -16,6 +16,13 @@ function makeService(device: unknown = null) {
       findUnique: jest.fn().mockResolvedValue(device),
       update: jest.fn().mockResolvedValue({ id: 'd1', x: 10, y: 20 }),
       count: jest.fn().mockResolvedValue(1),
+      findMany: jest.fn().mockResolvedValue([]),
+      updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+    },
+    deviceLearnedCommands: {
+      create: jest.fn().mockResolvedValue({}),
+      update: jest.fn().mockResolvedValue({ device_id: 'd1' }),
+      delete: jest.fn().mockResolvedValue({ device_id: 'd1' }),
     },
     home: {
       findUnique: jest.fn(({ where }: { where: { id: string } }) =>
@@ -149,5 +156,69 @@ describe('DeviceService.update', () => {
     expect(db.device.update).toHaveBeenCalledWith(
       expect.objectContaining({ data: { home_id: 'h-own' } }),
     );
+  });
+});
+
+describe('DeviceService management scope (enable/disable, learned commands)', () => {
+  const manager = { id: 'u1', role: 'MANAGER', organization_id: 'org1' };
+  const admin = { id: 'u9', role: 'ADMIN', organization_id: 'org1' };
+
+  it('lets a MANAGER disable only devices in their homes', async () => {
+    const { service, db } = makeService();
+    await service.disableMany(['d1'], manager);
+    expect(db.device.count).toHaveBeenCalledWith({
+      where: { id: { in: ['d1'] }, ...member('u1') },
+    });
+    expect(db.device.updateMany).toHaveBeenCalledWith({
+      where: { id: { in: ['d1'] }, ...member('u1') },
+      data: { disabled: true },
+    });
+  });
+
+  it.each(['disableMany', 'enableMany'] as const)(
+    '%s refuses a device of a home the MANAGER is not in, changing nothing',
+    async (method) => {
+      const { service, db } = makeService();
+      db.device.count.mockResolvedValue(0);
+      await expect(service[method](['d-other'], manager)).rejects.toThrow();
+      expect(db.device.updateMany).not.toHaveBeenCalled();
+    },
+  );
+
+  it('lets an ADMIN manage every device of the organization', async () => {
+    const { service, db } = makeService();
+    await service.enableMany(['d1', 'd1'], admin);
+    expect(db.device.count).toHaveBeenCalledWith({
+      where: { id: { in: ['d1'] }, organization_id: 'org1' },
+    });
+    expect(db.device.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({ data: { disabled: false } }),
+    );
+  });
+
+  it('scopes learned commands to the homes of a MANAGER', async () => {
+    const { service, db } = makeService();
+    db.device.count.mockResolvedValue(0);
+    await expect(
+      service.createCommand({
+        commandDTO: { device_id: 'd-other', name: 'TV on', command: {} } as any,
+        user: manager,
+      }),
+    ).rejects.toThrow();
+    expect(db.deviceLearnedCommands.create).not.toHaveBeenCalled();
+
+    await service.updateCommandName({
+      id: 'c1',
+      commandDTO: { name: 'x' } as any,
+      user: manager,
+    });
+    expect(db.deviceLearnedCommands.update).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { id: 'c1', device: member('u1') } }),
+    );
+
+    await service.deleteCommand({ id: 'c1', user: manager });
+    expect(db.deviceLearnedCommands.delete).toHaveBeenCalledWith({
+      where: { id: 'c1', device: member('u1') },
+    });
   });
 });

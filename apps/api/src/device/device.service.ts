@@ -14,7 +14,12 @@ import {
   UpdateCommandNameDto,
   UpdatePositionDto,
 } from '@app/models';
-import { DbService, memberDeviceWhere } from '@app/db';
+import {
+  DbService,
+  ManagingUser,
+  manageableDeviceWhere,
+  memberDeviceWhere,
+} from '@app/db';
 import { Prisma } from 'generated/prisma/client';
 import { CacheService } from '@app/cache';
 import { NatsClientService } from '@app/nats-client';
@@ -87,6 +92,15 @@ export class DeviceService {
       throw new Error('Device not found');
     }
     return { ok: true };
+  }
+
+  /** Every id is a device the user may manage (see manageableDeviceWhere). */
+  private async assertManageableDevices(ids: string[], user: ManagingUser) {
+    const unique = [...new Set(ids)];
+    const found = await this.dbService.device.count({
+      where: { id: { in: unique }, ...manageableDeviceWhere(user) },
+    });
+    if (found !== unique.length) throw new Error('Device not found');
   }
 
   async verifyLimitsOrganizationDevices(organization_id: string) {
@@ -409,15 +423,10 @@ export class DeviceService {
     });
   }
 
-  async disableMany(ids: string[], organization_id: string) {
+  async disableMany(ids: string[], user: ManagingUser) {
+    const organization_id = user.organization_id;
     try {
-      const verifyPermissions = await this.verifyOrganizationDevicesAccess(
-        ids,
-        organization_id,
-      );
-      if (!verifyPermissions.ok) {
-        throw new Error('Access denied to delete request devices list');
-      }
+      await this.assertManageableDevices(ids, user);
       const toDeletedFromCache = await this.dbService.device.findMany({
         where: {
           id: {
@@ -452,7 +461,7 @@ export class DeviceService {
           id: {
             in: ids,
           },
-          organization_id,
+          ...manageableDeviceWhere(user),
         },
         data: {
           disabled: true,
@@ -464,15 +473,10 @@ export class DeviceService {
     }
   }
 
-  async enableMany(ids: string[], organization_id: string) {
+  async enableMany(ids: string[], user: ManagingUser) {
+    const organization_id = user.organization_id;
     try {
-      const verifyPermissions = await this.verifyOrganizationDevicesAccess(
-        ids,
-        organization_id,
-      );
-      if (!verifyPermissions.ok) {
-        throw new Error('Access denied to delete request devices list');
-      }
+      await this.assertManageableDevices(ids, user);
       const toAddToCache = await this.dbService.device.findMany({
         where: {
           id: {
@@ -511,7 +515,7 @@ export class DeviceService {
           id: {
             in: ids,
           },
-          organization_id,
+          ...manageableDeviceWhere(user),
         },
         data: {
           disabled: false,
@@ -581,18 +585,13 @@ export class DeviceService {
 
   async createCommand({
     commandDTO,
-    organization_id,
+    user,
   }: {
     commandDTO: CreateCommandDeviceDto;
-    organization_id: string;
+    user: ManagingUser;
   }) {
-    const verifyPermissions = await this.verifyOrganizationDevicesAccess(
-      [commandDTO.device_id],
-      organization_id,
-    );
-    if (!verifyPermissions.ok) {
-      throw new Error('Access denied to create command');
-    }
+    const organization_id = user.organization_id;
+    await this.assertManageableDevices([commandDTO.device_id], user);
     await this.dbService.deviceLearnedCommands.create({
       data: {
         name: commandDTO.name,
@@ -627,18 +626,17 @@ export class DeviceService {
   async updateCommandName({
     id,
     commandDTO,
-    organization_id,
+    user,
   }: {
     id: string;
     commandDTO: UpdateCommandNameDto;
-    organization_id: string;
+    user: ManagingUser;
   }) {
+    const organization_id = user.organization_id;
     const upt = await this.dbService.deviceLearnedCommands.update({
       where: {
         id,
-        device: {
-          organization_id,
-        },
+        device: manageableDeviceWhere(user),
       },
       data: {
         name: commandDTO.name,
@@ -667,19 +665,12 @@ export class DeviceService {
     return { ok: true, device };
   }
 
-  async deleteCommand({
-    id,
-    organization_id,
-  }: {
-    id: string;
-    organization_id: string;
-  }) {
+  async deleteCommand({ id, user }: { id: string; user: ManagingUser }) {
+    const organization_id = user.organization_id;
     const upt = await this.dbService.deviceLearnedCommands.delete({
       where: {
         id,
-        device: {
-          organization_id,
-        },
+        device: manageableDeviceWhere(user),
       },
     });
     const device = await this.dbService.device.findUnique({

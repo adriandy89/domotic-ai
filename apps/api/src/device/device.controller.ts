@@ -164,10 +164,7 @@ export class DeviceController {
     @GetUserInfo() user: SessionUser,
   ) {
     try {
-      return await this.deviceService.disableMany(
-        uuidArrayDto.uuids,
-        user.organization_id,
-      );
+      return await this.deviceService.disableMany(uuidArrayDto.uuids, user);
     } catch (error: any) {
       throw new BadRequestException('Bad request');
     }
@@ -181,10 +178,7 @@ export class DeviceController {
     @GetUserInfo() user: SessionUser,
   ) {
     try {
-      return await this.deviceService.enableMany(
-        uuidArrayDto.uuids,
-        user.organization_id,
-      );
+      return await this.deviceService.enableMany(uuidArrayDto.uuids, user);
     } catch (error: any) {
       throw new BadRequestException('Bad request');
     }
@@ -211,10 +205,7 @@ export class DeviceController {
     @Body() commandDTO: CreateCommandDeviceDto,
     @GetUserInfo() user: SessionUser,
   ) {
-    return this.deviceService.createCommand({
-      commandDTO,
-      organization_id: user.organization_id,
-    });
+    return this.deviceService.createCommand({ commandDTO, user });
   }
 
   @Put('command/:id')
@@ -225,11 +216,7 @@ export class DeviceController {
     @Body() commandDTO: UpdateCommandNameDto,
     @GetUserInfo() user: SessionUser,
   ) {
-    return this.deviceService.updateCommandName({
-      id,
-      commandDTO,
-      organization_id: user.organization_id,
-    });
+    return this.deviceService.updateCommandName({ id, commandDTO, user });
   }
 
   @Delete('command/:id')
@@ -239,10 +226,7 @@ export class DeviceController {
     @Param('id') id: string,
     @GetUserInfo() user: SessionUser,
   ) {
-    return this.deviceService.deleteCommand({
-      id,
-      organization_id: user.organization_id,
-    });
+    return this.deviceService.deleteCommand({ id, user });
   }
 
   // ! ==============================

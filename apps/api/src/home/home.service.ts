@@ -1,5 +1,5 @@
 import { CacheService } from '@app/cache';
-import { DbService } from '@app/db';
+import { DbService, ManagingUser, manageableHomeWhere } from '@app/db';
 import {
   CreateHomeDto,
   getKeyHomeUniqueIdOrgId,
@@ -335,19 +335,23 @@ export class HomeService {
     }
   }
 
+  /** Every id is a home the user may manage (see manageableHomeWhere). */
+  private async assertManageableHomes(ids: string[], user: ManagingUser) {
+    const unique = [...new Set(ids)];
+    const found = await this.dbService.home.count({
+      where: { id: { in: unique }, ...manageableHomeWhere(user) },
+    });
+    if (found !== unique.length) throw new Error('Home not found');
+  }
+
   async updateAttributes(
     id: string,
     attributesDto: { attributes: object },
-    organization_id: string,
+    user: ManagingUser,
   ) {
+    const organization_id = user.organization_id;
     try {
-      const verifyPermissions = await this.verifyOrganizationHomesAccess(
-        [id],
-        organization_id,
-      );
-      if (!verifyPermissions.ok) {
-        throw new Error('Access denied to update home attributes');
-      }
+      await this.assertManageableHomes([id], user);
 
       const updated = await this.dbService.home.update({
         data: { attributes: attributesDto.attributes },
@@ -581,15 +585,10 @@ export class HomeService {
     return this.revealSecrets(found, viewer);
   }
 
-  async disableMany(ids: string[], organization_id: string) {
+  async disableMany(ids: string[], user: ManagingUser) {
+    const organization_id = user.organization_id;
     try {
-      const verifyPermissions = await this.verifyOrganizationHomesAccess(
-        ids,
-        organization_id,
-      );
-      if (!verifyPermissions.ok) {
-        throw new Error('Access denied to delete request homes list');
-      }
+      await this.assertManageableHomes(ids, user);
       const toDeletedFromCache = await this.dbService.home.findMany({
         where: {
           id: {
@@ -626,7 +625,7 @@ export class HomeService {
           id: {
             in: ids,
           },
-          organization_id,
+          ...manageableHomeWhere(user),
         },
         data: {
           disabled: true,
@@ -638,15 +637,10 @@ export class HomeService {
     }
   }
 
-  async enableMany(ids: string[], organization_id: string) {
+  async enableMany(ids: string[], user: ManagingUser) {
+    const organization_id = user.organization_id;
     try {
-      const verifyPermissions = await this.verifyOrganizationHomesAccess(
-        ids,
-        organization_id,
-      );
-      if (!verifyPermissions.ok) {
-        throw new Error('Access denied to delete request homes list');
-      }
+      await this.assertManageableHomes(ids, user);
       const toAddToCache = await this.dbService.home.findMany({
         where: {
           id: {
@@ -688,7 +682,7 @@ export class HomeService {
           id: {
             in: ids,
           },
-          organization_id,
+          ...manageableHomeWhere(user),
         },
         data: {
           disabled: false,
@@ -760,7 +754,10 @@ export class HomeService {
           });
         }),
       );
-      // await this.refreshUserRulesSchedules([...data.toUpdate, ...data.toDelete]);
+      // Members changed: the offline bundle only runs automations of members.
+      await Promise.all(
+        data.uuids.map((home_id) => this.edgeSync.notifyByHomeId(home_id)),
+      );
       return { ok: true };
     } catch (error: any) {
       throw new Error(error);

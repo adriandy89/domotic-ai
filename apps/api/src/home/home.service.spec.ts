@@ -91,3 +91,97 @@ describe('HomeService secrets', () => {
     );
   });
 });
+
+describe('HomeService.linksUsersHomes', () => {
+  it('republishes the offline bundle of every home whose members changed', async () => {
+    const db = {
+      home: { count: jest.fn().mockResolvedValue(2) },
+      user: { count: jest.fn().mockResolvedValue(1) },
+      userHome: {
+        createMany: jest.fn().mockResolvedValue({ count: 1 }),
+        deleteMany: jest.fn().mockResolvedValue({ count: 0 }),
+      },
+    };
+    const edgeSync = { notifyByHomeId: jest.fn().mockResolvedValue(undefined) };
+    const service = new HomeService(
+      db as any,
+      {} as any,
+      {} as any,
+      {} as any,
+      {} as any,
+      edgeSync as any,
+    );
+
+    await service.linksUsersHomes(
+      { uuids: ['h1', 'h2'], toUpdate: ['u2'], toDelete: [] } as any,
+      'org1',
+    );
+
+    expect(edgeSync.notifyByHomeId).toHaveBeenCalledWith('h1');
+    expect(edgeSync.notifyByHomeId).toHaveBeenCalledWith('h2');
+  });
+});
+
+describe('HomeService management scope', () => {
+  const makeScoped = (found: number) => {
+    const db = {
+      home: {
+        count: jest.fn().mockResolvedValue(found),
+        findMany: jest.fn().mockResolvedValue([]),
+        updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+        update: jest.fn().mockResolvedValue({ id: 'h1' }),
+      },
+    };
+    const service = new HomeService(
+      db as any,
+      {} as any,
+      {} as any,
+      {} as any,
+      {} as any,
+      {} as any,
+    );
+    return { service, db };
+  };
+  const manager = { id: 'u1', role: 'MANAGER', organization_id: 'org1' };
+  const inHomes = {
+    organization_id: 'org1',
+    users: { some: { user_id: 'u1' } },
+  };
+
+  it.each(['disableMany', 'enableMany'] as const)(
+    '%s: a MANAGER only reaches the homes they belong to',
+    async (method) => {
+      const { service, db } = makeScoped(1);
+      await service[method](['h1'], manager);
+      expect(db.home.count).toHaveBeenCalledWith({
+        where: { id: { in: ['h1'] }, ...inHomes },
+      });
+      expect(db.home.updateMany).toHaveBeenCalledWith(
+        expect.objectContaining({ where: { id: { in: ['h1'] }, ...inHomes } }),
+      );
+    },
+  );
+
+  it('refuses a home the MANAGER is not in, changing nothing', async () => {
+    const { service, db } = makeScoped(0);
+    await expect(service.disableMany(['h-other'], manager)).rejects.toThrow();
+    await expect(
+      service.updateAttributes('h-other', { attributes: {} }, manager),
+    ).rejects.toThrow();
+    expect(db.home.updateMany).not.toHaveBeenCalled();
+    expect(db.home.update).not.toHaveBeenCalled();
+  });
+
+  it('lets an ADMIN manage every home of the organization', async () => {
+    const { service, db } = makeScoped(1);
+    await service.updateAttributes(
+      'h1',
+      { attributes: { a: 1 } },
+      { id: 'u9', role: 'ADMIN', organization_id: 'org1' },
+    );
+    expect(db.home.count).toHaveBeenCalledWith({
+      where: { id: { in: ['h1'] }, organization_id: 'org1' },
+    });
+    expect(db.home.update).toHaveBeenCalled();
+  });
+});

@@ -19,6 +19,45 @@ export function memberDeviceWhere(
   };
 }
 
+/** The acting user, as far as managing homes and devices goes. */
+export interface ManagingUser {
+  id: string;
+  role: string;
+  organization_id: string;
+}
+
+/**
+ * The homes a user may manage (enable/disable, attributes): an ADMIN the
+ * whole organization; any other role only the homes they belong to, so a
+ * MANAGER cannot silence another home's alarms. Missing ids fail closed.
+ */
+export function manageableHomeWhere(user: ManagingUser): Prisma.HomeWhereInput {
+  if (!user?.organization_id) {
+    throw new Error('Organization is required to scope homes');
+  }
+  if (user.role === 'ADMIN') return { organization_id: user.organization_id };
+  if (!user.id) throw new Error('User is required to scope homes');
+  return {
+    organization_id: user.organization_id,
+    users: { some: { user_id: user.id } },
+  };
+}
+
+/**
+ * The devices a user may manage (enable/disable, learned commands): an ADMIN
+ * the whole organization; any other role only devices in their homes.
+ * Missing ids fail closed.
+ */
+export function manageableDeviceWhere(
+  user: ManagingUser,
+): Prisma.DeviceWhereInput {
+  if (!user?.organization_id) {
+    throw new Error('Organization is required to scope devices');
+  }
+  if (user.role === 'ADMIN') return { organization_id: user.organization_id };
+  return memberDeviceWhere(user.organization_id, user.id);
+}
+
 /** An automation names a home or device the user may not use. */
 export class AutomationScopeError extends Error {
   constructor(message: string) {

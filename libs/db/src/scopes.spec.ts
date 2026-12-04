@@ -1,6 +1,8 @@
 import {
   AutomationScopeError,
   assertAutomationScope,
+  manageableDeviceWhere,
+  manageableHomeWhere,
   memberDeviceWhere,
 } from './scopes';
 
@@ -21,6 +23,43 @@ describe('memberDeviceWhere', () => {
     expect(() =>
       memberDeviceWhere(org as unknown as string, user as unknown as string),
     ).toThrow();
+  });
+});
+
+describe('manageableHomeWhere / manageableDeviceWhere', () => {
+  const as = (role: string) => ({ id: 'u1', role, organization_id: 'org1' });
+
+  it('lets an ADMIN manage the whole organization', () => {
+    expect(manageableHomeWhere(as('ADMIN'))).toEqual({
+      organization_id: 'org1',
+    });
+    expect(manageableDeviceWhere(as('ADMIN'))).toEqual({
+      organization_id: 'org1',
+    });
+  });
+
+  it.each(['MANAGER', 'USER', 'GUEST', 'unknown'])(
+    'limits a %s to the homes they belong to',
+    (role) => {
+      expect(manageableHomeWhere(as(role))).toEqual({
+        organization_id: 'org1',
+        users: { some: { user_id: 'u1' } },
+      });
+      expect(manageableDeviceWhere(as(role))).toEqual(
+        memberDeviceWhere('org1', 'u1'),
+      );
+    },
+  );
+
+  it('fails closed without an organization or user', () => {
+    for (const user of [
+      { id: 'u1', role: 'ADMIN', organization_id: '' },
+      { id: '', role: 'MANAGER', organization_id: 'org1' },
+      undefined,
+    ]) {
+      expect(() => manageableHomeWhere(user as any)).toThrow();
+      expect(() => manageableDeviceWhere(user as any)).toThrow();
+    }
   });
 });
 
