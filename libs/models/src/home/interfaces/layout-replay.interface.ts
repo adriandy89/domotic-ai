@@ -13,7 +13,10 @@ export interface LayoutReplay {
   events: LayoutReplayEvent[];
   /** Hourly averages of the replayed readings, oldest first. */
   hourly: LayoutReplayReading[];
-  /** More events than the cap: the replay stops short of `to`. */
+  /**
+   * More than the caps: the events stop short of `to`, or the oldest hourly
+   * readings were left out.
+   */
   truncated: boolean;
 }
 

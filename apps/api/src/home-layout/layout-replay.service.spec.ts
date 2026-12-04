@@ -9,6 +9,7 @@ import {
   HomeLayoutReplayService,
   REPLAY_FIELDS,
   REPLAY_MAX_EVENTS,
+  REPLAY_MAX_READINGS,
 } from './layout-replay.service';
 
 const HOME = 'b5f1c2d3-1d4a-4b6f-9c2e-7a1b2c3d4e5f';
@@ -142,6 +143,7 @@ describe('HomeLayoutReplayService', () => {
       home: { users: { some: { user_id: 'u1' } } },
       home_id: HOME,
       id: { in: [LAMP, DOOR, FOREIGN] },
+      disabled: false,
     });
     // The foreign placement is not one of the user's devices: never read.
     expect(out.deviceIds).toEqual([LAMP, DOOR]);
@@ -236,6 +238,28 @@ describe('HomeLayoutReplayService', () => {
     ];
     expect(args.take).toBe(REPLAY_MAX_EVENTS + 1);
     expect(out.events).toHaveLength(REPLAY_MAX_EVENTS);
+    expect(out.truncated).toBe(true);
+  });
+
+  it('caps the readings keeping the latest hours, and says so', async () => {
+    // Read newest first: the oldest reading is the one left out.
+    const rows = Array.from({ length: REPLAY_MAX_READINGS + 1 }, (_, i) => ({
+      device_id: LAMP,
+      field: 'power',
+      bucket: new Date(NOW.getTime() - i * 1000),
+      value_avg: i,
+    }));
+    const { db, service } = setup({ hourly: rows });
+    const out = await service.replay(HOME, USER, 24, NOW);
+    const [args] = db.sensorFieldHourly.findMany.mock.calls[0] as [
+      { take: number; orderBy: unknown },
+    ];
+    expect(args.take).toBe(REPLAY_MAX_READINGS + 1);
+    expect(args.orderBy).toEqual([{ bucket: 'desc' }]);
+    expect(out.hourly).toHaveLength(REPLAY_MAX_READINGS);
+    // Sent oldest first, without the oldest one.
+    expect(out.hourly[0].value).toBe(REPLAY_MAX_READINGS - 1);
+    expect(out.hourly.at(-1)?.value).toBe(0);
     expect(out.truncated).toBe(true);
   });
 });

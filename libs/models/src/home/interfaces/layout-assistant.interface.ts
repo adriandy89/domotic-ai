@@ -56,8 +56,11 @@ export interface LayoutAssistantRun {
 /** Where the API keeps a turn's image for ai-service, read once. */
 export const layoutImageKey = (requestId: string) =>
   `ai:layout:image:${requestId}`;
-/** How long an image waits for its turn (s). */
-export const LAYOUT_IMAGE_TTL_S = 600;
+/**
+ * How long an image waits for its turn (s). ai-service reads it as the turn
+ * starts and the API drops it when the turn ends: this only bounds a crash.
+ */
+export const LAYOUT_IMAGE_TTL_S = 120;
 
 /** Error codes of the assistant (chunk `error.code` and HTTP bodies). */
 export const ASSISTANT_ERRORS = {

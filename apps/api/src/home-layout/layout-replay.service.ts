@@ -12,7 +12,7 @@ import {
 
 /** State changes sent at most: a busy home's day fits, a flood does not. */
 export const REPLAY_MAX_EVENTS = 20_000;
-/** Hourly readings sent at most (300 devices × 24 h × 5 fields > this). */
+/** Hourly readings sent at most (300 devices × 24 h × 5 fields > this): the latest. */
 export const REPLAY_MAX_READINGS = 20_000;
 /** The readings the view shows: lenses, lights and covers. */
 export const REPLAY_FIELDS = [
@@ -87,12 +87,13 @@ export class HomeLayoutReplayService {
     if (placed.length === 0) return empty;
 
     // Only the user's devices of this home: a placement of anything else
-    // (another home's, a deleted device) replays nothing.
+    // (another home's, a deleted or disabled device) replays nothing.
     const visible = await this.db.device.findMany({
       where: {
         ...memberDeviceWhere(organization_id, user.id),
         home_id: homeId,
         id: { in: placed },
+        disabled: false,
       },
       select: { id: true },
     });
@@ -126,8 +127,9 @@ export class HomeLayoutReplayService {
           },
           value_avg: { not: null },
         },
-        orderBy: [{ bucket: 'asc' }],
-        take: REPLAY_MAX_READINGS,
+        // Newest first, so a cut drops the oldest hours, not the latest.
+        orderBy: [{ bucket: 'desc' }],
+        take: REPLAY_MAX_READINGS + 1,
         select: { device_id: true, field: true, bucket: true, value_avg: true },
       }),
     ]);
@@ -142,19 +144,24 @@ export class HomeLayoutReplayService {
         prev: e.prev_value,
         at: e.timestamp.toISOString(),
       })),
-      hourly: hourly.flatMap((r) =>
-        r.value_avg === null || !Number.isFinite(r.value_avg)
-          ? []
-          : [
-              {
-                deviceId: r.device_id,
-                field: r.field,
-                at: r.bucket.toISOString(),
-                value: r.value_avg,
-              },
-            ],
-      ),
-      truncated: events.length > REPLAY_MAX_EVENTS,
+      hourly: hourly
+        .slice(0, REPLAY_MAX_READINGS)
+        .reverse()
+        .flatMap((r) =>
+          r.value_avg === null || !Number.isFinite(r.value_avg)
+            ? []
+            : [
+                {
+                  deviceId: r.device_id,
+                  field: r.field,
+                  at: r.bucket.toISOString(),
+                  value: r.value_avg,
+                },
+              ],
+        ),
+      truncated:
+        events.length > REPLAY_MAX_EVENTS ||
+        hourly.length > REPLAY_MAX_READINGS,
     };
   }
 }

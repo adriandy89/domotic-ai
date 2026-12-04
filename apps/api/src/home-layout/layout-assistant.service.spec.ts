@@ -12,7 +12,7 @@ import {
   type SessionUser,
 } from '@app/models';
 import { HttpException } from '@nestjs/common';
-import { of } from 'rxjs';
+import { lastValueFrom, of, throwError } from 'rxjs';
 import {
   AI_LAYOUT_DAILY_MESSAGES,
   HomeLayoutAssistantService,
@@ -54,6 +54,7 @@ function setup({
   const cache = {
     incrWithExpire: jest.fn().mockResolvedValue(used),
     setnx: jest.fn().mockResolvedValue(stored),
+    del: jest.fn().mockResolvedValue(undefined),
   };
   const stream = jest.fn().mockReturnValue(of({ type: 'text', delta: 'a' }));
   const nats = { stream };
@@ -244,28 +245,52 @@ describe('HomeLayoutAssistantService.prepare', () => {
         .repeat(8),
     };
 
-    it('keeps it in Redis for 10 minutes and sends only its key', async () => {
+    it('keeps it in Redis for 2 minutes and sends only its key', async () => {
       const { svc, cache } = setup();
       const run = await svc.prepare('h1', user(), body({ image }));
       const key = layoutImageKey(run.requestId);
       expect(run.imageKey).toBe(key);
       expect(cache.setnx).toHaveBeenCalledWith(key, image, LAYOUT_IMAGE_TTL_S);
+      expect(LAYOUT_IMAGE_TTL_S).toBe(120);
       // What goes over NATS carries no image.
       expect(JSON.stringify(run)).not.toContain(image.data.slice(0, 16));
       expect(run).not.toHaveProperty('image');
     });
 
-    it('stores nothing for a message that is refused', async () => {
-      const { svc, cache } = setup({ used: AI_LAYOUT_DAILY_MESSAGES + 1 });
+    it.each([
+      ['over the daily quota', AI_LAYOUT_DAILY_MESSAGES + 1],
+      ['when the count cannot be kept', -1],
+    ])('leaves nothing behind for a message refused %s', async (_, used) => {
+      const { svc, cache } = setup({ used });
       await svc.prepare('h1', user(), body({ image })).catch(() => undefined);
-      expect(cache.setnx).not.toHaveBeenCalled();
+      const [key] = cache.setnx.mock.calls[0] as [string];
+      expect(cache.del).toHaveBeenCalledWith(key);
     });
 
-    it('refuses the message when the image cannot be kept (503)', async () => {
-      const { svc } = setup({ stored: false });
+    it('refuses the message when the image cannot be kept (503), without spending one', async () => {
+      const { svc, cache } = setup({ stored: false });
       expect(
         await status(svc.prepare('h1', user(), body({ image }))),
       ).toMatchObject({ status: 503 });
+      expect(cache.incrWithExpire).not.toHaveBeenCalled();
+    });
+
+    it('drops the image when the turn ends, however it ends', async () => {
+      const { svc, cache, nats } = setup();
+      const run = await svc.prepare('h1', user(), body({ image }));
+      nats.stream.mockReturnValueOnce(
+        throwError(() => new Error('no responders')),
+      );
+      await lastValueFrom(svc.stream(run)).catch(() => undefined);
+      expect(cache.del).toHaveBeenCalledWith(run.imageKey);
+
+      cache.del.mockClear();
+      await lastValueFrom(svc.stream(run));
+      expect(cache.del).toHaveBeenCalledWith(run.imageKey);
+
+      cache.del.mockClear();
+      await lastValueFrom(svc.stream({ ...run, imageKey: undefined }));
+      expect(cache.del).not.toHaveBeenCalled();
     });
 
     it('stores nothing and sends no key without an image', async () => {

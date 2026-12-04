@@ -20,7 +20,7 @@ import {
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { randomUUID } from 'crypto';
-import type { Observable } from 'rxjs';
+import { finalize, type Observable } from 'rxjs';
 import { secondsUntilUtcMidnight } from '../ai/ai.service';
 
 /** Messages a user may send to the design assistant per UTC day. */
@@ -121,23 +121,10 @@ export class HomeLayoutAssistantService {
       }
     }
 
-    const now = new Date();
-    // Shared by every API process and kept across restarts (Redis).
-    const used = await this.cache.incrWithExpire(
-      `ai:layout:daily:${user.id}:${now.toISOString().slice(0, 10)}`,
-      2 * 24 * 3600,
-    );
-    if (used < 0) {
-      // No model call that cannot be counted.
-      throw new ServiceUnavailableException('AI usage counter unavailable');
-    }
-    if (used > AI_LAYOUT_DAILY_MESSAGES) {
-      throw new LayoutQuotaError(secondsUntilUtcMidnight(now));
-    }
-
     const requestId = randomUUID();
     // A photo of a plan is too big for NATS: it waits in Redis for its
-    // turn, under a key ai-service reads (and deletes) once.
+    // turn, under a key ai-service reads (and deletes) once. Kept before
+    // the message is counted, so a 503 here spends nothing.
     let imageKey: string | undefined;
     if (body.image) {
       imageKey = layoutImageKey(requestId);
@@ -149,6 +136,26 @@ export class HomeLayoutAssistantService {
       if (!stored) {
         throw new ServiceUnavailableException('The image could not be kept');
       }
+    }
+
+    const now = new Date();
+    try {
+      // Shared by every API process and kept across restarts (Redis).
+      const used = await this.cache.incrWithExpire(
+        `ai:layout:daily:${user.id}:${now.toISOString().slice(0, 10)}`,
+        2 * 24 * 3600,
+      );
+      if (used < 0) {
+        // No model call that cannot be counted.
+        throw new ServiceUnavailableException('AI usage counter unavailable');
+      }
+      if (used > AI_LAYOUT_DAILY_MESSAGES) {
+        throw new LayoutQuotaError(secondsUntilUtcMidnight(now));
+      }
+    } catch (error) {
+      // A refused message leaves no image behind in the shared Redis.
+      if (imageKey) await this.cache.del(imageKey);
+      throw error;
     }
 
     return {
@@ -167,10 +174,19 @@ export class HomeLayoutAssistantService {
 
   /** The turn's chunks, as ai-service sends them. */
   stream(run: LayoutAssistantRun): Observable<AssistantStreamItem> {
-    return this.nats.stream<AssistantStreamItem, LayoutAssistantRun>(
+    const turn = this.nats.stream<AssistantStreamItem, LayoutAssistantRun>(
       'ai.layout.run',
       run,
       { idleMs: IDLE_MS, totalMs: TOTAL_MS },
+    );
+    const { imageKey } = run;
+    if (!imageKey) return turn;
+    // ai-service deletes the image when it reads it. If it never does
+    // (down, timed out, the browser left first), it goes when the turn ends.
+    return turn.pipe(
+      finalize(() => {
+        void this.cache.del(imageKey);
+      }),
     );
   }
 }
