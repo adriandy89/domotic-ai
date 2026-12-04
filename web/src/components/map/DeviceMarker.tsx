@@ -17,6 +17,11 @@ interface DeviceMarkerProps extends React.ButtonHTMLAttributes<HTMLButtonElement
   selected: boolean;
   editing: boolean;
   dragging?: boolean;
+  /**
+   * Shown from the side list: rings spread from the badge. A new number
+   * plays them again (see `pingOf`).
+   */
+  ping?: number;
 }
 
 /**
@@ -38,6 +43,7 @@ export const DeviceMarker = React.forwardRef<
     selected,
     editing,
     dragging,
+    ping,
     className,
     ...props
   },
@@ -77,6 +83,17 @@ export const DeviceMarker = React.forwardRef<
           iconClassName="h-5 w-5"
           FallbackIcon={getDeviceIcon(device)}
         />
+        {/* Behind the badge: the tint never covers the device's picture. */}
+        {ping !== undefined && (
+          <span
+            key={ping}
+            className="pointer-events-none absolute inset-0 -z-10"
+            aria-hidden="true"
+          >
+            <span className="absolute inset-0 rounded-full border-2 border-primary bg-primary/20 animate-locate-ping" />
+            <span className="absolute inset-0 rounded-full border-2 border-primary bg-primary/20 animate-locate-ping animate-locate-ping-late" />
+          </span>
+        )}
         {state.alert && (
           <span
             className={cn(

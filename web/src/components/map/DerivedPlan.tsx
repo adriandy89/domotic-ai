@@ -1,11 +1,12 @@
 import { Box } from 'lucide-react';
-import { useId, useMemo, useState } from 'react';
+import { useId, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { SidePanelLayout } from '../layout/SidePanelLayout';
 import { sendDeviceCommand } from '../../lib/device-commands';
 import { devicePermissions } from '../../lib/device-permissions';
 import { planShapes } from '../../lib/home3d/plan-shapes';
 import { markerState } from '../../lib/map-markers';
+import { pingOf } from '../../lib/marker-ping';
 import { useAuthStore } from '../../store/useAuthStore';
 import { useDevicesStore, type Device } from '../../store/useDevicesStore';
 import type { Home } from '../../store/useHomesStore';
@@ -18,6 +19,7 @@ import { DeviceMarker } from './DeviceMarker';
 import { markerText } from './marker-text';
 import { MarkerQuickActions, type Command } from './MarkerQuickActions';
 import { PlanDetailsPanel } from './PlanSidePanel';
+import { useDetailsReturn, useMarkerPing } from './useDeviceListLinks';
 
 /** Distance (px) from a marker's top to its icon centre: the anchor. */
 const MARKER_ANCHOR = 22;
@@ -86,6 +88,9 @@ export function DerivedPlan({ home, doc, onOpen3D }: DerivedPlanProps) {
   const level = levels.find((l) => l.id === levelChoice) ?? levels[0];
   const [popoverId, setPopoverId] = useState<string | null>(null);
   const [detailsId, setDetailsId] = useState<string | null>(null);
+  const panelRef = useRef<HTMLElement>(null);
+  const { ping, firePing } = useMarkerPing();
+  const detailsReturn = useDetailsReturn(panelRef);
 
   const shapes = useMemo(
     () => (level ? planShapes(doc, level.id) : null),
@@ -106,14 +111,24 @@ export function DerivedPlan({ home, doc, onOpen3D }: DerivedPlanProps) {
     if (!p) return;
     setDetailsId(null);
     setLevelChoice(p.levelId);
+    firePing(deviceId);
     // Once the level is drawn, its marker is there to open.
     requestAnimationFrame(() => setPopoverId(deviceId));
+  };
+
+  /** The list's ›: the details in the panel; a marker shown rings. */
+  const openDetailsFromList = (deviceId: string) => {
+    detailsReturn.opened(deviceId, true);
+    setPopoverId(null);
+    setDetailsId(deviceId);
+    firePing(deviceId);
   };
 
   const detailsDevice = detailsId ? devicesById[detailsId] : undefined;
 
   return (
     <SidePanelLayout
+      panelRef={panelRef}
       reveal={detailsId}
       panel={
         <>
@@ -121,7 +136,10 @@ export function DerivedPlan({ home, doc, onOpen3D }: DerivedPlanProps) {
             <PlanDetailsPanel
               device={detailsDevice}
               deviceData={devicesData[detailsDevice.id]}
-              onClose={() => setDetailsId(null)}
+              onClose={() => {
+                setDetailsId(null);
+                detailsReturn.closed(detailsDevice.id);
+              }}
               onCommand={handleCommand}
             />
           ) : (
@@ -132,6 +150,7 @@ export function DerivedPlan({ home, doc, onOpen3D }: DerivedPlanProps) {
               selectedId={popoverId}
               onLocate={locate}
               onCommand={handleCommand}
+              onDetails={openDetailsFromList}
             />
           )}
         </>
@@ -284,6 +303,7 @@ export function DerivedPlan({ home, doc, onOpen3D }: DerivedPlanProps) {
                         showName={false}
                         selected={open}
                         editing={false}
+                        ping={pingOf(ping, device.id)}
                       />
                     </PopoverTrigger>
                     <PopoverContent
@@ -298,6 +318,7 @@ export function DerivedPlan({ home, doc, onOpen3D }: DerivedPlanProps) {
                         titleId={titleId}
                         onCommand={handleCommand}
                         onDetails={() => {
+                          detailsReturn.opened(device.id, false);
                           setPopoverId(null);
                           setDetailsId(device.id);
                         }}

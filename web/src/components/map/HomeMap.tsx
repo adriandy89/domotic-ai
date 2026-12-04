@@ -36,6 +36,7 @@ import {
   type Size,
 } from '../../lib/map-geometry';
 import { markerState, splitPlacement } from '../../lib/map-markers';
+import { pingOf } from '../../lib/marker-ping';
 import { planPermissions } from '../../lib/plan-permissions';
 import { devicePermissions } from '../../lib/device-permissions';
 import { useAuthStore } from '../../store/useAuthStore';
@@ -57,6 +58,7 @@ import { HomeImageSelector } from './HomeImageSelector';
 import { markerText } from './marker-text';
 import { PlanDetailsPanel, PlanDeviceList } from './PlanSidePanel';
 import { PlanViewport } from './PlanViewport';
+import { useDetailsReturn, useMarkerPing } from './useDeviceListLinks';
 import { NUDGE_SAVE_DELAY_MS, usePlanActions } from './usePlanActions';
 
 const SHOW_NAMES_KEY = 'plan-show-names';
@@ -127,6 +129,8 @@ export function HomeMap({ home }: HomeMapProps) {
 
   const viewportRef = useRef<HTMLDivElement>(null);
   const panelRef = useRef<HTMLElement>(null);
+  const { ping, firePing } = useMarkerPing();
+  const detailsReturn = useDetailsReturn(panelRef);
   const editButtonRef = useRef<HTMLButtonElement>(null);
   const markerRefs = useRef(new Map<string, HTMLButtonElement>());
   const drag = useRef<{
@@ -256,14 +260,31 @@ export function HomeMap({ home }: HomeMapProps) {
     if (selectedId === id) setSelectedId(null);
   };
 
+  /** A placed device picked in the list: its marker in view, ringing. */
+  const showOnPlan = (device: Device) => {
+    if (view.scale > 1 && size.width > 0)
+      setView(centerOn(view, { x: device.x ?? 0, y: device.y ?? 0 }, size));
+    firePing(device.id);
+  };
+
   const locate = (id: string) => {
     const device = devicesById[id];
     if (!device) return;
     setSelectedId(id);
-    if (view.scale > 1 && size.width > 0)
-      setView(centerOn(view, { x: device.x ?? 0, y: device.y ?? 0 }, size));
+    showOnPlan(device);
     viewportRef.current?.scrollIntoView({ block: 'nearest' });
     markerRefs.current.get(id)?.focus({ preventScroll: true });
+  };
+
+  /** The list's ›: the details in the panel (they take the focus). */
+  const openDetailsFromList = (id: string) => {
+    const device = devicesById[id];
+    if (!device) return;
+    detailsReturn.opened(id, true);
+    setPopoverId(null);
+    setSelectedId(id);
+    setDetailsId(id);
+    if (device.show_on_map) showOnPlan(device);
   };
 
   const zoomBy = (factor: number) =>
@@ -371,15 +392,16 @@ export function HomeMap({ home }: HomeMapProps) {
 
   const sidePanel = (
     <>
-      {detailsDevice ? (
+      {detailsDevice && (
         <PlanDetailsPanel
           device={detailsDevice}
           deviceData={devicesData[detailsDevice.id]}
           onClose={() => {
             const id = detailsDevice.id;
             setDetailsId(null);
-            // Back to the marker it was opened from.
-            markerRefs.current.get(id)?.focus({ preventScroll: true });
+            // Back to the list row or the marker it was opened from.
+            if (!detailsReturn.closed(id))
+              markerRefs.current.get(id)?.focus({ preventScroll: true });
           }}
           onRemove={
             canEditPlan
@@ -392,7 +414,10 @@ export function HomeMap({ home }: HomeMapProps) {
           }
           onCommand={handleCommand}
         />
-      ) : (
+      )}
+      {/* Kept while the details show: back from them, the search and the
+          row are still there. */}
+      <div hidden={Boolean(detailsDevice)}>
         <PlanDeviceList
           devices={devices}
           devicesData={devicesData}
@@ -402,8 +427,9 @@ export function HomeMap({ home }: HomeMapProps) {
           onPlace={canEditPlan ? startPlacing : undefined}
           onRemove={removeFromPlan}
           onCommand={handleCommand}
+          onDetails={openDetailsFromList}
         />
-      )}
+      </div>
     </>
   );
 
@@ -564,6 +590,7 @@ export function HomeMap({ home }: HomeMapProps) {
                     selected={selected}
                     editing={editing}
                     dragging={dragging}
+                    ping={pingOf(ping, device.id)}
                     aria-describedby={editing ? hintId : undefined}
                     onFocus={(e) => {
                       if (editing) setSelectedId(device.id);
@@ -616,6 +643,7 @@ export function HomeMap({ home }: HomeMapProps) {
                             titleId={popoverTitleId}
                             onCommand={handleCommand}
                             onDetails={() => {
+                              detailsReturn.opened(device.id, false);
                               setPopoverId(null);
                               setDetailsId(device.id);
                             }}

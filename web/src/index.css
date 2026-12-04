@@ -216,6 +216,26 @@
   animation: slide-in-right 0.25s ease-out;
 }
 
+/* A device shown from the side list: rings spread from its marker
+ * (PING_MS in src/lib/marker-ping.ts covers delay + rounds). */
+@keyframes locate-ping {
+  from { transform: scale(1); opacity: 0.9; }
+  to { transform: scale(2.4); opacity: 0; }
+}
+
+@keyframes locate-fade {
+  from { opacity: 0.9; }
+  to { opacity: 0; }
+}
+
+.animate-locate-ping {
+  animation: locate-ping 0.9s cubic-bezier(0, 0, 0.2, 1) 2 both;
+}
+
+.animate-locate-ping-late {
+  animation-delay: 0.35s;
+}
+
 /* Theme switch cross-fade (document.startViewTransition in useThemeStore). */
 ::view-transition-old(root),
 ::view-transition-new(root) {
@@ -226,6 +246,11 @@
   .animate-slide-in-right,
   .animate-blob {
     animation: none;
+  }
+
+  /* No movement: the ring only fades where the marker is. */
+  .animate-locate-ping {
+    animation: locate-fade 1.8s ease-out both;
   }
 
   ::view-transition-old(root),

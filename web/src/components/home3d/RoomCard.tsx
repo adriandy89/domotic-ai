@@ -19,6 +19,8 @@ interface RoomCardProps {
   /** Absent for a role that may not switch devices (GUEST). */
   onCommand?: Command;
   onLocate: (deviceId: string) => void;
+  /** Opens a device's details in place of the card. */
+  onDetails?: (deviceId: string) => void;
   onClose: () => void;
 }
 
@@ -34,6 +36,7 @@ export function RoomCard({
   devicesData,
   onCommand,
   onLocate,
+  onDetails,
   onClose,
 }: RoomCardProps) {
   const { t, i18n } = useTranslation();
@@ -175,6 +178,7 @@ export function RoomCard({
                   data={devicesData[id]?.data ?? {}}
                   onLocate={onLocate}
                   onCommand={onCommand}
+                  onDetails={onDetails}
                 />
               ) : null;
             })}

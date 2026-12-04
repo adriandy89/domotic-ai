@@ -16,6 +16,7 @@ import { DeviceQuickValue } from '../device/DeviceQuickValue';
 import { Button } from '../ui/button';
 import { Input } from '../ui/input';
 import { DEVICE_DRAG_TYPE } from './PlanViewport';
+import { DetailsButton } from './DetailsButton';
 
 type Command = (deviceId: string, command: Record<string, unknown>) => void;
 
@@ -29,6 +30,8 @@ interface PlanDeviceListProps {
   onPlace?: (id: string) => void;
   onRemove: (id: string) => void;
   onCommand?: Command;
+  /** Opens a device's details in place of the list. */
+  onDetails?: (id: string) => void;
 }
 
 /**
@@ -44,6 +47,7 @@ export function PlanDeviceList({
   onPlace,
   onRemove,
   onCommand,
+  onDetails,
 }: PlanDeviceListProps) {
   const { t } = useTranslation();
   const searchId = useId();
@@ -143,6 +147,9 @@ export function PlanDeviceList({
                 {t('map.list.place')}
               </Button>
             )}
+        {onDetails && (
+          <DetailsButton id={device.id} name={name} onDetails={onDetails} />
+        )}
       </li>
     );
   };

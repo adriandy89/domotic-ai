@@ -64,6 +64,7 @@ export const map: MapNS = {
     placeLabel: 'Colocar {{name}} en el plano',
     removeLabel: 'Quitar {{name}} del plano',
     locate: 'Mostrar {{name}} en el plano',
+    details: 'Ver los detalles de {{name}}',
   },
   marker: {
     lowBattery: 'batería baja',
