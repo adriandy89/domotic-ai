@@ -134,7 +134,6 @@ describe('HaIngestionService — discovery confined to its home', () => {
   it.each([
     ['a command topic in another home', { cmd_t: 'home/id/home-2/zigbee/Front Door/set' }],
     ['a wildcard command topic', { cmd_t: 'home/id/home-1/#' }],
-    ['a state topic in another home', { stat_t: 'home/id/home-2/zigbee/door/state' }],
   ])('ignores a config with %s', async (_, power) => {
     const { service, db } = makeService({ edgeEnabled: false, existingAttributes: staleAttrs });
     await service.handleHaDiscovery('home-1', REST, Buffer.from(JSON.stringify(withPower(power))));
@@ -168,5 +167,19 @@ describe('HaIngestionService — discovery confined to its home', () => {
     expect(db.device.findUnique).toHaveBeenCalledWith(
       expect.objectContaining({ where: { id: 'dev1' } }),
     );
+  });
+
+  it('never feeds a device of another home from aggregate state', async () => {
+    const { service, db } = makeService({ edgeEnabled: false, existingAttributes: staleAttrs });
+    (service as any).homeRegistry.resolveHomeOrgId = jest.fn().mockResolvedValue('org-1');
+    db.device.findUnique.mockResolvedValueOnce({
+      id: 'dev-b',
+      protocol: 'wifi',
+      attributes: staleAttrs,
+      home: { unique_id: 'home-2' },
+    });
+    await service.handleHaState('home/id/home-1/wifi/tv1/state', 'home-1', Buffer.from('{"power":"ON"}'));
+    expect((service as any).sensorIngestion.ingestSensorData).not.toHaveBeenCalled();
+    expect(db.device.update).not.toHaveBeenCalled();
   });
 });

@@ -1,4 +1,4 @@
-import { haTopicsOutsideHome, isHomeTopic } from './home-topic';
+import { haCommandTopicsOutsideHome, isHomeTopic } from './home-topic';
 
 describe('isHomeTopic', () => {
   it.each([
@@ -26,7 +26,7 @@ describe('isHomeTopic', () => {
   });
 });
 
-describe('haTopicsOutsideHome', () => {
+describe('haCommandTopicsOutsideHome', () => {
   const config = (over: Record<string, unknown> = {}) => ({
     dev: { ids: ['tv1'], name: 'TV' },
     '~': 'home/id/home-a/wifi/tv1',
@@ -43,21 +43,36 @@ describe('haTopicsOutsideHome', () => {
   });
 
   it('is empty for a config inside its home', () => {
-    expect(haTopicsOutsideHome(config() as any, 'home-a')).toEqual([]);
+    expect(haCommandTopicsOutsideHome(config() as any, 'home-a')).toEqual([]);
   });
 
   it('lists a command topic in another home', () => {
     expect(
-      haTopicsOutsideHome(
+      haCommandTopicsOutsideHome(
         config({ cmd_t: 'home/id/home-b/zigbee/Front Door/set' }) as any,
         'home-a',
       ),
     ).toEqual(['home/id/home-b/zigbee/Front Door/set']);
   });
 
-  it('lists a wildcard state topic', () => {
+  it('lists a wildcard command topic', () => {
     expect(
-      haTopicsOutsideHome(config({ stat_t: 'home/id/#' }) as any, 'home-a'),
+      haCommandTopicsOutsideHome(
+        config({ cmd_t: 'home/id/#' }) as any,
+        'home-a',
+      ),
     ).toEqual(['home/id/#']);
+  });
+
+  it('ignores state and availability topics (not published to)', () => {
+    expect(
+      haCommandTopicsOutsideHome(
+        {
+          ...config({ stat_t: 'home/id/home-b/zigbee/door/state' }),
+          avty_t: 'home/TheengsGateway/LWT',
+        } as any,
+        'home-a',
+      ),
+    ).toEqual([]);
   });
 });

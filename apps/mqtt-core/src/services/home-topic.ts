@@ -1,4 +1,4 @@
-import { deriveAvailability, deriveEntities, HaRawConfig } from '@app/models';
+import { deriveEntities, HaRawConfig } from '@app/models';
 
 /**
  * Whether `topic` is a concrete topic inside the home's namespace
@@ -20,23 +20,19 @@ export function isHomeTopic(topic: unknown, homeUniqueId: string): boolean {
 }
 
 /**
- * The topics of an HA-Discovery config (state, command, brightness,
- * availability) that fall outside the home — empty when it may be stored.
+ * The command topics of an HA-Discovery config (command, brightness command)
+ * that fall outside the home — empty when it may be stored. Only these are
+ * published to; state topics are matched per home by the state index, and an
+ * availability topic elsewhere (e.g. a gateway's default LWT) only goes unused.
  */
-export function haTopicsOutsideHome(
+export function haCommandTopicsOutsideHome(
   config: HaRawConfig | undefined,
   homeUniqueId: string,
 ): string[] {
   const topics: (string | undefined)[] = [];
   for (const e of deriveEntities(config)) {
-    topics.push(
-      e.stateTopic,
-      e.commandTopic,
-      e.brightnessCommandTopic,
-      e.brightnessStateTopic,
-    );
+    topics.push(e.commandTopic, e.brightnessCommandTopic);
   }
-  topics.push(deriveAvailability(config)?.topic);
   return topics.filter(
     (t): t is string => t !== undefined && !isHomeTopic(t, homeUniqueId),
   );

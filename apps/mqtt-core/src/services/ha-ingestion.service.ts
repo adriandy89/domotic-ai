@@ -14,7 +14,7 @@ import { Prisma } from 'generated/prisma/client';
 import { DeviceRegistryService } from './device-registry.service';
 import { EdgeBundlePublisherService } from './edge-bundle-publisher.service';
 import { HomeRegistryService } from './home-registry.service';
-import { haTopicsOutsideHome } from './home-topic';
+import { haCommandTopicsOutsideHome } from './home-topic';
 import { SensorIngestionService } from './sensor-ingestion.service';
 
 /**
@@ -123,15 +123,16 @@ export class HaIngestionService {
       return;
     }
 
-    // Every topic of the config stays inside this home: mqtt-core publishes
-    // to its command topics and indexes its state topics (see isHomeTopic).
-    const outside = haTopicsOutsideHome(
+    // Command topics stay inside this home: mqtt-core publishes to them with
+    // an all-homes credential (see isHomeTopic). State topics are matched per
+    // home by the index.
+    const outside = haCommandTopicsOutsideHome(
       (discovered.attributes as HaDeviceAttributes | undefined)?.config,
       homeUniqueId,
     );
     if (outside.length > 0) {
       this.logger.warn(
-        `HA discovery ignored: topics outside home ${homeUniqueId} — uniqueId=${discovered.uniqueId} topics=${outside.join(', ')}`,
+        `HA discovery ignored: command topics outside home ${homeUniqueId} — uniqueId=${discovered.uniqueId} topics=${outside.join(', ')}`,
       );
       return;
     }
@@ -155,7 +156,7 @@ export class HaIngestionService {
     });
     // Same unique_id in another home of the organization: never overwrite
     // that device from this home (move it in the dashboard first).
-    if (existing && existing.home_id !== home.id) {
+    if (existing?.home_id && existing.home_id !== home.id) {
       this.logger.warn(
         `HA discovery ignored: ${discovered.uniqueId} belongs to another home than ${homeUniqueId}`,
       );
@@ -224,7 +225,7 @@ export class HaIngestionService {
           },
           select: { id: true, attributes: true, home_id: true },
         });
-        if (!now || now.home_id !== home.id) return;
+        if (!now || (now.home_id && now.home_id !== home.id)) return;
         finalAttributes = mergeWith(now.attributes);
         attributesChanged =
           JSON.stringify(now.attributes) !== JSON.stringify(finalAttributes);
@@ -417,8 +418,17 @@ export class HaIngestionService {
         protocol: true,
         attributes: true,
         conditions: { select: { rule_id: true } },
+        home: { select: { unique_id: true } },
       },
     });
+    // A device of another home of the organization with the same id: this
+    // home's messages never feed (or self-heal) it.
+    if (existingDevice?.home && existingDevice.home.unique_id !== homeUniqueId) {
+      this.logger.warn(
+        `HA state ignored: ${deviceUniqueId} belongs to another home than ${homeUniqueId}`,
+      );
+      return;
+    }
 
     // Self-heal: a device created earlier with the wrong protocol (e.g. the DB
     // default) is corrected from the route here, and its attributes backfilled.
