@@ -4,5 +4,6 @@ export * from './catalog';
 export * from './validate';
 export * from './walls';
 export * from './ops';
+export * from './edit';
 export * from './placement';
 export * from './templates';

@@ -8,16 +8,22 @@ import type {
   Wall,
 } from './types';
 import { validateLayout } from './validate';
+import { ownWalls } from './edit';
 import { uncoveredEdges } from './walls';
 
 /**
  * The one language every edit speaks: the manual editor, the templates and
- * the design assistant all produce LayoutOps, applied by `applyOps`. The full
- * union is typed now; F1 implements the subset templates need and refuses the
- * rest (UNSUPPORTED_OP) until F2.
+ * the design assistant all produce LayoutOps, applied by `applyOps`.
+ * In a patch, `null` clears an optional field (a wall's height or colour, an
+ * item's colour, a door's hinge); it never clears a required one.
  */
 export type LayoutOp =
   | { op: 'level.add'; level: Level }
+  | {
+      op: 'level.update';
+      id: string;
+      patch: Partial<Pick<Level, 'name' | 'height'>>;
+    }
   | { op: 'level.remove'; id: string }
   | { op: 'room.add'; room: Room; withWalls?: boolean }
   | {
@@ -34,6 +40,14 @@ export type LayoutOp =
     }
   | { op: 'wall.remove'; id: string }
   | { op: 'opening.add'; wallId: string; opening: Opening }
+  | {
+      op: 'opening.update';
+      wallId: string;
+      id: string;
+      patch: Partial<
+        Pick<Opening, 'kind' | 'offset' | 'width' | 'height' | 'sill' | 'hinge'>
+      >;
+    }
   | { op: 'opening.remove'; wallId: string; id: string }
   | { op: 'item.add'; item: Item }
   | {
@@ -48,25 +62,59 @@ export type LayoutOp =
   | { op: 'device.unplace'; deviceId: string };
 
 export type OpResult =
-  | { ok: true; id: string; created?: string[] }
+  | { ok: true; id: string; created?: string[]; removed?: string[] }
   | { ok: false; code: string; message: string; hint?: string };
 
-/** Fields each implemented op may carry; anything else is INVALID_OP. */
+/** Fields each op may carry; anything else is INVALID_OP. */
 const IMPLEMENTED: Record<string, readonly string[]> = {
   'level.add': ['op', 'level'],
+  'level.update': ['op', 'id', 'patch'],
+  'level.remove': ['op', 'id'],
   'room.add': ['op', 'room', 'withWalls'],
+  'room.update': ['op', 'id', 'patch'],
+  'room.remove': ['op', 'id', 'withWalls'],
   'wall.add': ['op', 'wall'],
+  'wall.update': ['op', 'id', 'patch'],
+  'wall.remove': ['op', 'id'],
   'opening.add': ['op', 'wallId', 'opening'],
+  'opening.update': ['op', 'wallId', 'id', 'patch'],
+  'opening.remove': ['op', 'wallId', 'id'],
   'item.add': ['op', 'item'],
+  'item.update': ['op', 'id', 'patch'],
+  'item.remove': ['op', 'id'],
   'device.place': ['op', 'placement'],
   'device.unplace': ['op', 'deviceId'],
 };
+
+/** What a patch may change, and which of those `null` may clear. */
+const PATCHABLE = {
+  level: { keys: ['name', 'height'], optional: [] },
+  room: { keys: ['name', 'kind', 'floor', 'polygon'], optional: [] },
+  wall: {
+    keys: ['a', 'b', 'thickness', 'height', 'color'],
+    optional: ['height', 'color'],
+  },
+  opening: {
+    keys: ['kind', 'offset', 'width', 'height', 'sill', 'hinge'],
+    optional: ['hinge'],
+  },
+  item: {
+    keys: ['position', 'rotation', 'color', 'catalogId'],
+    optional: ['color'],
+  },
+} as const;
 
 /** Default wall thickness of `room.add` with walls (an outer wall). */
 const NEW_WALL_THICKNESS = 0.25;
 
 type Applied =
-  | { ok: true; doc: HomeLayoutDoc; id: string; created?: string[] }
+  | {
+      ok: true;
+      doc: HomeLayoutDoc;
+      id: string;
+      created?: string[];
+      removed?: string[];
+    }
   | { ok: false; code: string; message: string; hint?: string };
 
 const refuse = (code: string, message: string, hint?: string): Applied => ({
@@ -96,6 +144,39 @@ function copy<T>(v: T): T | null {
   } catch {
     return null;
   }
+}
+
+/**
+ * `target` with `raw` applied, or why not: a patch is a non-empty object of
+ * changeable fields; `null` clears an optional one, never a required one.
+ * What the values are worth is left to validation.
+ */
+function patched<T extends object>(
+  target: T,
+  raw: unknown,
+  rule: { keys: readonly string[]; optional: readonly string[] },
+): T | string {
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
+    return 'The patch is an object';
+  }
+  const patch = copy(raw) as Record<string, unknown> | null;
+  if (!patch) return 'The patch is not plain data';
+  const fields = Object.keys(patch);
+  if (fields.length === 0) return 'The patch is empty';
+  const fixed = fields.filter((k) => !rule.keys.includes(k));
+  if (fixed.length > 0) return `Fields that cannot change: ${fixed.join(', ')}`;
+  const out = { ...target } as Record<string, unknown>;
+  for (const k of fields) {
+    const value = patch[k];
+    if (value === undefined) return `"${k}" has no value`;
+    if (value === null) {
+      if (!rule.optional.includes(k)) return `"${k}" cannot be cleared`;
+      delete out[k];
+    } else {
+      out[k] = value;
+    }
+  }
+  return out as T;
 }
 
 /** The first `${prefix}N` not taken. */
@@ -137,6 +218,68 @@ function applyOne(doc: HomeLayoutDoc, raw: unknown): Applied {
         ok: true,
         doc: { ...doc, levels: [...doc.levels, level] },
         id: level.id,
+      };
+    }
+    case 'level.update': {
+      const index = doc.levels.findIndex((l) => l.id === o.id);
+      if (index < 0) return refuse('NOT_FOUND', `No level "${String(o.id)}"`);
+      const level = patched(doc.levels[index], o.patch, PATCHABLE.level);
+      if (typeof level === 'string') return refuse('INVALID_OP', level);
+      const levels = [...doc.levels];
+      levels[index] = level;
+      return { ok: true, doc: { ...doc, levels }, id: o.id };
+    }
+    case 'level.remove': {
+      if (!doc.levels.some((l) => l.id === o.id)) {
+        return refuse('NOT_FOUND', `No level "${String(o.id)}"`);
+      }
+      const used =
+        doc.rooms.some((r) => r.levelId === o.id) ||
+        doc.walls.some((w) => w.levelId === o.id) ||
+        doc.items.some((i) => i.levelId === o.id) ||
+        doc.devices.some((d) => d.levelId === o.id);
+      if (used) {
+        return refuse(
+          'NOT_EMPTY',
+          'The level still has rooms, walls, furniture or devices',
+          'Remove them first',
+        );
+      }
+      return {
+        ok: true,
+        doc: { ...doc, levels: doc.levels.filter((l) => l.id !== o.id) },
+        id: o.id,
+      };
+    }
+    case 'room.update': {
+      const index = doc.rooms.findIndex((r) => r.id === o.id);
+      if (index < 0) return refuse('NOT_FOUND', `No room "${String(o.id)}"`);
+      const room = patched(doc.rooms[index], o.patch, PATCHABLE.room);
+      if (typeof room === 'string') return refuse('INVALID_OP', room);
+      const rooms = [...doc.rooms];
+      rooms[index] = room;
+      return { ok: true, doc: { ...doc, rooms }, id: o.id };
+    }
+    case 'room.remove': {
+      if (o.withWalls !== undefined && typeof o.withWalls !== 'boolean') {
+        return refuse('INVALID_OP', '"withWalls" is true or false');
+      }
+      const room = doc.rooms.find((r) => r.id === o.id);
+      if (!room) return refuse('NOT_FOUND', `No room "${String(o.id)}"`);
+      const rooms = doc.rooms.filter((r) => r.id !== o.id);
+      let walls = doc.walls;
+      const removed: string[] = [];
+      if (o.withWalls) {
+        // Its own walls go; a wall it shares with a neighbour stays.
+        removed.push(...ownWalls(doc, room));
+        const gone = new Set(removed);
+        walls = doc.walls.filter((w) => !gone.has(w.id));
+      }
+      return {
+        ok: true,
+        doc: { ...doc, rooms, walls },
+        id: room.id,
+        ...(removed.length ? { removed } : {}),
       };
     }
     case 'room.add': {
@@ -181,6 +324,45 @@ function applyOne(doc: HomeLayoutDoc, raw: unknown): Applied {
         id: wall.id,
       };
     }
+    case 'wall.update': {
+      const index = doc.walls.findIndex((w) => w.id === o.id);
+      if (index < 0) return refuse('NOT_FOUND', `No wall "${String(o.id)}"`);
+      const wall = patched(doc.walls[index], o.patch, PATCHABLE.wall);
+      if (typeof wall === 'string') return refuse('INVALID_OP', wall);
+      const walls = [...doc.walls];
+      walls[index] = wall;
+      return { ok: true, doc: { ...doc, walls }, id: o.id };
+    }
+    case 'wall.remove': {
+      const walls = doc.walls.filter((w) => w.id !== o.id);
+      if (walls.length === doc.walls.length) {
+        return refuse('NOT_FOUND', `No wall "${String(o.id)}"`);
+      }
+      return { ok: true, doc: { ...doc, walls }, id: o.id };
+    }
+    case 'opening.update':
+    case 'opening.remove': {
+      const index = doc.walls.findIndex((w) => w.id === o.wallId);
+      if (index < 0) {
+        return refuse('NOT_FOUND', `No wall "${String(o.wallId)}"`);
+      }
+      const wall = doc.walls[index];
+      const at = wall.openings.findIndex((x) => x.id === o.id);
+      if (at < 0) {
+        return refuse('NOT_FOUND', `No opening "${String(o.id)}" on that wall`);
+      }
+      const openings = [...wall.openings];
+      if (o.op === 'opening.remove') {
+        openings.splice(at, 1);
+      } else {
+        const opening = patched(openings[at], o.patch, PATCHABLE.opening);
+        if (typeof opening === 'string') return refuse('INVALID_OP', opening);
+        openings[at] = opening;
+      }
+      const walls = [...doc.walls];
+      walls[index] = { ...wall, openings };
+      return { ok: true, doc: { ...doc, walls }, id: o.id };
+    }
     case 'opening.add': {
       const index = doc.walls.findIndex((w) => w.id === o.wallId);
       if (index < 0) {
@@ -202,6 +384,22 @@ function applyOne(doc: HomeLayoutDoc, raw: unknown): Applied {
         doc: { ...doc, items: [...doc.items, item] },
         id: item.id,
       };
+    }
+    case 'item.update': {
+      const index = doc.items.findIndex((i) => i.id === o.id);
+      if (index < 0) return refuse('NOT_FOUND', `No item "${String(o.id)}"`);
+      const item = patched(doc.items[index], o.patch, PATCHABLE.item);
+      if (typeof item === 'string') return refuse('INVALID_OP', item);
+      const items = [...doc.items];
+      items[index] = item;
+      return { ok: true, doc: { ...doc, items }, id: o.id };
+    }
+    case 'item.remove': {
+      const items = doc.items.filter((i) => i.id !== o.id);
+      if (items.length === doc.items.length) {
+        return refuse('NOT_FOUND', `No item "${String(o.id)}"`);
+      }
+      return { ok: true, doc: { ...doc, items }, id: o.id };
     }
     case 'device.place': {
       const placement = copy(o.placement);
@@ -261,6 +459,7 @@ export function applyOps(
       ok: true,
       id: applied.id,
       ...(applied.created ? { created: applied.created } : {}),
+      ...(applied.removed ? { removed: applied.removed } : {}),
     });
   }
   return { doc: current, results };

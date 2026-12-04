@@ -250,3 +250,38 @@ export function uncoveredEdges(room: Room, walls: Wall[]): [Vec2, Vec2][] {
   }
   return out;
 }
+
+/**
+ * The walls of `walls` that run along an edge of `room` (same level, same
+ * line, overlapping it by more than a point): the walls the room "owns",
+ * alone or with a neighbour.
+ */
+export function wallsAlongRoom(room: Room, walls: Wall[]): string[] {
+  const out = new Set<string>();
+  const poly = room.polygon;
+  for (let i = 0; i < poly.length; i++) {
+    const a = poly[i];
+    const b = poly[(i + 1) % poly.length];
+    const line = lineOf(a, b);
+    if (!line) continue;
+    const from = Math.min(along(line.d, a), along(line.d, b));
+    const to = Math.max(along(line.d, a), along(line.d, b));
+    for (const w of walls) {
+      if (w.levelId !== room.levelId || out.has(w.id)) continue;
+      const l = lineOf(w.a, w.b);
+      if (
+        !l ||
+        l.d[0] !== line.d[0] ||
+        l.d[1] !== line.d[1] ||
+        Math.abs(l.c - line.c) >= EPS
+      )
+        continue;
+      const wa = along(line.d, w.a);
+      const wb = along(line.d, w.b);
+      const overlap =
+        Math.min(to, Math.max(wa, wb)) - Math.max(from, Math.min(wa, wb));
+      if (overlap > EPS) out.add(w.id);
+    }
+  }
+  return [...out];
+}
