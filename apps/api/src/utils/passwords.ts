@@ -1,27 +1,33 @@
+import { randomInt } from 'node:crypto';
+
 const a = 'abcdefghijklmnopqrstuvwxyz';
 const b = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
 const c = '0123456789';
 
+/**
+ * A broker password (12–16 letters and digits, at least one of each class).
+ * crypto.randomInt: Math.random is predictable from its own outputs, and the
+ * owner of one home sees the passwords generated for it.
+ */
 export function generateRandomPassword() {
   const minLength = 12;
   const maxLength = 16;
-  const length =
-    Math.floor(Math.random() * (maxLength - minLength + 1)) + minLength;
+  const length = randomInt(minLength, maxLength + 1);
 
   const password = [
-    a[Math.floor(Math.random() * a.length)],
-    b[Math.floor(Math.random() * b.length)],
-    c[Math.floor(Math.random() * c.length)],
+    a[randomInt(a.length)],
+    b[randomInt(b.length)],
+    c[randomInt(c.length)],
   ];
 
   const allChars = a + b + c;
   while (password.length < length) {
-    password.push(allChars[Math.floor(Math.random() * allChars.length)]);
+    password.push(allChars[randomInt(allChars.length)]);
   }
 
-  // Barajar la contraseña
+  // Shuffle (Fisher–Yates).
   for (let i = password.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
+    const j = randomInt(i + 1);
     [password[i], password[j]] = [password[j], password[i]];
   }
 

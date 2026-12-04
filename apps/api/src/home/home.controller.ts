@@ -122,7 +122,7 @@ export class HomeController {
     @Param('uniqueId') uniqueId: string,
     @GetUserInfo() user: SessionUser,
   ) {
-    return this.homeService.getEdgeToken(uniqueId, user.organization_id);
+    return this.homeService.getEdgeToken(uniqueId, user);
   }
 
   @Get()
@@ -132,7 +132,7 @@ export class HomeController {
     @Query() optionsDto: HomePageOptionsDto,
     @GetUserInfo() user: SessionUser,
   ) {
-    return this.homeService.findAll(optionsDto, user.organization_id);
+    return this.homeService.findAll(optionsDto, user);
   }
 
   @Get('me')
@@ -165,7 +165,7 @@ export class HomeController {
   @Permissions([Role.MANAGER])
   @UseGuards(PermissionsGuard)
   async findOne(@Param('id') id: string, @GetUserInfo() user: SessionUser) {
-    const found = await this.homeService.findOne(id, user.organization_id);
+    const found = await this.homeService.findOne(id, user);
     if (!found) {
       throw new NotFoundException('Not Found');
     }
