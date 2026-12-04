@@ -19,6 +19,7 @@ import {
   getRuleTool,
   getScheduleTool,
   homeOverviewTool,
+  layoutTools,
   listHomesTool,
   listLearnedIrCommandsTool,
   listRulesTool,
@@ -30,6 +31,11 @@ import {
   toggleScheduleTool,
   weatherTool,
 } from '@app/ai-tools';
+import {
+  ARCHITECT_INSTRUCTIONS,
+  ARCHITECT_WORKING_MEMORY,
+  architectAgentId,
+} from './architect';
 import {
   AIProviderConfig,
   AIProviderConfigSchema,
@@ -156,8 +162,36 @@ export class MastraAgentFactory {
       }),
     });
 
+    // The 3D editor's design assistant: layout tools only, its own model if
+    // the organization set one, and a short memory per home and user.
+    const architect = new Agent({
+      id: architectAgentId(organizationId),
+      name: architectAgentId(organizationId),
+      instructions: ARCHITECT_INSTRUCTIONS,
+      tools: layoutTools,
+      model: this.buildModel({
+        ...config,
+        model: config.layoutModel ?? config.model,
+      }),
+      memory: new Memory({
+        options: {
+          lastMessages: 10,
+          semanticRecall: false,
+          workingMemory: {
+            enabled: true,
+            scope: 'thread',
+            template: ARCHITECT_WORKING_MEMORY,
+          },
+          generateTitle: false,
+        },
+      }),
+    });
+
     const mastra = new Mastra({
-      agents: { [`org-${organizationId}-agent`]: agent },
+      agents: {
+        [`org-${organizationId}-agent`]: agent,
+        [architectAgentId(organizationId)]: architect,
+      },
       storage,
     });
     // Mastra 1.x shutdown() does not close storage/vector pools, so keep our
