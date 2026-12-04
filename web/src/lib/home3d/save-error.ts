@@ -1,7 +1,11 @@
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 /** Why saving a home's 3D layout failed, as the UI tells it. */
 export type LayoutSaveError =
   | { kind: 'conflict'; currentVersion: number | null }
   | { kind: 'invalid' }
+  /** Placed devices that no longer belong to the home (deleted, moved). */
+  | { kind: 'foreignDevices'; deviceIds: string[] }
   | { kind: 'forbidden' }
   /** 429: the API layer has already shown its own notice. */
   | { kind: 'rateLimited' }
@@ -28,8 +32,18 @@ export function saveErrorKind(error: unknown): LayoutSaveError {
           typeof v === 'number' && Number.isInteger(v) && v >= 0 ? v : null,
       };
     }
-    case 400:
-      return { kind: 'invalid' };
+    case 400: {
+      const data = response.data as
+        { code?: unknown; deviceIds?: unknown } | undefined;
+      const ids = Array.isArray(data?.deviceIds)
+        ? data.deviceIds.filter(
+            (id): id is string => typeof id === 'string' && UUID.test(id),
+          )
+        : [];
+      return data?.code === 'FOREIGN_DEVICE' && ids.length > 0
+        ? { kind: 'foreignDevices', deviceIds: ids }
+        : { kind: 'invalid' };
+    }
     case 403:
       return { kind: 'forbidden' };
     case 429:

@@ -23,6 +23,7 @@ export function saveErrorMessage(
     case 'conflict':
       return t('home3d.errors.conflict');
     case 'invalid':
+    case 'foreignDevices':
       return t('home3d.errors.invalid');
     case 'forbidden':
       return t('home3d.errors.forbidden');

@@ -31,7 +31,8 @@ export const settings = {
       },
       aurora: {
         name: 'Aurora',
-        description: 'Indigo and pink over a gradient mesh, rounded and premium.',
+        description:
+          'Indigo and pink over a gradient mesh, rounded and premium.',
       },
       forest: {
         name: 'Forest',
@@ -51,7 +52,8 @@ export const settings = {
       },
       contrast: {
         name: 'High contrast',
-        description: 'Maximum contrast, thick borders and a highly legible font.',
+        description:
+          'Maximum contrast, thick borders and a highly legible font.',
       },
     },
   },
@@ -250,6 +252,9 @@ export const settings = {
     provider: 'Provider',
     selectProvider: 'Select provider',
     model: 'Model',
+    layoutModel: '3D design assistant model',
+    layoutModelHint:
+      'Optional. Leave it empty to use the model above. A larger model lays out homes better.',
     apiKey: 'API Key',
     getKey: 'Get a key',
     showKey: 'Show key',
@@ -293,7 +298,8 @@ export const settings = {
     zone: 'Zone',
     pickZone: 'Pick a zone…',
     fallbackPrice: 'Fallback price per kWh',
-    providersNeedToken: 'Some providers need an API token before they can be selected.',
+    providersNeedToken:
+      'Some providers need an API token before they can be selected.',
     configureProvidersBelow: 'Configure providers below',
     providersNeedTokenUser:
       'Greyed-out providers need an API token — ask an administrator to configure them in Settings → Energy.',
@@ -344,8 +350,7 @@ export const settings = {
     labelPlaceholder: 'Label',
     periodName: 'Period {{n}}',
     addPeriod: 'Add period',
-    overlap:
-      '"{{a}}" overlaps "{{b}}" — the first matching period wins',
+    overlap: '"{{a}}" overlaps "{{b}}" — the first matching period wins',
   },
 };
 

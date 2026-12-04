@@ -70,6 +70,22 @@ export function mixHex(a: string, b: string, t: number): string {
   return toHex([0, 1, 2].map((i) => ch(a, i) + (ch(b, i) - ch(a, i)) * t));
 }
 
+/**
+ * A room's floor colour: an alert first (a leak must show under any lens),
+ * then the lens, the selection, and the editor's tint.
+ */
+export function roomFloorColor(
+  base: string,
+  palette: Pick<ScenePalette, 'alert' | 'accent'>,
+  marks: { alert?: boolean; lens?: string; selected?: boolean; tint?: string },
+): string {
+  if (marks.alert) return mixHex(base, palette.alert, 0.55);
+  if (marks.lens) return mixHex(base, marks.lens, 0.7);
+  if (marks.selected) return mixHex(base, palette.accent, 0.35);
+  if (marks.tint) return mixHex(base, marks.tint, 0.3);
+  return base;
+}
+
 export interface ScenePalette {
   dark: boolean;
   background: string;
@@ -163,3 +179,17 @@ export function scenePalette(
     parts,
   };
 }
+
+/** Paint for walls and furniture: a few calm colours (plus "default"). */
+export const PAINT_SWATCHES = [
+  '#f4f1ea',
+  '#e9dcc9',
+  '#d8c3a5',
+  '#b9c4b0',
+  '#a9bcc8',
+  '#8e9aaf',
+  '#c98b6b',
+  '#6b705c',
+  '#3d405b',
+  '#2b2d42',
+] as const;

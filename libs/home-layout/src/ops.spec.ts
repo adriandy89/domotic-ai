@@ -169,7 +169,7 @@ describe('applyOps', () => {
     const { doc, results } = applyOps(base(), [
       { op: 'nuke' } as never,
       null as never,
-      { op: 'room.remove', id: 'r1' },
+      { op: 'room.delete', id: 'r1' } as never,
       { op: 'toString' } as never,
       { op: '__proto__' } as never,
     ]);
@@ -270,5 +270,311 @@ describe('applyOps', () => {
       [0, 4],
       [4, 6],
     ]);
+  });
+});
+
+describe('applyOps — editing ops', () => {
+  const DOOR = {
+    id: 'd1',
+    kind: 'door' as const,
+    offset: 1,
+    width: 0.9,
+    height: 2.1,
+    sill: 0,
+    hinge: 'left' as const,
+  };
+
+  /** Two rooms side by side (7 walls), a door on the shared wall, a sofa. */
+  function two() {
+    const { doc } = applyOps(base(), [
+      { op: 'room.add', room: square('r1', 0, 0, 4, 4), withWalls: true },
+      { op: 'room.add', room: square('r2', 4, 0, 8, 4), withWalls: true },
+    ]);
+    const shared = doc.walls.find(
+      (w) => w.a[0] === 4 && w.b[0] === 4,
+    ) as (typeof doc.walls)[number];
+    const out = applyOps(doc, [
+      { op: 'opening.add', wallId: shared.id, opening: DOOR },
+      {
+        op: 'item.add',
+        item: {
+          id: 'i1',
+          levelId: 'l0',
+          catalogId: 'sofa-3',
+          position: [2, 0, 3],
+          rotation: 0,
+        },
+      },
+    ]);
+    expect(out.results.every((r) => r.ok)).toBe(true);
+    return { doc: out.doc, shared: shared.id };
+  }
+
+  it('updates a room: name, kind, floor and outline', () => {
+    const { doc } = two();
+    const { doc: next, results } = applyOps(doc, [
+      {
+        op: 'room.update',
+        id: 'r1',
+        patch: { name: 'Salón', kind: 'living', floor: 'tile' },
+      },
+      {
+        op: 'room.update',
+        id: 'r1',
+        patch: { polygon: square('x', 0, 0, 3, 4).polygon },
+      },
+    ]);
+    expect(results).toEqual([
+      { ok: true, id: 'r1' },
+      { ok: true, id: 'r1' },
+    ]);
+    const r1 = next.rooms.find((r) => r.id === 'r1');
+    expect(r1).toMatchObject({ name: 'Salón', kind: 'living', floor: 'tile' });
+    expect(r1?.polygon[1]).toEqual([3, 0]);
+  });
+
+  it('renames a level and changes its wall height, within the limits', () => {
+    const { doc } = two();
+    const { doc: next, results } = applyOps(doc, [
+      { op: 'level.update', id: 'l0', patch: { name: 'Bajo', height: 2.8 } },
+      { op: 'level.update', id: 'l0', patch: { height: 9 } },
+      { op: 'level.update', id: 'l0', patch: { elevation: 3 } as never },
+      { op: 'level.update', id: 'l0', patch: {} },
+      { op: 'level.update', id: 'l9', patch: { name: 'x' } },
+    ]);
+    expect(results.map((r) => (r.ok ? 'ok' : r.code))).toEqual([
+      'ok',
+      'OUT_OF_RANGE',
+      'INVALID_OP',
+      'INVALID_OP',
+      'NOT_FOUND',
+    ]);
+    expect(next.levels[0]).toMatchObject({ name: 'Bajo', height: 2.8 });
+  });
+
+  it('refuses a room update the engine would not accept, and goes on', () => {
+    const { doc } = two();
+    const bowTie = [
+      [0, 0],
+      [4, 4],
+      [4, 0],
+      [0, 4],
+    ] as [number, number][];
+    const { doc: next, results } = applyOps(doc, [
+      { op: 'room.update', id: 'r1', patch: { polygon: bowTie } },
+      { op: 'room.update', id: 'r1', patch: { name: 'Ok' } },
+    ]);
+    expect(results.map((r) => r.ok)).toEqual([false, true]);
+    expect(next.rooms[0].polygon).toEqual(doc.rooms[0].polygon);
+  });
+
+  it('refuses malformed patches (fail closed)', () => {
+    const { doc, shared } = two();
+    const { results } = applyOps(doc, [
+      { op: 'room.update', id: 'r1', patch: {} },
+      { op: 'room.update', id: 'r1', patch: { levelId: 'l9' } as never },
+      { op: 'room.update', id: 'r1', patch: null as never },
+      { op: 'room.update', id: 'r1', patch: { name: null } as never },
+      { op: 'room.update', id: 'nope', patch: { name: 'x' } },
+      { op: 'wall.update', id: shared, patch: { a: null } as never },
+      { op: 'item.update', id: 'i1', patch: { levelId: 'l0' } as never },
+    ]);
+    expect(results.map((r) => (r.ok ? 'ok' : r.code))).toEqual([
+      'INVALID_OP',
+      'INVALID_OP',
+      'INVALID_OP',
+      'INVALID_OP',
+      'NOT_FOUND',
+      'INVALID_OP',
+      'INVALID_OP',
+    ]);
+  });
+
+  it('removes a room with its own walls, keeping a shared one', () => {
+    const { doc, shared } = two();
+    const { doc: next, results } = applyOps(doc, [
+      { op: 'room.remove', id: 'r2', withWalls: true },
+    ]);
+    expect(results[0]).toMatchObject({ ok: true, id: 'r2' });
+    const removed = results[0].ok ? (results[0].removed ?? []) : [];
+    expect(removed).toHaveLength(3);
+    expect(next.rooms.map((r) => r.id)).toEqual(['r1']);
+    expect(next.walls).toHaveLength(4);
+    expect(next.walls.some((w) => w.id === shared)).toBe(true);
+    expect(validateLayout(next).ok).toBe(true);
+  });
+
+  it('removes a room alone when asked to keep its walls', () => {
+    const { doc } = two();
+    const { doc: next } = applyOps(doc, [{ op: 'room.remove', id: 'r2' }]);
+    expect(next.rooms).toHaveLength(1);
+    expect(next.walls).toHaveLength(7);
+  });
+
+  it('updates a wall, and null clears an optional field', () => {
+    const { doc, shared } = two();
+    const { doc: next, results } = applyOps(doc, [
+      {
+        op: 'wall.update',
+        id: shared,
+        patch: { thickness: 0.15, color: '#aabbcc', height: 2.4 },
+      },
+      { op: 'wall.update', id: shared, patch: { color: null } as never },
+    ]);
+    expect(results.every((r) => r.ok)).toBe(true);
+    const wall = next.walls.find((w) => w.id === shared);
+    expect(wall).toMatchObject({ thickness: 0.15, height: 2.4 });
+    expect(wall && 'color' in wall).toBe(false);
+  });
+
+  it('refuses shortening a wall below its door', () => {
+    const { doc, shared } = two();
+    const { results } = applyOps(doc, [
+      { op: 'wall.update', id: shared, patch: { b: [4, 1.5] } },
+    ]);
+    expect(results[0].ok).toBe(false);
+  });
+
+  it('removes a wall, and says so when there is none', () => {
+    const { doc, shared } = two();
+    const { doc: next, results } = applyOps(doc, [
+      { op: 'wall.remove', id: shared },
+      { op: 'wall.remove', id: shared },
+    ]);
+    expect(results.map((r) => (r.ok ? 'ok' : r.code))).toEqual([
+      'ok',
+      'NOT_FOUND',
+    ]);
+    expect(next.walls).toHaveLength(6);
+  });
+
+  it('moves, changes and removes a door', () => {
+    const { doc, shared } = two();
+    const { doc: next, results } = applyOps(doc, [
+      {
+        op: 'opening.update',
+        wallId: shared,
+        id: 'd1',
+        patch: { offset: 2, hinge: 'right' },
+      },
+    ]);
+    expect(results[0]).toEqual({ ok: true, id: 'd1' });
+    const door = next.walls.find((w) => w.id === shared)?.openings[0];
+    expect(door).toMatchObject({ offset: 2, hinge: 'right', width: 0.9 });
+
+    const cleared = applyOps(next, [
+      {
+        op: 'opening.update',
+        wallId: shared,
+        id: 'd1',
+        patch: { hinge: null } as never,
+      },
+    ]).doc;
+    expect(
+      cleared.walls.find((w) => w.id === shared)?.openings[0],
+    ).not.toHaveProperty('hinge');
+
+    const gone = applyOps(next, [
+      { op: 'opening.remove', wallId: shared, id: 'd1' },
+      { op: 'opening.remove', wallId: shared, id: 'd1' },
+      { op: 'opening.update', wallId: 'nope', id: 'd1', patch: { offset: 1 } },
+    ]);
+    expect(gone.results.map((r) => (r.ok ? 'ok' : r.code))).toEqual([
+      'ok',
+      'NOT_FOUND',
+      'NOT_FOUND',
+    ]);
+    expect(gone.doc.walls.find((w) => w.id === shared)?.openings).toEqual([]);
+  });
+
+  it('refuses sliding a door off its wall', () => {
+    const { doc, shared } = two();
+    const { results } = applyOps(doc, [
+      {
+        op: 'opening.update',
+        wallId: shared,
+        id: 'd1',
+        patch: { offset: 3.5 },
+      },
+    ]);
+    expect(results[0].ok).toBe(false);
+  });
+
+  it('moves, turns, recolours and removes an item', () => {
+    const { doc } = two();
+    const { doc: next, results } = applyOps(doc, [
+      {
+        op: 'item.update',
+        id: 'i1',
+        patch: { position: [2, 0, 2], rotation: 90, color: '#334455' },
+      },
+    ]);
+    expect(results[0]).toEqual({ ok: true, id: 'i1' });
+    expect(next.items[0]).toMatchObject({
+      position: [2, 0, 2],
+      rotation: 90,
+      color: '#334455',
+    });
+    const { doc: last, results: r2 } = applyOps(next, [
+      { op: 'item.update', id: 'i1', patch: { color: null } as never },
+      { op: 'item.remove', id: 'i1' },
+      { op: 'item.remove', id: 'i1' },
+    ]);
+    expect(r2.map((r) => (r.ok ? 'ok' : r.code))).toEqual([
+      'ok',
+      'ok',
+      'NOT_FOUND',
+    ]);
+    expect(last.items).toEqual([]);
+  });
+
+  it('removes an empty level only', () => {
+    const { doc } = two();
+    const upper = {
+      id: 'l1',
+      name: 'Upper',
+      elevation: 2.8,
+      height: 2.6,
+    };
+    const { doc: next, results } = applyOps(doc, [
+      { op: 'level.add', level: upper },
+      { op: 'level.remove', id: 'l0' },
+      { op: 'level.remove', id: 'l1' },
+      { op: 'level.remove', id: 'l1' },
+    ]);
+    expect(results.map((r) => (r.ok ? 'ok' : r.code))).toEqual([
+      'ok',
+      'NOT_EMPTY',
+      'ok',
+      'NOT_FOUND',
+    ]);
+    expect(next.levels.map((l) => l.id)).toEqual(['l0']);
+    // The last level of a home stays.
+    expect(
+      applyOps(base(), [{ op: 'level.remove', id: 'l0' }]).results[0].ok,
+    ).toBe(false);
+  });
+
+  it('never mutates its input with the editing ops either', () => {
+    const { doc, shared } = two();
+    const input = freeze(structuredClone(doc));
+    expect(() =>
+      applyOps(input, [
+        { op: 'room.update', id: 'r1', patch: { name: 'X' } },
+        { op: 'room.remove', id: 'r2', withWalls: true },
+        { op: 'wall.update', id: shared, patch: { thickness: 0.2 } },
+        {
+          op: 'opening.update',
+          wallId: shared,
+          id: 'd1',
+          patch: { offset: 2 },
+        },
+        { op: 'opening.remove', wallId: shared, id: 'd1' },
+        { op: 'item.update', id: 'i1', patch: { rotation: 45 } },
+        { op: 'item.remove', id: 'i1' },
+        { op: 'wall.remove', id: shared },
+      ]),
+    ).not.toThrow();
+    expect(input).toEqual(doc);
   });
 });

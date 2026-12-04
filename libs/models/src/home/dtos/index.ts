@@ -12,3 +12,5 @@ export * from './update-home-icon.dto';
 export * from './update-home-image.dto';
 export * from './update-home.dto';
 export * from './put-home-layout.dto';
+export * from './layout-assistant.dto';
+export * from './layout-replay.dto';

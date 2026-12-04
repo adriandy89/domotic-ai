@@ -122,3 +122,17 @@ describe('MastraService account state', () => {
     expect(generate).not.toHaveBeenCalled();
   });
 });
+
+describe('MastraService conversation ids', () => {
+  it('never lets the chat open a design-assistant thread', async () => {
+    // Mastra ties a thread to the first user who writes to it: a chat
+    // message on `layout:<home>:<victim>` would lock the victim out.
+    const { svc, factory, generate, db } = setup();
+    await expect(
+      svc.generateResponse('u1', 'hola', 'layout:h1:u2'),
+    ).resolves.toMatch(/conversation/i);
+    expect(db.user.findUnique).not.toHaveBeenCalled();
+    expect(factory.createMastra).not.toHaveBeenCalled();
+    expect(generate).not.toHaveBeenCalled();
+  });
+});

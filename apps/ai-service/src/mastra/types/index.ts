@@ -58,6 +58,8 @@ export const AIProviderConfigSchema = z
   .object({
     provider: z.enum(SUPPORTED_PROVIDERS),
     model: z.string().min(1, 'model is required'),
+    /** Model of the 3D design assistant; the chat model otherwise. */
+    layoutModel: z.string().min(1).max(200).optional(),
     apiKey: z.string().min(8, 'apiKey is required'),
 
     // Generation parameters (passed through to `agent.generate`)
@@ -84,6 +86,18 @@ export const AIProviderConfigSchema = z
           'OpenRouter model must include vendor prefix, e.g. "anthropic/claude-haiku-4.5"',
       });
     }
+    if (
+      cfg.provider === 'openrouter' &&
+      cfg.layoutModel !== undefined &&
+      !cfg.layoutModel.includes('/')
+    ) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['layoutModel'],
+        message:
+          'OpenRouter layoutModel must include vendor prefix, e.g. "anthropic/claude-sonnet-4.5"',
+      });
+    }
   });
 
 export type AIProviderConfig = z.infer<typeof AIProviderConfigSchema>;
@@ -94,7 +108,10 @@ export type AIProviderConfig = z.infer<typeof AIProviderConfigSchema>;
  */
 export const DEFAULT_AI_PROVIDER_CONFIGS: Record<
   SupportedProvider,
-  Pick<AIProviderConfig, 'provider' | 'model' | 'temperature' | 'maxTokens' | 'enabled'>
+  Pick<
+    AIProviderConfig,
+    'provider' | 'model' | 'temperature' | 'maxTokens' | 'enabled'
+  >
 > = {
   openai: {
     provider: 'openai',
@@ -185,7 +202,8 @@ export const PROVIDER_META: Record<
   },
   openrouter: {
     label: 'OpenRouter',
-    apiKeyHint: 'Get one at openrouter.ai → Keys. Model id must be vendor/model.',
+    apiKeyHint:
+      'Get one at openrouter.ai → Keys. Model id must be vendor/model.',
     apiKeyPlaceholder: 'sk-or-v1-...',
     apiKeyUrl: 'https://openrouter.ai/keys',
     docsUrl: 'https://openrouter.ai/models',

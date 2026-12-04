@@ -15,64 +15,64 @@ datasource db {
 }
 
 model Organization {
-  id          String    @id(map: "pk_organization_id") @default(uuid())
-  created_at  DateTime  @default(dbgenerated("('now'::text)::timestamp with time zone")) @db.Timestamptz(6)
-  updated_at  DateTime? @updatedAt @db.Timestamptz(6)
-  name        String
-  attributes  Json?     @db.JsonB
-  is_active   Boolean   @default(true)
-  max_homes   Int       @default(2)
-  max_users   Int       @default(2)
-  max_devices Int       @default(10)
-  homes       Home[]
-  users       User[]
-  devices     Device[]
-  ai_usage    AiUsage[]
-  home_layouts HomeLayout[]
+  id                 String            @id(map: "pk_organization_id") @default(uuid())
+  created_at         DateTime          @default(dbgenerated("('now'::text)::timestamp with time zone")) @db.Timestamptz(6)
+  updated_at         DateTime?         @updatedAt @db.Timestamptz(6)
+  name               String
+  attributes         Json?             @db.JsonB
+  is_active          Boolean           @default(true)
+  max_homes          Int               @default(2)
+  max_users          Int               @default(2)
+  max_devices        Int               @default(10)
+  homes              Home[]
+  users              User[]
+  devices            Device[]
+  ai_usage           AiUsage[]
+  home_layouts       HomeLayout[]
   alexa_oauth_client AlexaOAuthClient?
 
   @@map("organizations")
 }
 
 model Home {
-  id                   String          @id(map: "pk_home_id") @default(uuid())
-  unique_id            String          @unique @default(uuid()) @db.VarChar(128)
-  name                 String          @db.VarChar(128)
-  mqtt_password        String?         @db.VarChar(256)
-  mqtt_username        String?         @db.VarChar(256)
-  mqtt_id              String?         @db.VarChar(256)
-  mcp_password         String?         @db.VarChar(256)
-  mcp_username         String?         @db.VarChar(256)
-  mcp_id               String?         @db.VarChar(256)
-  description          String?         @db.VarChar(512)
-  icon                 String?         @db.VarChar(512)
-  image                String?         @db.VarChar(512)
-  timezone             String?         @db.VarChar(64)
-  address              String?         @db.VarChar(512)
+  id                   String             @id(map: "pk_home_id") @default(uuid())
+  unique_id            String             @unique @default(uuid()) @db.VarChar(128)
+  name                 String             @db.VarChar(128)
+  mqtt_password        String?            @db.VarChar(256)
+  mqtt_username        String?            @db.VarChar(256)
+  mqtt_id              String?            @db.VarChar(256)
+  mcp_password         String?            @db.VarChar(256)
+  mcp_username         String?            @db.VarChar(256)
+  mcp_id               String?            @db.VarChar(256)
+  description          String?            @db.VarChar(512)
+  icon                 String?            @db.VarChar(512)
+  image                String?            @db.VarChar(512)
+  timezone             String?            @db.VarChar(64)
+  address              String?            @db.VarChar(512)
   latitude             Float?
   longitude            Float?
-  attributes           Json?           @db.JsonB
-  disabled             Boolean?        @default(false)
-  connected            Boolean?        @default(false)
+  attributes           Json?              @db.JsonB
+  disabled             Boolean?           @default(false)
+  connected            Boolean?           @default(false)
   // Opt-in: when true the home runs the edge stack (local broker + rules engine).
   // Central then silences its watchdog and skips run_offline schedules for this home.
-  edge_enabled         Boolean         @default(false)
+  edge_enabled         Boolean            @default(false)
   // Reports configuration: per-home cost & comfort settings.
-  currency             String          @default("USD") @db.VarChar(3)
-  kwh_price            Decimal         @default(0) @db.Decimal(8, 4)
+  currency             String             @default("USD") @db.VarChar(3)
+  kwh_price            Decimal            @default(0) @db.Decimal(8, 4)
   // Electricity tariff: FIXED uses kwh_price; TOU/DYNAMIC read tariff_config
   // (shape validated by pricing DTOs, see libs/models/src/pricing).
-  tariff_type          TariffType      @default(FIXED)
-  tariff_config        Json?           @db.JsonB
-  comfort_min_temp     Decimal?        @db.Decimal(4, 1)
-  comfort_max_temp     Decimal?        @db.Decimal(4, 1)
-  comfort_min_humidity Decimal?        @db.Decimal(4, 1)
-  comfort_max_humidity Decimal?        @db.Decimal(4, 1)
-  created_at           DateTime        @default(dbgenerated("('now'::text)::timestamp with time zone")) @db.Timestamptz(6)
-  updated_at           DateTime?       @updatedAt @db.Timestamptz(6)
-  last_update          DateTime?       @db.Timestamptz(6)
+  tariff_type          TariffType         @default(FIXED)
+  tariff_config        Json?              @db.JsonB
+  comfort_min_temp     Decimal?           @db.Decimal(4, 1)
+  comfort_max_temp     Decimal?           @db.Decimal(4, 1)
+  comfort_min_humidity Decimal?           @db.Decimal(4, 1)
+  comfort_max_humidity Decimal?           @db.Decimal(4, 1)
+  created_at           DateTime           @default(dbgenerated("('now'::text)::timestamp with time zone")) @db.Timestamptz(6)
+  updated_at           DateTime?          @updatedAt @db.Timestamptz(6)
+  last_update          DateTime?          @db.Timestamptz(6)
   organization_id      String
-  organization         Organization    @relation(fields: [organization_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  organization         Organization       @relation(fields: [organization_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
   devices              Device[]
   users                UserHome[]
   rules                Rule[]
@@ -108,8 +108,33 @@ model HomeLayout {
   created_at      DateTime     @default(now()) @db.Timestamptz(6)
   updated_at      DateTime     @updatedAt @db.Timestamptz(6)
 
+  revisions HomeLayoutRevision[]
+
   @@index([organization_id], map: "idx_home_layout_organization")
   @@map("home_layouts")
+}
+
+/// A saved version of a home's layout (the last 20 per home are kept), for
+/// "restore an earlier version". Written with each save, in the same
+/// transaction; deleted with its layout. `home_id` and `organization_id` are
+/// copies for scoping without a join (no FK: the layout's cascade covers them).
+model HomeLayoutRevision {
+  id              String     @id(map: "pk_home_layout_revision_id") @default(uuid())
+  layout_id       String
+  layout          HomeLayout @relation(fields: [layout_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_home_layout_revision_layout")
+  home_id         String
+  organization_id String
+  version         Int
+  data            Json       @db.JsonB
+  /// manual | template | assistant | restore (whitelisted by the API)
+  source          String     @db.VarChar(16)
+  /// The user who saved it (no FK: kept if the user is deleted).
+  created_by      String?
+  created_at      DateTime   @default(now()) @db.Timestamptz(6)
+
+  @@unique([layout_id, version], map: "uq_home_layout_revision_version")
+  @@index([home_id, version], map: "idx_home_layout_revision_home")
+  @@map("home_layout_revisions")
 }
 
 model User {

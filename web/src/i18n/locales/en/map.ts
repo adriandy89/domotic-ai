@@ -1,10 +1,29 @@
 export const map = {
   notFound: 'Home not found',
   backToHomes: 'Go back to Homes',
+  panel: {
+    collapse: 'Hide the side panel',
+    expand: 'Show the side panel',
+  },
+  fullscreen: {
+    enter: 'Full screen',
+    exit: 'Exit full screen',
+  },
   tabs: {
     label: 'Home views',
     plan: 'Floor plan',
     threeD: '3D',
+  },
+  source: {
+    label: 'Plan source',
+    image: 'Image',
+    layout: 'From 3D',
+  },
+  derived: {
+    label: 'Floor plan drawn from the 3D layout',
+    imageAlt: 'Floor plan of {{name}}, {{level}}, drawn from its 3D layout',
+    edit3d: 'Edit in 3D',
+    hint: 'Drawn from the 3D layout: rooms, walls and devices are edited in the 3D tab.',
   },
   plan: {
     label: 'Floor plan',

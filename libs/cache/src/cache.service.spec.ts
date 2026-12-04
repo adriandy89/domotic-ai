@@ -76,3 +76,38 @@ describe('CacheService.keys', () => {
     expect(client.keys).not.toHaveBeenCalled();
   });
 });
+
+describe('CacheService.getDel', () => {
+  /** The service with a fake node-redis client. */
+  const withClient = (client: unknown) => {
+    const svc = new CacheService({ redisUrl: 'redis://unused', name: 't' });
+    (svc as unknown as { client: unknown }).client = client;
+    return svc;
+  };
+
+  it('reads a value and deletes it in one command', async () => {
+    const client = {
+      isReady: true,
+      getDel: jest.fn().mockResolvedValue(JSON.stringify({ a: 1 })),
+    };
+    const svc = withClient(client);
+    await expect(svc.getDel('k')).resolves.toEqual({ a: 1 });
+    expect(client.getDel).toHaveBeenCalledWith('k');
+  });
+
+  it('gives null for a missing key, a client not ready or an error', async () => {
+    const missing = withClient({
+      isReady: true,
+      getDel: jest.fn().mockResolvedValue(null),
+    });
+    await expect(missing.getDel('k')).resolves.toBeNull();
+    const notReady = withClient({ isReady: false, getDel: jest.fn() });
+    await expect(notReady.getDel('k')).resolves.toBeNull();
+    const failing = withClient({
+      isReady: true,
+      getDel: jest.fn().mockRejectedValue(new Error('down')),
+    });
+    jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    await expect(failing.getDel('k')).resolves.toBeNull();
+  });
+});

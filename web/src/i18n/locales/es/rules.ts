@@ -42,6 +42,33 @@ export const rules: RulesNS = {
     noConditions: 'No se añadieron condiciones. Pulsa "Añadir" para crear una.',
     results: 'Resultados / Acciones',
     noResults: 'No se añadieron resultados. Pulsa "Añadir" para crear uno.',
+    roomAction: {
+      button: 'Acción de habitación',
+      title: 'Añadir una acción de habitación',
+      description:
+        'Añade una acción por cada dispositivo de una habitación de la vista 3D de la casa.',
+      room: 'Habitación',
+      selectRoom: 'Elige una habitación',
+      action: 'Acción',
+      actions: {
+        lightsOn: 'Encender las luces',
+        lightsOff: 'Apagar las luces',
+        allOff: 'Apagar todo',
+        coversOpen: 'Subir las persianas',
+        coversClose: 'Bajar las persianas',
+      },
+      devices_one: '1 dispositivo: {{names}}',
+      devices_other: '{{count}} dispositivos: {{names}}',
+      none: 'Ningún dispositivo de esta habitación puede hacerlo.',
+      note: 'La regla guarda estos dispositivos: no sigue los cambios posteriores de la habitación. Nunca incluye cerraduras, alarmas, puertas de garaje, portones ni válvulas.',
+      loading: 'Cargando la vista 3D…',
+      failed: 'No se ha podido cargar la vista 3D.',
+      retry: 'Reintentar',
+      noLayout:
+        'Esta casa aún no tiene habitaciones: configura antes su vista 3D.',
+      add_one: 'Añadir 1 acción',
+      add_other: 'Añadir {{count}} acciones',
+    },
     device: 'Dispositivo',
     attribute: 'Atributo',
     value: 'Valor',
@@ -109,7 +136,8 @@ export const rules: RulesNS = {
   },
   templates: {
     title: 'Empezar desde una plantilla',
-    subtitle: 'Plantillas de cuidado para monitorizar a personas que viven solas',
+    subtitle:
+      'Plantillas de cuidado para monitorizar a personas que viven solas',
     blank: 'Empezar en blanco',
     noMotion: {
       label: 'Sin movimiento',
@@ -121,7 +149,8 @@ export const rules: RulesNS = {
       label: 'Dispositivo en silencio',
       name: 'Dispositivo no reporta',
       desc: 'Avisar si un dispositivo deja de enviar datos',
-      event: 'Un dispositivo ha dejado de reportar durante el tiempo configurado.',
+      event:
+        'Un dispositivo ha dejado de reportar durante el tiempo configurado.',
     },
     lowBattery: {
       label: 'Batería baja',
@@ -138,7 +167,8 @@ export const rules: RulesNS = {
   },
   care: {
     title: 'Opciones de cuidado',
-    subtitle: 'Configura a quién se avisa y comprobaciones opcionales del dispositivo',
+    subtitle:
+      'Configura a quién se avisa y comprobaciones opcionales del dispositivo',
     badge: 'Cuidado',
     filter: 'Cuidado',
     recipient: 'Avisar por email (externo)',

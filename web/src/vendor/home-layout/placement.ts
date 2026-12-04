@@ -85,3 +85,16 @@ export function roomAt(
     .sort();
   return hits[0] ?? null;
 }
+
+/**
+ * The room of every placed device: the one its position falls in, on its
+ * own level (`roomAt`), or null outside every room.
+ */
+export function deviceRooms(doc: HomeLayoutDoc): Map<string, string | null> {
+  return new Map(
+    doc.devices.map((p) => [
+      p.deviceId,
+      roomAt(doc, p.levelId, [p.position[0], p.position[2]]),
+    ]),
+  );
+}

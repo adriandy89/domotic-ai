@@ -32,6 +32,17 @@ describe('catalog', () => {
     }
   });
 
+  it('is the full catalog: 30+ pieces, 2+ for every furnished room kind', () => {
+    expect(CATALOG_IDS.length).toBeGreaterThanOrEqual(30);
+    for (const kind of ROOM_KINDS) {
+      if (kind === 'other' || kind === 'storage') continue;
+      const pieces = CATALOG_IDS.filter((id) =>
+        CATALOG[id].roomKinds.includes(kind),
+      );
+      expect([kind, pieces.length >= 2]).toEqual([kind, true]);
+    }
+  });
+
   it('knows its ids and nothing else (fail closed)', () => {
     expect(isCatalogId('sofa-3')).toBe(true);
     expect(isCatalogId('xyz')).toBe(false);

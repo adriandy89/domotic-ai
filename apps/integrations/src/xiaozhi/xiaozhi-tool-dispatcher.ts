@@ -28,6 +28,7 @@ const TOOL_KEYS = [
   'sendLearnedIrCommandTool',
   'homeOverviewTool',
   'listHomesTool',
+  'roomsTool',
   'weatherTool',
   'listSchedulesTool',
   'getScheduleTool',
@@ -175,7 +176,11 @@ export class XiaozhiToolDispatcher {
       current.organization_id !== owner.organization_id
     ) {
       this.logger.warn(`tool ${tool.id} refused: owner ${owner.id} disabled`);
-      return errResp(req.id ?? null, RPC_ERROR.INVALID_REQUEST, 'Account disabled');
+      return errResp(
+        req.id ?? null,
+        RPC_ERROR.INVALID_REQUEST,
+        'Account disabled',
+      );
     }
 
     const started = Date.now();
@@ -190,13 +195,9 @@ export class XiaozhiToolDispatcher {
 
       const result = await tool.execute(parsedArgs, { requestContext });
       const duration = Date.now() - started;
-      this.logger.log(
-        `tool ${tool.id} owner=${owner.id} ok ${duration}ms`,
-      );
+      this.logger.log(`tool ${tool.id} owner=${owner.id} ok ${duration}ms`);
       return okResp(req.id ?? null, {
-        content: [
-          { type: 'text', text: JSON.stringify(result) },
-        ],
+        content: [{ type: 'text', text: JSON.stringify(result) }],
         isError: false,
       });
     } catch (err) {

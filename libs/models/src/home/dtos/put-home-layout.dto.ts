@@ -1,11 +1,21 @@
-import { ApiProperty } from '@nestjs/swagger';
-import { IsInt, IsObject, Max, Min } from 'class-validator';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { IsIn, IsInt, IsObject, IsOptional, Max, Min } from 'class-validator';
+
+/** Where a saved version came from, kept with its revision. */
+export const HOME_LAYOUT_SOURCES = [
+  'manual',
+  'template',
+  'assistant',
+  'restore',
+] as const;
+export type HomeLayoutSource = (typeof HOME_LAYOUT_SOURCES)[number];
 
 /**
  * Saves a home's 3D layout. `data` is a HomeLayoutDoc; its shape is checked by
  * `validateLayout` (libs/home-layout), not here, so the engine stays the one
  * source of truth. `baseVersion` is the version the editor started from
- * (0 = the home has no layout yet).
+ * (0 = the home has no layout yet). `source` says where this version came
+ * from (default `manual`); anything else is refused.
  */
 export class PutHomeLayoutDto {
   @ApiProperty({
@@ -23,4 +33,13 @@ export class PutHomeLayoutDto {
   @Min(0)
   @Max(2_000_000_000)
   readonly baseVersion: number;
+
+  @ApiPropertyOptional({
+    description: 'Where this version came from',
+    enum: HOME_LAYOUT_SOURCES,
+    default: 'manual',
+  })
+  @IsOptional()
+  @IsIn(HOME_LAYOUT_SOURCES)
+  readonly source?: HomeLayoutSource;
 }

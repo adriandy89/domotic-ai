@@ -12,7 +12,8 @@ export const settings: SettingsNS = {
   },
   language: {
     title: 'Langue',
-    description: "Langue utilisée pour l'interface et toutes vos notifications.",
+    description:
+      "Langue utilisée pour l'interface et toutes vos notifications.",
     label: 'Langue',
     updated: 'Langue mise à jour',
     error: 'Impossible de mettre à jour la langue',
@@ -61,7 +62,8 @@ export const settings: SettingsNS = {
 
   sessions: {
     title: 'Sessions actives',
-    description_one: 'Vous avez {{count}} autre session active sur un autre navigateur.',
+    description_one:
+      'Vous avez {{count}} autre session active sur un autre navigateur.',
     description_other:
       'Vous avez {{count}} autres sessions actives sur d’autres navigateurs.',
     logout: 'Déconnecter l’autre navigateur',
@@ -109,7 +111,8 @@ export const settings: SettingsNS = {
       '<b>Clients URL seule</b> (connecteur personnalisé Claude.ai, n8n, webhooks d’agents) : collez cette URL — le token voyage en paramètre de requête.',
     setupUrlOnlyNote:
       'Le token finit dans les journaux du serveur et l’historique du navigateur. Pour Claude Desktop / Cursor, préférez l’en-tête Bearer ci-dessous.',
-    setupDesktop: '<b>Claude Desktop / Cursor</b> via <code>mcp-remote</code> :',
+    setupDesktop:
+      '<b>Claude Desktop / Cursor</b> via <code>mcp-remote</code> :',
     setupInspector:
       '<b>MCP Inspector</b> : choisissez <em>Streamable HTTP</em>, pointez-le vers <code>{{url}}</code> et définissez l’en-tête <code>Authorization: Bearer …</code> ou ajoutez <code>?token=…</code> à l’URL.',
     createTitle: 'Créer un token MCP',
@@ -176,7 +179,8 @@ export const settings: SettingsNS = {
     deleteDesc:
       '« {{name}} » sera déconnectée et supprimée. Cette action est irréversible.',
     nameRequired: 'Le nom est obligatoire',
-    endpointInvalid: 'Le point de terminaison doit être wss://api.xiaozhi.me/mcp/?token=…',
+    endpointInvalid:
+      'Le point de terminaison doit être wss://api.xiaozhi.me/mcp/?token=…',
     loadError: 'Impossible de charger les intégrations Xiaozhi',
     createError: 'Impossible de créer l’intégration',
     updateError: 'Impossible de mettre à jour l’intégration',
@@ -253,6 +257,9 @@ export const settings: SettingsNS = {
     provider: 'Fournisseur',
     selectProvider: 'Sélectionner un fournisseur',
     model: 'Modèle',
+    layoutModel: 'Modèle de l’assistant de conception 3D',
+    layoutModelHint:
+      'Facultatif. Laissez vide pour utiliser le modèle ci-dessus. Un modèle plus grand agence mieux les logements.',
     apiKey: 'Clé d’API',
     getKey: 'Obtenir une clé',
     showKey: 'Afficher la clé',
@@ -304,8 +311,10 @@ export const settings: SettingsNS = {
     marketHint:
       'Prix de marché horaires (terme d’énergie, hors taxes). Les heures sans données publiées utilisent le prix fixe ci-dessus et sont signalées comme estimations.',
     save: 'Enregistrer le tarif',
-    onlyManagers: 'Seuls les gestionnaires peuvent modifier la configuration du tarif.',
-    errorNoPeriods: 'Ajoutez au moins une période (ou chargez le préréglage 2.0TD).',
+    onlyManagers:
+      'Seuls les gestionnaires peuvent modifier la configuration du tarif.',
+    errorNoPeriods:
+      'Ajoutez au moins une période (ou chargez le préréglage 2.0TD).',
     errorPickProviderZone: 'Choisissez un fournisseur et une zone.',
     errorSaveFailed: 'Impossible d’enregistrer le tarif',
   },
@@ -328,7 +337,8 @@ export const settings: SettingsNS = {
     activeToken: 'Token actif',
     fromEnv: ' · depuis une variable d’environnement',
     apiToken: 'Token d’API',
-    currentTokenPlaceholder: 'Actuel : {{token}} (saisissez-en un nouveau pour le remplacer)',
+    currentTokenPlaceholder:
+      'Actuel : {{token}} (saisissez-en un nouveau pour le remplacer)',
     pasteToken: 'Collez le token…',
     showToken: 'Afficher le token',
     hideToken: 'Masquer le token',
@@ -349,6 +359,7 @@ export const settings: SettingsNS = {
     labelPlaceholder: 'Libellé',
     periodName: 'Période {{n}}',
     addPeriod: 'Ajouter une période',
-    overlap: '« {{a}} » chevauche « {{b}} » — la première période correspondante l’emporte',
+    overlap:
+      '« {{a}} » chevauche « {{b}} » — la première période correspondante l’emporte',
   },
 };

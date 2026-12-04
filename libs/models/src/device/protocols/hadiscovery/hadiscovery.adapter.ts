@@ -9,6 +9,7 @@ import {
   NormalizeResult,
   ValidationResult,
 } from '../types';
+import { isLockAction } from '../shared/lock';
 import { validateCommand } from '../shared/validate-command';
 import { HaDeviceAttributes, HaEntity, HaRawConfig } from './ha-config.types';
 import {
@@ -179,7 +180,11 @@ export class HaDiscoveryAdapter implements ProtocolAdapter {
     );
     const hasCommandTopic = entities.some((e) => e.commandTopic);
     if (hasSchedule && hasCommandTopic) {
-      actions.push({ property: 'schedule', type: 'schedule', label: 'Schedule' });
+      actions.push({
+        property: 'schedule',
+        type: 'schedule',
+        label: 'Schedule',
+      });
     }
 
     return dedupeByProperty(actions);
@@ -220,7 +225,8 @@ export class HaDiscoveryAdapter implements ProtocolAdapter {
     const out: Record<string, unknown> = { ...command };
     for (const key of Object.keys(out)) {
       const action = actions.find((a) => a.property === key);
-      if (!action || action.type !== 'binary') continue;
+      // A lock takes LOCK/UNLOCK literally: "off" never opens it.
+      if (!action || action.type !== 'binary' || isLockAction(action)) continue;
       const value = out[key];
       if (typeof value !== 'string') continue;
       const lower = value.toLowerCase();
@@ -268,7 +274,8 @@ export class HaDiscoveryAdapter implements ProtocolAdapter {
       if (key === 'schedule') {
         const topic =
           entities.find((e) => e.property === 'schedule' && e.commandTopic)
-            ?.commandTopic ?? entities.find((e) => e.commandTopic)?.commandTopic;
+            ?.commandTopic ??
+          entities.find((e) => e.commandTopic)?.commandTopic;
         if (!topic) continue;
         messages.push({ topic, payload: JSON.stringify({ schedule: value }) });
         continue;

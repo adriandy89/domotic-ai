@@ -1,3 +1,4 @@
+import { isLockAction } from '../shared/lock';
 import { DeviceAction, NormalizeResult, NormalizeWarning } from '../types';
 
 /**
@@ -5,7 +6,8 @@ import { DeviceAction, NormalizeResult, NormalizeWarning } from '../types';
  * - Brightness ≤1 with decimals → fraction → 0..valueMax.
  * - Brightness 2..100 with valueMax=254 (and percent flag) → percent → 0..254.
  * - color_temp >1000 (Kelvin) → mireds via 1e6/K.
- * - state strings ("on"/"off"/"toggle", any case) → exact valueOn/valueOff/valueToggle.
+ * - state strings ("on"/"off"/"toggle", any case) → exact valueOn/valueOff/valueToggle,
+ *   except on a lock (LOCK/UNLOCK are taken literally; "off" fails validation).
  * - color: "#RRGGBB" string → { hex: "#RRGGBB" }.
  * - color: { hex } → device-native { x,y } / { hue,saturation } / { r,g,b } per supported format.
  *
@@ -61,7 +63,12 @@ export function normalizeCommand(
       continue;
     }
 
-    if (action.type === 'binary' && typeof value === 'string') {
+    // A lock takes LOCK/UNLOCK literally: "off" never opens it.
+    if (
+      action.type === 'binary' &&
+      typeof value === 'string' &&
+      !isLockAction(action)
+    ) {
       const lower = value.toLowerCase();
       if (lower === 'on' && action.valueOn !== undefined)
         out[key] = action.valueOn;

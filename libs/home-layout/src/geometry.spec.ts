@@ -3,6 +3,7 @@ import {
   isSimplePolygon,
   pointInPolygon,
   polygonArea,
+  polygonsOverlap,
   polygonBounds,
   segmentLength,
 } from './geometry';
@@ -126,5 +127,70 @@ describe('bounds, centroid and length', () => {
 
   it('measures a segment', () => {
     expect(segmentLength([0, 0], [3, 4])).toBe(5);
+  });
+});
+
+describe('polygonsOverlap', () => {
+  const at = (dx: number, dz: number, poly: Vec2[] = square): Vec2[] =>
+    poly.map(([x, z]) => [x + dx, z + dz]);
+
+  it('is false for rooms that only touch along a wall or at a corner', () => {
+    expect(polygonsOverlap(square, at(4, 0))).toBe(false);
+    expect(polygonsOverlap(square, at(4, 4))).toBe(false);
+    expect(polygonsOverlap(square, at(2, 4))).toBe(false);
+    expect(polygonsOverlap(square, at(9, 0))).toBe(false);
+  });
+
+  it('is true for rooms that share some floor', () => {
+    expect(polygonsOverlap(square, at(3, 3))).toBe(true);
+    expect(polygonsOverlap(square, square)).toBe(true);
+    // One inside the other, and a cross where no vertex is inside.
+    expect(
+      polygonsOverlap(square, [
+        [1, 1],
+        [2, 1],
+        [2, 2],
+        [1, 2],
+      ]),
+    ).toBe(true);
+    expect(
+      polygonsOverlap(
+        [
+          [1, -1],
+          [3, -1],
+          [3, 5],
+          [1, 5],
+        ],
+        [
+          [-1, 1],
+          [5, 1],
+          [5, 3],
+          [-1, 3],
+        ],
+      ),
+    ).toBe(true);
+    // A room filling the notch of an L shares its two edges only.
+    expect(
+      polygonsOverlap(
+        ell,
+        at(2, 2, [
+          [0, 0],
+          [2, 0],
+          [2, 2],
+          [0, 2],
+        ]),
+      ),
+    ).toBe(false);
+    expect(
+      polygonsOverlap(
+        ell,
+        at(1, 1, [
+          [0, 0],
+          [2, 0],
+          [2, 2],
+          [0, 2],
+        ]),
+      ),
+    ).toBe(true);
   });
 });

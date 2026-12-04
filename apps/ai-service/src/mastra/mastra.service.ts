@@ -1,5 +1,5 @@
 import { DbService } from '@app/db';
-import { isAccountUsable } from '@app/models';
+import { isAccountUsable, isLayoutThreadId } from '@app/models';
 import { NatsClientService } from '@app/nats-client';
 import { Mastra } from '@mastra/core';
 import { RequestContext } from '@mastra/core/request-context';
@@ -110,6 +110,30 @@ export class MastraService implements OnModuleInit, OnModuleDestroy {
     return entry;
   }
 
+  /**
+   * The organization's Mastra instance, held until `release()` (call it
+   * once, in a `finally`): eviction waits for it. Throws on an invalid or
+   * disabled config.
+   */
+  async lease(
+    organizationId: string,
+    aiConfig: Record<string, any>,
+  ): Promise<{ mastra: Mastra; release: () => void }> {
+    const entry = this.acquire(organizationId, aiConfig);
+    let released = false;
+    const release = () => {
+      if (released) return;
+      released = true;
+      this.release(entry);
+    };
+    try {
+      return { mastra: await entry.mastra, release };
+    } catch (error) {
+      release();
+      throw error;
+    }
+  }
+
   private release(entry: CachedInstance) {
     entry.inFlight--;
     entry.lastUsed = Date.now();
@@ -176,6 +200,10 @@ export class MastraService implements OnModuleInit, OnModuleDestroy {
     conversationId: string,
     timeZone?: string,
   ): Promise<string> {
+    // Not a chat thread: writing to it would lock its owner out of it.
+    if (isLayoutThreadId(conversationId)) {
+      return 'Invalid conversation.';
+    }
     const user = await this.dbService.user.findUnique({
       where: { id: userId },
       select: {
@@ -236,28 +264,7 @@ export class MastraService implements OnModuleInit, OnModuleDestroy {
             maxSteps: 8,
             memory: { thread: conversationId, resource: userId },
             requestContext,
-            modelSettings: {
-              temperature: aiConfig.temperature ?? 0.4,
-              ...(aiConfig.maxTokens
-                ? { maxOutputTokens: aiConfig.maxTokens }
-                : {}),
-              ...(aiConfig.topP !== undefined ? { topP: aiConfig.topP } : {}),
-              ...(aiConfig.topK !== undefined ? { topK: aiConfig.topK } : {}),
-              ...(aiConfig.presencePenalty !== undefined
-                ? { presencePenalty: aiConfig.presencePenalty }
-                : {}),
-              ...(aiConfig.frequencyPenalty !== undefined
-                ? { frequencyPenalty: aiConfig.frequencyPenalty }
-                : {}),
-              ...(aiConfig.seed !== undefined ? { seed: aiConfig.seed } : {}),
-              ...(aiConfig.stopSequences
-                ? { stopSequences: aiConfig.stopSequences }
-                : {}),
-              ...(aiConfig.maxRetries !== undefined
-                ? { maxRetries: aiConfig.maxRetries }
-                : {}),
-            },
-            providerOptions: this.buildRuntimeProviderOptions(aiConfig),
+            ...this.generationOptions(aiConfig),
             system: `Current date/time: ${new Date().toISOString()}${timeZone ? ` (user timezone: ${timeZone})` : ''}. Wait for all tool calls to complete before drafting your final reply.`,
           });
 
@@ -302,7 +309,33 @@ export class MastraService implements OnModuleInit, OnModuleDestroy {
     }
   }
 
-  private extractUsage(result: unknown): {
+  /** The organization's generation settings, as Mastra's options take them. */
+  generationOptions(aiConfig: AIProviderConfig) {
+    return {
+      modelSettings: {
+        temperature: aiConfig.temperature ?? 0.4,
+        ...(aiConfig.maxTokens ? { maxOutputTokens: aiConfig.maxTokens } : {}),
+        ...(aiConfig.topP !== undefined ? { topP: aiConfig.topP } : {}),
+        ...(aiConfig.topK !== undefined ? { topK: aiConfig.topK } : {}),
+        ...(aiConfig.presencePenalty !== undefined
+          ? { presencePenalty: aiConfig.presencePenalty }
+          : {}),
+        ...(aiConfig.frequencyPenalty !== undefined
+          ? { frequencyPenalty: aiConfig.frequencyPenalty }
+          : {}),
+        ...(aiConfig.seed !== undefined ? { seed: aiConfig.seed } : {}),
+        ...(aiConfig.stopSequences
+          ? { stopSequences: aiConfig.stopSequences }
+          : {}),
+        ...(aiConfig.maxRetries !== undefined
+          ? { maxRetries: aiConfig.maxRetries }
+          : {}),
+      },
+      providerOptions: this.buildRuntimeProviderOptions(aiConfig),
+    };
+  }
+
+  extractUsage(result: unknown): {
     promptTokens: number;
     completionTokens: number;
     totalTokens: number;
@@ -336,7 +369,7 @@ export class MastraService implements OnModuleInit, OnModuleDestroy {
   /**
    * Best-effort: record AI usage row. Never throws.
    */
-  private async recordAiUsage(input: {
+  async recordAiUsage(input: {
     organizationId: string;
     userId: string;
     conversationId: string;
@@ -416,7 +449,7 @@ export class MastraService implements OnModuleInit, OnModuleDestroy {
     }
   }
 
-  private getAIProviderConfig(aiConfig: any): AIProviderConfig | null {
+  getAIProviderConfig(aiConfig: any): AIProviderConfig | null {
     if (!aiConfig) {
       this.logger.warn(
         'No AI configuration found in organization attributes.ai',

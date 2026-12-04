@@ -19,7 +19,9 @@ import {
   getRuleTool,
   getScheduleTool,
   homeOverviewTool,
+  layoutTools,
   listHomesTool,
+  roomsTool,
   listLearnedIrCommandsTool,
   listRulesTool,
   listSchedulesTool,
@@ -30,6 +32,12 @@ import {
   toggleScheduleTool,
   weatherTool,
 } from '@app/ai-tools';
+import {
+  ARCHITECT_INSTRUCTIONS,
+  ARCHITECT_WORKING_MEMORY,
+  architectAgentId,
+} from './architect';
+import { PLAN_READER_INSTRUCTIONS, planReaderAgentId } from './plan-reader';
 import {
   AIProviderConfig,
   AIProviderConfigSchema,
@@ -115,6 +123,7 @@ export class MastraAgentFactory {
         sendLearnedIrCommandTool,
         homeOverviewTool,
         listHomesTool,
+        roomsTool,
         weatherTool,
         listSchedulesTool,
         getScheduleTool,
@@ -156,8 +165,49 @@ export class MastraAgentFactory {
       }),
     });
 
+    // The 3D editor's design assistant: layout tools only, its own model if
+    // the organization set one, and a short memory per home and user.
+    const architect = new Agent({
+      id: architectAgentId(organizationId),
+      name: architectAgentId(organizationId),
+      instructions: ARCHITECT_INSTRUCTIONS,
+      tools: layoutTools,
+      model: this.buildModel({
+        ...config,
+        model: config.layoutModel ?? config.model,
+      }),
+      memory: new Memory({
+        options: {
+          lastMessages: 10,
+          semanticRecall: false,
+          workingMemory: {
+            enabled: true,
+            scope: 'thread',
+            template: ARCHITECT_WORKING_MEMORY,
+          },
+          generateTitle: false,
+        },
+      }),
+    });
+
+    // It reads a photo of a plan into rooms for the architect: no tools,
+    // no memory, so the image is never stored anywhere.
+    const planReader = new Agent({
+      id: planReaderAgentId(organizationId),
+      name: planReaderAgentId(organizationId),
+      instructions: PLAN_READER_INSTRUCTIONS,
+      model: this.buildModel({
+        ...config,
+        model: config.layoutModel ?? config.model,
+      }),
+    });
+
     const mastra = new Mastra({
-      agents: { [`org-${organizationId}-agent`]: agent },
+      agents: {
+        [`org-${organizationId}-agent`]: agent,
+        [architectAgentId(organizationId)]: architect,
+        [planReaderAgentId(organizationId)]: planReader,
+      },
       storage,
     });
     // Mastra 1.x shutdown() does not close storage/vector pools, so keep our
@@ -255,9 +305,16 @@ You answer questions and take actions about: devices, sensor readings, home stat
 - get-sensor-data — latest readings. Pass \`deviceId\` or \`homeId\` to scope.
 - get-home-overview — single-call summary of the user's homes (counts by category, online status, issues like low battery / open contacts / leaks). Returns ALL homes when called with no homeId; pass homeId to scope to one. Use for "is everything ok?". Use list-homes first if you need a specific home's id.
 - list-homes — list every home the user can access, with id, name, address, connection status and device count. Use it to discover home ids before scoping other tools by homeId.
+- get-rooms — the rooms of each home (from its 3D layout) and the devices in each. Pass \`room\` with the name as the user said it.
 - get-weather — outdoor conditions for context-aware suggestions.
 - list-schedules / get-schedule / create-schedule / toggle-schedule / delete-schedule — manage scheduled actions (one-off, daily or custom days).
 - list-rules / get-rule / create-rule / toggle-rule / delete-rule — manage automation rules (when sensor X meets condition Y, do Z). Conditions also support care/absence operators: INACTIVE (an attribute has not been active for forSeconds, e.g. "no motion in the kitchen for 12h") and STALE (a device sent no data for forSeconds); both REQUIRE forSeconds. Rules can be limited to a "when to execute" window (windowActive + weekdays + a time range in minute-of-day, evaluated in the home's timezone). External caregiver email recipients are configured from the UI only — not via these tools.
+
+## Rooms
+- When the user names a room ("turn off the bedroom", "is the kitchen warm?"), call get-rooms with \`room\` first: it returns the room's devices. If it fits several rooms, ask which one.
+- Act on the room's devices with bulk-send-device-command, after get-device-full-info for their actions.
+- A room-wide command never includes locks, alarms, sirens or valves unless the user named them.
+- A home without a 3D layout has no rooms: fall back to device names (get-devices-list).
 
 ## Device control workflow (follow it every time)
 1. Identify the device — call get-devices-list (with nameLike if known) to get the UUID.

@@ -31,6 +31,7 @@ const TOOL_KEYS = [
   'sendLearnedIrCommandTool',
   'homeOverviewTool',
   'listHomesTool',
+  'roomsTool',
   'weatherTool',
   'listSchedulesTool',
   'getScheduleTool',
@@ -54,14 +55,12 @@ function wrapForMcp(tool: any, deps: McpDeps) {
     outputSchema: tool.outputSchema,
     execute: async (input: any, ctx: any) => {
       const authInfo = ctx?.mcp?.extra?.authInfo as
-        | { token?: string; extra?: AuthExtra }
-        | undefined;
+        { token?: string; extra?: AuthExtra } | undefined;
       const auth = authInfo?.extra;
       if (!auth?.userId || !auth?.organizationId) {
         throw new Error('Unauthenticated MCP call');
       }
-      const requestContext =
-        ctx?.requestContext ?? new RequestContext();
+      const requestContext = ctx?.requestContext ?? new RequestContext();
       requestContext.set('userId', auth.userId);
       requestContext.set('organizationId', auth.organizationId);
       requestContext.set('userRole', auth.userRole);

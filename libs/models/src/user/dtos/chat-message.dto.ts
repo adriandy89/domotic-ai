@@ -1,5 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsOptional, IsString } from 'class-validator';
+import { IsOptional, IsString, ValidateBy } from 'class-validator';
+import { isLayoutThreadId } from '../../home/interfaces/layout-assistant.interface';
 
 export class ChatMessageDto {
   @ApiProperty({
@@ -15,6 +16,14 @@ export class ChatMessageDto {
   })
   @IsOptional()
   @IsString()
+  @ValidateBy({
+    name: 'isChatConversation',
+    validator: {
+      validate: (v: unknown) => typeof v === 'string' && !isLayoutThreadId(v),
+      defaultMessage: () =>
+        'conversationId must not be a design-assistant thread',
+    },
+  })
   readonly conversationId?: string;
 
   @ApiPropertyOptional({

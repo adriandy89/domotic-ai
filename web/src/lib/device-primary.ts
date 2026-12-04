@@ -1,6 +1,7 @@
 import type { Device, DeviceExpose } from '../store/useDevicesStore';
 import {
   FeatureAccessMode,
+  flattenExposes,
   getDeviceExposes,
   haPlatformOf,
   isHaDevice,
@@ -191,6 +192,18 @@ function deviceNamesSafety(device: Device): boolean {
     device.category,
     device.attributes?.definition?.description,
   ]);
+}
+
+/**
+ * A device that drives a lock, alarm, siren, door, gate or valve: by its
+ * names, or by any of its controls' payloads and names. Whole-room actions
+ * leave it out (fail closed: a false alarm only skips a blind).
+ */
+export function isSafetyDevice(device: Device): boolean {
+  return (
+    deviceNamesSafety(device) ||
+    flattenExposes(getDeviceExposes(device)).some(isSafetyActuator)
+  );
 }
 
 /**

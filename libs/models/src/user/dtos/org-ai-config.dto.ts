@@ -125,7 +125,19 @@ export class OrgAiConfigDto {
   model: string;
 
   @ApiProperty({
-    description: 'API Key. Leave empty when editing to keep the previously stored key.',
+    description:
+      'Model of the 3D design assistant (same provider; OpenRouter needs the vendor prefix). Omit to use `model`.',
+    required: false,
+  })
+  @IsOptional()
+  @IsString()
+  @MinLength(1)
+  @MaxLength(200)
+  layoutModel?: string;
+
+  @ApiProperty({
+    description:
+      'API Key. Leave empty when editing to keep the previously stored key.',
     required: false,
   })
   @IsOptional()

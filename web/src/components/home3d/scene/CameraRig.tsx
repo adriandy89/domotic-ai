@@ -6,10 +6,11 @@ import {
   useImperativeHandle,
   useMemo,
   useRef,
+  useState,
   type ComponentRef,
   type Ref,
 } from 'react';
-import { Vector3, type OrthographicCamera } from 'three';
+import { MOUSE, TOUCH, Vector3, type OrthographicCamera } from 'three';
 import {
   AZIMUTHS,
   MAX_ZOOM,
@@ -43,12 +44,28 @@ export interface RigFocus {
 
 export { ZOOM_STEP };
 
+/**
+ * Viewing: drag pans, one finger pans, two pinch. Editing: the left button
+ * and one finger belong to the tools; the right or middle button and two
+ * fingers move the view. A button left out does nothing.
+ */
+const VIEW_MOUSE = { LEFT: MOUSE.PAN, MIDDLE: MOUSE.DOLLY };
+const VIEW_TOUCH = { ONE: TOUCH.PAN, TWO: TOUCH.DOLLY_PAN };
+const EDIT_MOUSE = { MIDDLE: MOUSE.PAN, RIGHT: MOUSE.PAN };
+const EDIT_TOUCH = { TWO: TOUCH.DOLLY_PAN };
+
 interface CameraRigProps {
   apiRef: Ref<RigApi>;
   azimuth: number;
-  /** The part of the home to frame (the active level and below). Memoize
-   * it: a new box re-frames the view. */
+  /** The part of the home to frame (the active level and below). */
   box: { min: Vec3; max: Vec3 };
+  /**
+   * The view is framed again when this changes (and on resize), not with
+   * every new box: while editing, drawing a room must not move the camera.
+   */
+  frameKey: string;
+  /** Left button and one finger go to the editor's tools, not to panning. */
+  editing?: boolean;
   reducedMotion: boolean;
   /** The view moved (pan, zoom or turn): popovers anchored on it close. */
   onMove?: () => void;
@@ -75,6 +92,8 @@ export function CameraRig({
   apiRef,
   azimuth,
   box,
+  frameKey,
+  editing = false,
   reducedMotion,
   onMove,
   focus,
@@ -88,15 +107,20 @@ export function CameraRig({
   const controls = useRef<ComponentRef<typeof MapControls>>(null);
   const angle = useRef<number>(AZIMUTHS[azimuth]);
   const turn = useRef<{ from: number; to: number; start: number } | null>(null);
+  // The box as it was when last framed: the zoom limits follow it, not
+  // every new box (a first room drawn would otherwise zoom the view in).
+  const [framed, setFramed] = useState({ key: frameKey, box });
+  if (framed.key !== frameKey) setFramed({ key: frameKey, box });
+  const frameBox = framed.key === frameKey ? framed.box : box;
   // The tightest fit of the four azimuths: turning keeps the zoom.
   const fitted = useMemo(
     () =>
       Math.min(
         ...[0, 1, 2, 3].map((i) =>
-          fitZoom(box, i, { width: size.width, height: size.height }),
+          fitZoom(frameBox, i, { width: size.width, height: size.height }),
         ),
       ),
-    [box, size.width, size.height],
+    [frameBox, size.width, size.height],
   );
 
   const place = useCallback(
@@ -125,7 +149,11 @@ export function CameraRig({
   }, [box, cam, fitted, place]);
 
   // Frame the home on mount, when what to frame changes and on resize.
-  useEffect(() => fit(), [fit]);
+  const latestFit = useRef(fit);
+  useEffect(() => {
+    latestFit.current = fit;
+  }, [fit]);
+  useEffect(() => latestFit.current(), [frameKey, size.width, size.height]);
 
   // Declared after the fit: when both change together, the focus wins.
   useEffect(() => {
@@ -205,6 +233,8 @@ export function CameraRig({
       makeDefault
       enableRotate={false}
       enableDamping={false}
+      mouseButtons={editing ? EDIT_MOUSE : VIEW_MOUSE}
+      touches={editing ? EDIT_TOUCH : VIEW_TOUCH}
       screenSpacePanning={false}
       zoomToCursor
       minZoom={fitted * MIN_ZOOM}

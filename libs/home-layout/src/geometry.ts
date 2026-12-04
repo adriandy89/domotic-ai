@@ -122,6 +122,67 @@ export function pointInPolygon(p: Vec2, poly: Vec2[]): boolean {
   return inside;
 }
 
+/** Strictly inside the polygon: inside and not on its border. */
+function strictlyInside(p: Vec2, poly: Vec2[]): boolean {
+  const n = poly.length;
+  for (let i = 0; i < n; i++) {
+    if (onSegment(p, poly[i], poly[(i + 1) % n])) return false;
+  }
+  return pointInPolygon(p, poly);
+}
+
+/** The segments cross at one point inside both (touching does not count). */
+function segmentsCross(p1: Vec2, q1: Vec2, p2: Vec2, q2: Vec2): boolean {
+  return (
+    orient(p1, q1, p2) * orient(p1, q1, q2) === -1 &&
+    orient(p2, q2, p1) * orient(p2, q2, q1) === -1
+  );
+}
+
+/** Points along a polygon's border, its vertices first. */
+function borderSamples(poly: Vec2[]): Vec2[] {
+  const out: Vec2[] = [...poly];
+  for (let i = 0; i < poly.length; i++) {
+    const [ax, az] = poly[i];
+    const [bx, bz] = poly[(i + 1) % poly.length];
+    for (const t of [0.25, 0.5, 0.75]) {
+      out.push([ax + (bx - ax) * t, az + (bz - az) * t]);
+    }
+  }
+  return out;
+}
+
+/**
+ * Two simple polygons share some area. Rooms that only touch along a wall
+ * or at a corner do not overlap.
+ */
+export function polygonsOverlap(a: Vec2[], b: Vec2[]): boolean {
+  const ba = polygonBounds(a);
+  const bb = polygonBounds(b);
+  if (
+    ba.maxX <= bb.minX + EPS ||
+    bb.maxX <= ba.minX + EPS ||
+    ba.maxZ <= bb.minZ + EPS ||
+    bb.maxZ <= ba.minZ + EPS
+  ) {
+    return false;
+  }
+  for (let i = 0; i < a.length; i++) {
+    for (let j = 0; j < b.length; j++) {
+      if (
+        segmentsCross(a[i], a[(i + 1) % a.length], b[j], b[(j + 1) % b.length])
+      ) {
+        return true;
+      }
+    }
+  }
+  if (borderSamples(a).some((p) => strictlyInside(p, b))) return true;
+  if (borderSamples(b).some((p) => strictlyInside(p, a))) return true;
+  // Same outline: every border point lies on the other's border.
+  const inner = centroid(a);
+  return strictlyInside(inner, a) && strictlyInside(inner, b);
+}
+
 export interface Bounds {
   minX: number;
   minZ: number;

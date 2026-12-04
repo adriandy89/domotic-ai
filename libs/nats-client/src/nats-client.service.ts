@@ -1,6 +1,30 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { ClientNats } from '@nestjs/microservices';
-import { catchError, firstValueFrom, throwError, timeout } from 'rxjs';
+import {
+  Observable,
+  catchError,
+  firstValueFrom,
+  throwError,
+  timeout,
+} from 'rxjs';
+
+/** A streamed request went on longer than its overall cap. */
+export class NatsStreamDeadlineError extends Error {
+  constructor(
+    readonly pattern: string,
+    readonly totalMs: number,
+  ) {
+    super(`NATS stream ${pattern} exceeded ${totalMs} ms`);
+    this.name = 'NatsStreamDeadlineError';
+  }
+}
+
+export interface NatsStreamOptions {
+  /** Longest wait for the first reply and between two replies. */
+  idleMs?: number;
+  /** Longest the whole stream may last. */
+  totalMs?: number;
+}
 
 @Injectable()
 export class NatsClientService {
@@ -23,6 +47,36 @@ export class NatsClientService {
       this.logger.error(`Error sending message to ${pattern}:`, error);
       throw error;
     }
+  }
+
+  /**
+   * A request answered with several replies: a `@MessagePattern` handler
+   * that returns an Observable sends each value on the request's inbox, and
+   * they arrive here in order until it completes. A service silent for
+   * `idleMs`, or a stream longer than `totalMs`, ends with an error;
+   * unsubscribing stops listening (the service is not told: it must bound
+   * its own work).
+   */
+  stream<TChunk = unknown, TInput = unknown>(
+    pattern: string,
+    payload: TInput,
+    { idleMs = 60_000, totalMs = 5 * 60_000 }: NatsStreamOptions = {},
+  ): Observable<TChunk> {
+    return new Observable<TChunk>((subscriber) => {
+      this.logger.debug(`📡 NATS STREAM [${pattern}]`);
+      const deadline = setTimeout(
+        () => subscriber.error(new NatsStreamDeadlineError(pattern, totalMs)),
+        totalMs,
+      );
+      const replies = this.client
+        .send<TChunk, TInput>(pattern, payload)
+        .pipe(timeout({ each: idleMs }))
+        .subscribe(subscriber);
+      return () => {
+        clearTimeout(deadline);
+        replies.unsubscribe();
+      };
+    });
   }
 
   async emit<TInput = unknown>(

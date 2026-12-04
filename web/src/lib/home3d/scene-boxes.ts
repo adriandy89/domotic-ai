@@ -6,6 +6,7 @@ import {
 } from '../../vendor/home-layout';
 import type {
   DevicePlacement,
+  EntityRef,
   Item,
   Opening,
   PartRole,
@@ -24,6 +25,46 @@ export interface SceneBox {
   rotationY: number;
   /** Width (local x), height (y), depth (local z). */
   size: Vec3;
+  /** The entity it belongs to (`pickKey`): what a click on it selects. */
+  key?: string;
+}
+
+/** The key of an entity on its boxes: `wall:w1`, `opening:w1:d1`, `item:i1`. */
+export function pickKey(ref: EntityRef): string {
+  return ref.kind === 'opening'
+    ? `opening:${ref.wallId}:${ref.id}`
+    : `${ref.kind}:${ref.id}`;
+}
+
+/** What a pick key selects: a wall, an opening, an item or a room; else null. */
+export function refFromKey(key: string): EntityRef | null {
+  const [kind, a, b, ...rest] = key.split(':');
+  if (rest.length > 0 || !a) return null;
+  if (kind === 'opening') return b ? { kind, wallId: a, id: b } : null;
+  if (
+    (kind === 'wall' || kind === 'item' || kind === 'room') &&
+    b === undefined
+  ) {
+    return { kind, id: a };
+  }
+  return null;
+}
+
+/**
+ * The pick key of what a ray hit: an instance's (`userData.keys`, kept by
+ * InstancedBoxes when pickable) or the mesh's own (`userData.key`, a room's
+ * floor). Null for anything the editor may not pick.
+ */
+export function hitKey(hit: {
+  object: { userData: Record<string, unknown> };
+  instanceId?: number;
+}): string | null {
+  const { keys, key } = hit.object.userData;
+  const found: unknown =
+    hit.instanceId !== undefined && Array.isArray(keys)
+      ? keys[hit.instanceId]
+      : key;
+  return typeof found === 'string' ? found : null;
 }
 
 const DEG = Math.PI / 180;
@@ -69,6 +110,7 @@ export function wallBoxes(
       ],
       rotationY: angle,
       size: [p.to - p.from, p.top - p.bottom, wall.thickness],
+      key: `wall:${wall.id}`,
     };
   });
 }
@@ -94,6 +136,7 @@ export function itemBoxes(
       ],
       rotationY: t,
       size: [p.w, p.h, p.d],
+      key: `item:${item.id}`,
     },
   }));
 }
@@ -109,6 +152,7 @@ export function openingBoxes(
   open: boolean,
 ): { role: 'door' | 'glass'; box: SceneBox }[] {
   const { ux, uz, angle } = frame(wall);
+  const key = `opening:${wall.id}:${opening.id}`;
   const at = (along: number, side = 0): [number, number] => [
     wall.a[0] + ux * along - uz * side,
     wall.a[1] + uz * along + ux * side,
@@ -122,6 +166,7 @@ export function openingBoxes(
           position: [px, elevation + opening.sill + opening.height / 2, pz],
           rotationY: angle,
           size: [opening.width, opening.height, GLASS],
+          key,
         },
       },
     ];
@@ -137,6 +182,7 @@ export function openingBoxes(
           position: [px, y, pz],
           rotationY: angle,
           size: [opening.width, opening.height, DOOR_LEAF],
+          key,
         },
       },
     ];
@@ -157,6 +203,7 @@ export function openingBoxes(
         position: [px, y, pz],
         rotationY: angle + swing,
         size: [opening.width, opening.height, DOOR_LEAF],
+        key,
       },
     },
   ];

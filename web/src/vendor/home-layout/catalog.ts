@@ -95,6 +95,16 @@ export const CATALOG_IDS = [
   'bookshelf',
   'plant',
   'rug',
+  'sofa-2',
+  'sideboard',
+  'dresser',
+  'kitchen-island',
+  'dishwasher',
+  'dining-set-6',
+  'floor-lamp',
+  'outdoor-set',
+  'workbench',
+  'storage-rack',
 ] as const;
 export type CatalogId = (typeof CATALOG_IDS)[number];
 
@@ -361,6 +371,133 @@ export const CATALOG: Readonly<Record<CatalogId, CatalogEntry>> = {
     clearanceFront: 0,
     roomKinds: ['living', 'bedroom', 'office', 'dining'],
     parts: [part('fabric', 0, 0, 2.0, 1.4, 0, 0.02)],
+  },
+  'sofa-2': {
+    w: 1.6,
+    d: 0.9,
+    h: 0.85,
+    clearanceFront: 0.6,
+    roomKinds: ['living', 'office'],
+    parts: [
+      part('fabric', 0, 0, 1.2, 0.9, 0, 0.42),
+      part('fabric', 0.7, 0, 0.2, 0.9, 0, 0.62),
+      part('fabric', -0.7, 0, 0.2, 0.9, 0, 0.62),
+      part('fabric', 0, -0.3, 1.2, 0.3, 0.42, 0.43),
+      part('accent', 0, 0.1, 1.16, 0.6, 0.42, 0.08),
+    ],
+  },
+  sideboard: {
+    w: 1.6,
+    d: 0.45,
+    h: 0.8,
+    clearanceFront: 0.5,
+    roomKinds: ['living', 'dining', 'hall'],
+    parts: [
+      part('wood', 0, 0, 1.6, 0.45, 0.1, 0.7),
+      ...legs('metal', 0.74, 0.17, 0.04, 0.1),
+      part('accent', 0.4, 0.22, 0.75, 0.01, 0.15, 0.6),
+      part('accent', -0.4, 0.22, 0.75, 0.01, 0.15, 0.6),
+    ],
+  },
+  dresser: {
+    w: 1.0,
+    d: 0.5,
+    h: 0.9,
+    clearanceFront: 0.6,
+    roomKinds: ['bedroom'],
+    parts: [
+      part('wood', 0, 0, 1.0, 0.5, 0, 0.9),
+      ...[0, 1, 2].map((i) =>
+        part('accent', 0, 0.245, 0.9, 0.01, 0.08 + i * 0.27, 0.24),
+      ),
+    ],
+  },
+  'kitchen-island': {
+    w: 1.8,
+    d: 0.9,
+    h: 0.92,
+    clearanceFront: 0.9,
+    roomKinds: ['kitchen'],
+    parts: [
+      part('body', 0, 0, 1.7, 0.8, 0, 0.88),
+      part('stone', 0, 0, 1.8, 0.9, 0.88, 0.04),
+    ],
+  },
+  dishwasher: {
+    w: 0.6,
+    d: 0.6,
+    h: 0.85,
+    clearanceFront: 0.7,
+    roomKinds: ['kitchen'],
+    parts: [
+      part('body', 0, 0, 0.6, 0.6, 0, 0.85),
+      part('metal', 0, 0.295, 0.4, 0.01, 0.75, 0.03),
+    ],
+  },
+  'dining-set-6': {
+    w: 1.8,
+    d: 1.9,
+    h: 0.9,
+    clearanceFront: 0.3,
+    roomKinds: ['dining', 'kitchen', 'living'],
+    parts: [
+      part('wood', 0, 0, 1.8, 0.9, 0.72, 0.04),
+      ...legs('metal', 0.84, 0.39, 0.06, 0.72),
+      ...[-0.55, 0, 0.55].flatMap((x) => [
+        ...diningChair(x, 1),
+        ...diningChair(x, -1),
+      ]),
+    ],
+  },
+  'floor-lamp': {
+    w: 0.4,
+    d: 0.4,
+    h: 1.7,
+    clearanceFront: 0,
+    roomKinds: ['living', 'bedroom', 'office'],
+    parts: [
+      part('metal', 0, 0, 0.3, 0.3, 0, 0.03),
+      part('metal', 0, 0, 0.03, 0.03, 0.03, 1.42),
+      part('accent', 0, 0, 0.4, 0.4, 1.45, 0.25),
+    ],
+  },
+  'outdoor-set': {
+    w: 0.9,
+    d: 1.7,
+    h: 0.9,
+    clearanceFront: 0.3,
+    roomKinds: ['terrace'],
+    parts: [
+      part('metal', 0, 0, 0.8, 0.8, 0.72, 0.03),
+      part('metal', 0, 0, 0.08, 0.08, 0, 0.72),
+      ...diningChair(0, 1),
+      ...diningChair(0, -1),
+    ],
+  },
+  workbench: {
+    w: 1.6,
+    d: 0.7,
+    h: 0.95,
+    clearanceFront: 0.8,
+    roomKinds: ['garage', 'storage'],
+    parts: [
+      part('wood', 0, 0, 1.6, 0.7, 0.88, 0.07),
+      ...legs('metal', 0.74, 0.3, 0.06, 0.88),
+      part('wood', 0, 0, 1.5, 0.6, 0.15, 0.03),
+    ],
+  },
+  'storage-rack': {
+    w: 1.2,
+    d: 0.45,
+    h: 1.8,
+    clearanceFront: 0.6,
+    roomKinds: ['garage', 'storage', 'laundry'],
+    parts: [
+      ...legs('metal', 0.58, 0.2, 0.04, 1.8),
+      ...[0, 1, 2, 3].map((i) =>
+        part('metal', 0, 0, 1.2, 0.45, 0.1 + i * 0.55, 0.03),
+      ),
+    ],
   },
 };
 

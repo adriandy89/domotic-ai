@@ -24,6 +24,7 @@ import type {
 } from '../store/useRulesStore';
 import { useHomesStore } from '../store/useHomesStore';
 import { useDevicesStore, type DeviceExpose } from '../store/useDevicesStore';
+import { RoomActionDialog } from '../components/rule/RoomActionDialog';
 import { RuleHelpPanel } from '../components/rule/RuleHelpPanel';
 import {
   getDeviceExposes as deviceExposes,
@@ -874,7 +875,12 @@ export default function RuleFormPage() {
                     </SelectTrigger>
                     <SelectContent>
                       {(
-                        ['seconds', 'minutes', 'hours', 'days'] as DurationUnit[]
+                        [
+                          'seconds',
+                          'minutes',
+                          'hours',
+                          'days',
+                        ] as DurationUnit[]
                       ).map((u) => (
                         <SelectItem key={u} value={u}>
                           {t('rules.form.unit.' + u)}
@@ -897,10 +903,7 @@ export default function RuleFormPage() {
                 </Label>
               </div>
               <div className="flex items-center gap-2">
-                <Switch
-                  checked={runOffline}
-                  onCheckedChange={setRunOffline}
-                />
+                <Switch checked={runOffline} onCheckedChange={setRunOffline} />
                 <Label title={t('rules.form.runOfflineHint')}>
                   {t('rules.form.runOffline')}
                 </Label>
@@ -913,7 +916,9 @@ export default function RuleFormPage() {
       {/* Conditions */}
       <Card className="bg-card/40 border-border">
         <CardHeader className="flex flex-row items-center justify-between">
-          <CardTitle className="text-lg">{t('rules.form.conditions')}</CardTitle>
+          <CardTitle className="text-lg">
+            {t('rules.form.conditions')}
+          </CardTitle>
           <Button size="sm" onClick={addCondition}>
             <Plus className="w-4 h-4 mr-1" /> {t('rules.form.add')}
           </Button>
@@ -1353,9 +1358,16 @@ export default function RuleFormPage() {
       <Card className="bg-card/40 border-border">
         <CardHeader className="flex flex-row items-center justify-between">
           <CardTitle className="text-lg">{t('rules.form.results')}</CardTitle>
-          <Button size="sm" onClick={addResult}>
-            <Plus className="w-4 h-4 mr-1" /> {t('rules.form.add')}
-          </Button>
+          <div className="flex items-center gap-2">
+            <RoomActionDialog
+              homeId={homeId}
+              devices={homeDevices}
+              onAdd={(added) => setResults([...results, ...added])}
+            />
+            <Button size="sm" onClick={addResult}>
+              <Plus className="w-4 h-4 mr-1" /> {t('rules.form.add')}
+            </Button>
+          </div>
         </CardHeader>
         <CardContent className="space-y-4">
           {results.length === 0 ? (
@@ -1440,7 +1452,9 @@ export default function RuleFormPage() {
                             disabled={!result.device_id}
                           >
                             <SelectTrigger>
-                              <SelectValue placeholder={t('rules.form.attribute')}>
+                              <SelectValue
+                                placeholder={t('rules.form.attribute')}
+                              >
                                 {result.attribute || null}
                               </SelectValue>
                             </SelectTrigger>
@@ -1473,7 +1487,9 @@ export default function RuleFormPage() {
                               }}
                             >
                               <SelectTrigger>
-                                <SelectValue placeholder={t('rules.form.value')}>
+                                <SelectValue
+                                  placeholder={t('rules.form.value')}
+                                >
                                   {result.data?.value !== undefined
                                     ? String(result.data.value)
                                     : null}
@@ -1505,7 +1521,9 @@ export default function RuleFormPage() {
                               }
                             >
                               <SelectTrigger>
-                                <SelectValue placeholder={t('rules.form.value')}>
+                                <SelectValue
+                                  placeholder={t('rules.form.value')}
+                                >
                                   {result.data?.value !== undefined
                                     ? String(result.data.value)
                                     : null}
@@ -1529,7 +1547,9 @@ export default function RuleFormPage() {
                               }
                             >
                               <SelectTrigger>
-                                <SelectValue placeholder={t('rules.form.selectCommand')}>
+                                <SelectValue
+                                  placeholder={t('rules.form.selectCommand')}
+                                >
                                   {result.data?.value && result.device_id
                                     ? devices[
                                         result.device_id

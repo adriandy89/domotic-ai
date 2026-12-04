@@ -50,6 +50,15 @@ function makeDispatcher(current: unknown) {
   return new XiaozhiToolDispatcher(db as any, {} as any);
 }
 
+describe('XiaozhiToolDispatcher tools', () => {
+  it('offers the rooms of the 3D layout with the home tools', () => {
+    const dispatcher = makeDispatcher(null) as unknown as {
+      tools: Map<string, unknown>;
+    };
+    expect([...dispatcher.tools.keys()]).toContain('roomsTool');
+  });
+});
+
 describe('XiaozhiToolDispatcher owner check', () => {
   beforeEach(() => execute.mockClear());
 

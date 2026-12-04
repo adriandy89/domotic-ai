@@ -3,10 +3,29 @@ import type { MapNS } from '../en/map';
 export const map: MapNS = {
   notFound: 'Maison introuvable',
   backToHomes: 'Retour aux Maisons',
+  panel: {
+    collapse: 'Masquer le panneau latéral',
+    expand: 'Afficher le panneau latéral',
+  },
+  fullscreen: {
+    enter: 'Plein écran',
+    exit: 'Quitter le plein écran',
+  },
   tabs: {
     label: 'Vues de la maison',
     plan: 'Plan',
     threeD: '3D',
+  },
+  source: {
+    label: 'Source du plan',
+    image: 'Image',
+    layout: 'Depuis la 3D',
+  },
+  derived: {
+    label: 'Plan dessiné à partir de la maquette 3D',
+    imageAlt: 'Plan de {{name}}, {{level}}, dessiné à partir de sa maquette 3D',
+    edit3d: 'Modifier en 3D',
+    hint: 'Dessiné à partir de la maquette 3D : pièces, murs et appareils se modifient dans l’onglet 3D.',
   },
   plan: {
     label: 'Plan',
