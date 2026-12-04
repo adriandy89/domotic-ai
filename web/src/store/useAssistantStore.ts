@@ -11,6 +11,7 @@ import {
   type AssistantErrorKind,
   type AssistantRequest,
 } from '../lib/home3d/assistant-stream';
+import type { AttachedImage } from '../lib/home3d/image-attach';
 import { applyOps } from '../vendor/home-layout';
 import type { HomeLayoutDoc } from '../vendor/home-layout';
 import { useDevicesStore } from './useDevicesStore';
@@ -22,6 +23,8 @@ export interface AssistantMessage {
   id: number;
   role: 'user' | 'assistant';
   text: string;
+  /** The plan image sent with it, as a data URL (kept in memory only). */
+  image?: string;
 }
 
 /** The design assistant of one home's editor. */
@@ -59,6 +62,7 @@ interface AssistantState {
     homeId: string,
     text: string,
     context: AssistantContext,
+    image?: AttachedImage,
   ) => Promise<void>;
   /** Stops a run: what it did so far stays, to review. */
   cancel: (homeId: string) => void;
@@ -129,7 +133,7 @@ export const useAssistantStore = create<AssistantState>((set, get) => {
   return {
     sessions: {},
 
-    send: async (homeId, text, context) => {
+    send: async (homeId, text, context, image) => {
       const message = text.trim();
       const editor = useLayoutEditorStore.getState().sessions[homeId];
       const s = session(homeId);
@@ -158,7 +162,14 @@ export const useAssistantStore = create<AssistantState>((set, get) => {
         compare: 'after',
         messages: [
           ...s.messages,
-          { id: nextId++, role: 'user', text: message },
+          {
+            id: nextId++,
+            role: 'user',
+            text: message,
+            ...(image
+              ? { image: `data:${image.mediaType};base64,${image.data}` }
+              : {}),
+          },
           reply,
         ],
       });
@@ -225,6 +236,7 @@ export const useAssistantStore = create<AssistantState>((set, get) => {
           draft: sent,
           baseVersion: editor.base.version,
           ...context,
+          ...(image ? { image } : {}),
         },
         onChunk,
         signal: controller.signal,

@@ -118,6 +118,21 @@ describe('useAssistantStore', () => {
     });
   });
 
+  it('sends an attached plan image, and shows it in the message', async () => {
+    scripts.push({ chunks: [DONE] });
+    scripts.push({ chunks: [DONE] });
+    const image = { mediaType: 'image/jpeg' as const, data: '/9j/4AAQ' };
+    await assistant().send(HOME, 'Hazla así', CONTEXT, image);
+    expect(calls[0].body.image).toEqual(image);
+    expect(turn()!.messages[0]).toMatchObject({
+      role: 'user',
+      text: 'Hazla así',
+      image: 'data:image/jpeg;base64,/9j/4AAQ',
+    });
+    await assistant().send(HOME, 'Y otra', CONTEXT);
+    expect(calls[1].body).not.toHaveProperty('image');
+  });
+
   it('accepts everything as one undo step, saved as the assistant', async () => {
     scripts.push({
       chunks: [

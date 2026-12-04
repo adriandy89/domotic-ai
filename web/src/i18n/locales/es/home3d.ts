@@ -425,6 +425,7 @@ export const home3d: Home3DNS = {
       place_other: 'Coloca mis {{count}} dispositivos sin ubicar',
       coverage: 'Revisa la cobertura de sensores',
       cosier: 'Hazla más acogedora',
+      fromImage: 'Desde una foto del plano',
     },
     prompts: {
       furnish: 'Amuebla la habitación «{{name}}».',
@@ -433,6 +434,20 @@ export const home3d: Home3DNS = {
       coverage:
         'Revisa las luces, los detectores de humo y los sensores de movimiento de cada habitación y dime qué falta.',
       cosier: 'Hazla más acogedora.',
+      fromImage: 'Construye mi casa a partir de este plano.',
+    },
+    image: {
+      attach: 'Imagen del plano',
+      remove: 'Quitar la imagen',
+      alt: 'El plano que se enviará',
+      sent: 'Plano enviado',
+      reading: 'Preparando la imagen…',
+      hint: 'Una foto o un boceto del plano: el asistente lee sus habitaciones y las construye. Tu modelo de IA debe admitir imágenes.',
+      errors: {
+        unsupported: 'Usa una imagen JPEG, PNG o WebP.',
+        tooBig:
+          'La imagen es demasiado grande incluso reducida. Prueba con una más pequeña.',
+      },
     },
     hints: {
       unplaced_one: '{{count}} dispositivo aún no está colocado en 3D.',
@@ -485,6 +500,10 @@ export const home3d: Home3DNS = {
       network: 'No se pudo contactar con el asistente. Revisa tu conexión.',
       changed:
         'Alguien ha guardado esta casa mientras tanto. Revisa la propuesta sobre la nueva versión y vuelve a aceptar.',
+      imageExpired:
+        'La imagen ya no estaba disponible. Adjúntala de nuevo y reenvía el mensaje.',
+      imageUnreadable:
+        'No se pudo leer la imagen. Puede que el modelo de IA de tu organización no admita imágenes.',
     },
   },
   resetElsewhere: 'Otra persona ha reiniciado la vista 3D.',

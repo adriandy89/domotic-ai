@@ -154,6 +154,8 @@ describe('assistantErrorKind', () => {
     expect(assistantErrorKind('ASSISTANT_TIMEOUT')).toBe('timeout');
     expect(assistantErrorKind('INVALID_LAYOUT')).toBe('invalid');
     expect(assistantErrorKind('FORBIDDEN')).toBe('forbidden');
+    expect(assistantErrorKind('IMAGE_EXPIRED')).toBe('imageExpired');
+    expect(assistantErrorKind('IMAGE_UNREADABLE')).toBe('imageUnreadable');
     expect(assistantErrorKind('anything')).toBe('failed');
   });
 });

@@ -420,6 +420,7 @@ export const home3d = {
       place_other: 'Place my {{count}} unplaced devices',
       coverage: 'Check sensor coverage',
       cosier: 'Make it cosier',
+      fromImage: 'From a photo of the plan',
     },
     prompts: {
       furnish: 'Furnish the room "{{name}}".',
@@ -428,6 +429,19 @@ export const home3d = {
       coverage:
         'Check the lights, smoke detectors and motion sensors of each room and tell me what is missing.',
       cosier: 'Make it cosier.',
+      fromImage: 'Build my home from this floor plan.',
+    },
+    image: {
+      attach: 'Plan image',
+      remove: 'Remove the image',
+      alt: 'The floor plan to send',
+      sent: 'Floor plan sent',
+      reading: 'Preparing the image…',
+      hint: 'A photo or sketch of the floor plan: the assistant reads its rooms and builds them. Your AI model must support images.',
+      errors: {
+        unsupported: 'Use a JPEG, PNG or WebP image.',
+        tooBig: 'This image is too big, even scaled down. Try a smaller one.',
+      },
     },
     hints: {
       unplaced_one: '{{count}} device is not placed in 3D yet.',
@@ -479,6 +493,10 @@ export const home3d = {
       network: "Couldn't reach the assistant. Check your connection.",
       changed:
         'Someone else saved this home meanwhile. Check the suggestion on the new version, then accept.',
+      imageExpired:
+        'The image was no longer available. Attach it again and resend.',
+      imageUnreadable:
+        "The image couldn't be read. Your organization's AI model may not support images.",
     },
   },
   resetElsewhere: 'Someone else reset this 3D view.',

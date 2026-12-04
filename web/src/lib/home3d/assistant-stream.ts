@@ -1,5 +1,6 @@
 import type { LayoutOp } from '../../vendor/home-layout';
 import { api } from '../api';
+import type { AttachedImage } from './image-attach';
 
 /**
  * What the design assistant streams back (apps/ai-service → API → here as
@@ -26,6 +27,8 @@ export interface AssistantRequest {
   locale?: 'en' | 'es' | 'fr';
   /** Device id → kind (light, switch…), as the editor reads it. */
   deviceKinds: Record<string, string>;
+  /** A photo or sketch of a plan to start from. */
+  image?: AttachedImage;
 }
 
 /** Why a message to the assistant got no answer, as the UI tells it. */
@@ -37,6 +40,8 @@ export type AssistantErrorKind =
   | 'notFound'
   | 'invalid'
   | 'timeout'
+  | 'imageExpired'
+  | 'imageUnreadable'
   | 'failed'
   | 'network'
   | 'cancelled';
@@ -127,6 +132,10 @@ export function assistantErrorKind(code: string): AssistantErrorKind {
       return 'invalid';
     case 'ASSISTANT_TIMEOUT':
       return 'timeout';
+    case 'IMAGE_EXPIRED':
+      return 'imageExpired';
+    case 'IMAGE_UNREADABLE':
+      return 'imageUnreadable';
     default:
       return 'failed';
   }

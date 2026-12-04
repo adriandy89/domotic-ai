@@ -1,4 +1,12 @@
-import { Check, Loader2, Send, Sparkles, Square, X } from 'lucide-react';
+import {
+  Check,
+  ImagePlus,
+  Loader2,
+  Send,
+  Sparkles,
+  Square,
+  X,
+} from 'lucide-react';
 import { useId, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
@@ -9,6 +17,12 @@ import {
   selectionIds,
 } from '../../../lib/home3d/assistant-context';
 import { deviceKind } from '../../../lib/home3d/device-kind';
+import {
+  IMAGE_TYPES,
+  prepareImage,
+  type AttachError,
+  type AttachedImage,
+} from '../../../lib/home3d/image-attach';
 import { cn } from '../../../lib/utils';
 import { useAssistantStore } from '../../../store/useAssistantStore';
 import type { Device } from '../../../store/useDevicesStore';
@@ -43,6 +57,11 @@ export function AssistantPanel({
   const [text, setText] = useState('');
   const inputId = useId();
   const stepsId = useId();
+  // A photo or sketch of a plan for the next message.
+  const fileId = useId();
+  const [image, setImage] = useState<AttachedImage | null>(null);
+  const [attachError, setAttachError] = useState<AttachError | null>(null);
+  const [reading, setReading] = useState(false);
 
   const phase = turn?.phase ?? 'idle';
   const running = phase === 'running';
@@ -97,16 +116,38 @@ export function AssistantPanel({
   })();
 
   const send = (message: string) => {
-    const trimmed = message.trim();
-    if (!trimmed || running) return;
+    // An image alone asks for the home it shows.
+    const trimmed =
+      message.trim() || (image ? t('home3d.assistant.prompts.fromImage') : '');
+    if (!trimmed || running || reading) return;
     setText('');
-    void assistant().send(homeId, trimmed, {
-      selection: selectionIds(selection),
-      levelId: level.id,
-      locale: assistantLocale(i18n.language),
-      deviceKinds: deviceKindsOf(devices, deviceKind),
-    });
+    setImage(null);
+    setAttachError(null);
+    void assistant().send(
+      homeId,
+      trimmed,
+      {
+        selection: selectionIds(selection),
+        levelId: level.id,
+        locale: assistantLocale(i18n.language),
+        deviceKinds: deviceKindsOf(devices, deviceKind),
+      },
+      image ?? undefined,
+    );
   };
+
+  const attach = async (file: File | undefined) => {
+    if (!file) return;
+    setReading(true);
+    setAttachError(null);
+    const result = await prepareImage(file);
+    setReading(false);
+    if (typeof result === 'string') {
+      setAttachError(result);
+      setImage(null);
+    } else setImage(result);
+  };
+  const pickImage = () => document.getElementById(fileId)?.click();
 
   const accept = () => {
     if (assistant().accept(homeId))
@@ -121,6 +162,11 @@ export function AssistantPanel({
         key: 'describe',
         label: t('home3d.assistant.chips.describe'),
         onClick: () => document.getElementById(inputId)?.focus(),
+      });
+      chips.push({
+        key: 'image',
+        label: t('home3d.assistant.chips.fromImage'),
+        onClick: pickImage,
       });
     } else {
       chips.push(
@@ -240,6 +286,13 @@ export function AssistantPanel({
                   : t('home3d.assistant.name')}
                 :{' '}
               </span>
+              {m.image && (
+                <img
+                  src={m.image}
+                  alt={t('home3d.assistant.image.sent')}
+                  className="mb-1 max-h-24 rounded-md border border-border object-contain"
+                />
+              )}
               <span className="whitespace-pre-wrap">{m.text}</span>
             </li>
           ))}
@@ -395,6 +448,57 @@ export function AssistantPanel({
           send(text);
         }}
       >
+        <input
+          id={fileId}
+          type="file"
+          accept={IMAGE_TYPES.join(',')}
+          className="hidden"
+          tabIndex={-1}
+          aria-hidden="true"
+          onChange={(e) => {
+            const file = e.target.files?.[0];
+            // The same file can be picked again after removing it.
+            e.target.value = '';
+            void attach(file);
+          }}
+        />
+        {(image || reading) && (
+          <div className="flex items-start gap-2 rounded-md border border-border bg-muted/40 p-1.5">
+            {image ? (
+              <img
+                src={`data:${image.mediaType};base64,${image.data}`}
+                alt={t('home3d.assistant.image.alt')}
+                className="h-14 w-14 shrink-0 rounded object-cover"
+              />
+            ) : (
+              <Loader2
+                className="m-4 h-6 w-6 shrink-0 animate-spin text-muted-foreground"
+                aria-hidden="true"
+              />
+            )}
+            <p className="min-w-0 flex-1 text-xs text-muted-foreground">
+              {reading
+                ? t('home3d.assistant.image.reading')
+                : t('home3d.assistant.image.hint')}
+            </p>
+            {image && (
+              <button
+                type="button"
+                className="rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                aria-label={t('home3d.assistant.image.remove')}
+                title={t('home3d.assistant.image.remove')}
+                onClick={() => setImage(null)}
+              >
+                <X className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
+            )}
+          </div>
+        )}
+        {attachError && (
+          <p role="alert" className="text-xs text-destructive">
+            {t(`home3d.assistant.image.errors.${attachError}`)}
+          </p>
+        )}
         <label htmlFor={inputId} className="sr-only">
           {t('home3d.assistant.message')}
         </label>
@@ -425,6 +529,17 @@ export function AssistantPanel({
           className="w-full resize-y rounded-md border border-input bg-background/50 px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
         />
         <div className="flex justify-end gap-2">
+          <Button
+            type="button"
+            size="sm"
+            variant="ghost"
+            className="mr-auto gap-1.5"
+            disabled={running || reading}
+            onClick={pickImage}
+          >
+            <ImagePlus className="h-3.5 w-3.5" aria-hidden="true" />
+            {t('home3d.assistant.image.attach')}
+          </Button>
           {running ? (
             <Button
               type="button"
@@ -441,7 +556,7 @@ export function AssistantPanel({
               type="submit"
               size="sm"
               className="gap-1.5"
-              disabled={!text.trim()}
+              disabled={(!text.trim() && !image) || reading}
             >
               <Send className="h-3.5 w-3.5" aria-hidden="true" />
               {t('home3d.assistant.send')}
