@@ -234,16 +234,17 @@ export class CacheService implements OnModuleInit, OnModuleDestroy {
     try {
       // SCAN, not KEYS: KEYS blocks the shared Redis (sessions, BullMQ) for
       // the whole keyspace walk, and user requests call this.
-      const keys: string[] = [];
+      // A Set: SCAN may return a key twice (e.g. during a rehash).
+      const keys = new Set<string>();
       for await (const batch of this.client.scanIterator({
         MATCH: pattern,
         COUNT: 500,
       })) {
         for (const key of Array.isArray(batch) ? batch : [batch]) {
-          keys.push(String(key));
+          keys.add(String(key));
         }
       }
-      return keys;
+      return [...keys];
     } catch (error: any) {
       console.error(
         `Error in KEYS from Redis [${this.serviceName}], pattern: ${pattern}:`,

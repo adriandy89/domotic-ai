@@ -9,8 +9,10 @@ export function refreshRangeError(
   to: Date | undefined,
   now: Date = new Date(),
 ): string | null {
+  // Same defaults as PriceFetchService.refresh: from today, to tomorrow
+  // (counted from now, not from `from`).
   const start = from ?? now;
-  const end = to ?? new Date(start.getTime() + DAY_MS);
+  const end = to ?? new Date(now.getTime() + DAY_MS);
   if (end.getTime() < start.getTime()) return '`to` must not be before `from`';
   if (end.getTime() - start.getTime() > MAX_REFRESH_DAYS * DAY_MS) {
     return `Refresh at most ${MAX_REFRESH_DAYS} days at a time`;
