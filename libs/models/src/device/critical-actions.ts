@@ -1,12 +1,8 @@
+import { isLockAction } from './protocols/shared/lock';
 import type { DeviceAction } from './protocols/types';
 
-/** A lock: a binary action between LOCK and UNLOCK (zigbee, HA-Discovery). */
-export function isLockAction(action: DeviceAction): boolean {
-  return (
-    String(action.valueOn).toUpperCase() === 'LOCK' &&
-    String(action.valueOff).toUpperCase() === 'UNLOCK'
-  );
-}
+// Defined with the protocols (the edge vendors them); exported from here.
+export { isLockAction };
 
 /**
  * Actions with physical-security weight — opening a lock, sounding a siren —
