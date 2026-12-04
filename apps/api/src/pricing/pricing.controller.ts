@@ -12,6 +12,7 @@ import {
 } from '@app/models';
 import type { SessionUser } from '@app/models';
 import {
+  BadRequestException,
   Body,
   Controller,
   Get,
@@ -24,7 +25,12 @@ import {
 } from '@nestjs/common';
 import { Role } from 'generated/prisma/enums';
 import { GetUserInfo, Permissions } from '../auth/decorators';
-import { AuthenticatedGuard, PermissionsGuard } from '../auth/guards';
+import {
+  AuthenticatedGuard,
+  PermissionsGuard,
+  PlatformAdminGuard,
+} from '../auth/guards';
+import { refreshRangeError } from './refresh-range';
 import { PriceFetchService } from './price-fetch.service';
 import { PricingService } from './pricing.service';
 
@@ -89,23 +95,28 @@ export class PricingController {
 
   @Post('admin/refresh')
   @Permissions([Role.ADMIN])
-  @UseGuards(PermissionsGuard)
+  // Provider tokens and prices are platform-wide, not per organization.
+  @UseGuards(PermissionsGuard, PlatformAdminGuard)
   async refresh(
     @Body() dto: AdminPricingRefreshDto,
   ): Promise<{ upserted: number }> {
+    const rangeError = refreshRangeError(dto.from, dto.to);
+    if (rangeError) throw new BadRequestException(rangeError);
     return this.priceFetchService.refresh(dto);
   }
 
   @Get('admin/providers')
   @Permissions([Role.ADMIN])
-  @UseGuards(PermissionsGuard)
+  // Provider tokens and prices are platform-wide, not per organization.
+  @UseGuards(PermissionsGuard, PlatformAdminGuard)
   getAdminProviders(): PricingProviderAdminDto[] {
     return this.pricingService.listProvidersAdmin();
   }
 
   @Put('admin/providers/:source/credentials')
   @Permissions([Role.ADMIN])
-  @UseGuards(PermissionsGuard)
+  // Provider tokens and prices are platform-wide, not per organization.
+  @UseGuards(PermissionsGuard, PlatformAdminGuard)
   async updateProviderCredentials(
     @Param('source') source: string,
     @Body() dto: UpdateProviderCredentialsDto,

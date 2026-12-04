@@ -182,7 +182,8 @@ interface PricingState {
   currentPricesLoading: boolean;
 
   fetchProviders: () => Promise<PricingProvider[]>;
-  fetchAdminProviders: () => Promise<AdminPricingProvider[]>;
+  /** null: not a platform admin (403) — show the read-only list. */
+  fetchAdminProviders: () => Promise<AdminPricingProvider[] | null>;
   saveProviderCredentials: (
     source: string,
     token: string,
@@ -242,6 +243,13 @@ export const usePricingStore = create<PricingState>((set, get) => ({
       );
       return data;
     } catch (e: unknown) {
+      // Tokens are platform-wide: an organization ADMIN who is not a
+      // platform admin gets 403 and sees the read-only list instead.
+      if (
+        (e as { response?: { status?: number } })?.response?.status === 403
+      ) {
+        return null;
+      }
       const message =
         (e as { response?: { data?: { message?: string } } })?.response?.data
           ?.message || 'Failed to fetch providers';
