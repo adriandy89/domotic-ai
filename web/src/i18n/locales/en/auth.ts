@@ -15,7 +15,7 @@ export const auth = {
     inactive:
       'Your account or your organization is disabled. Ask an administrator to enable it.',
     emailUnverified:
-      'Your provider has not verified this email address, so it cannot open an existing account. Verify it with the provider, or sign in with the one you used before.',
+      'Your provider has not verified this email address, so it cannot create or open an account. Verify it with the provider, or sign in with another one.',
     accountExists:
       'An account with this email already exists. Sign in with the provider you used before; if you were invited, use Google or GitHub with this email.',
     failed: 'Sign-in failed. Please try again.',

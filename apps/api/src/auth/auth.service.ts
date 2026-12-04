@@ -70,8 +70,9 @@ export class AuthService {
   /**
    * Signs an OAuth identity in. A known identity signs in to its user; a new
    * one joins the user with the same email only when `canLinkByEmail`
-   * allows it (a provider-verified email, never Microsoft's); otherwise a
-   * new organization and admin are created. Disabled, expired or
+   * allows it (a provider-verified email; Microsoft only claims invited
+   * users); otherwise, if the provider verified the email, a new
+   * organization and admin are created. Disabled, expired or
    * inactive-organization users are refused. Refusals throw
    * `LoginRejectedError` (shown on the login page).
    */
@@ -112,7 +113,13 @@ export class AuthService {
       return admitted;
     }
 
-    // 3. New user - create organization and user
+    // 3. New user - create organization and user. Never on an email the
+    // provider did not verify: the account would hold someone else's
+    // address (e.g. a Microsoft tenant admin can set any `mail`), and the
+    // real owner could then neither sign up nor be invited.
+    if (!oauthUser.emailVerified) {
+      throw new LoginRejectedError('email_unverified');
+    }
     const organization = await this.dbService.organization.create({
       data: {
         name: `Organization of ${oauthUser.email}`,

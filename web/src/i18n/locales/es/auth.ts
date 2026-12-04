@@ -16,7 +16,7 @@ export const auth: AuthNS = {
     inactive:
       'Tu cuenta o tu organización está desactivada. Pide a un administrador que la active.',
     emailUnverified:
-      'Tu proveedor no ha verificado este email, así que no puede abrir una cuenta que ya existe. Verifícalo con el proveedor o entra con el que usaste antes.',
+      'Tu proveedor no ha verificado este email, así que no puede crear ni abrir una cuenta. Verifícalo con el proveedor o entra con otro.',
     accountExists:
       'Ya existe una cuenta con este email. Entra con el proveedor que usaste antes; si te invitaron, usa Google o GitHub con este email.',
     failed: 'No se pudo iniciar sesión. Inténtalo de nuevo.',

@@ -38,6 +38,58 @@ export function microsoftEmailTrusted(tenant: string | undefined): boolean {
   return !!t && !MICROSOFT_MULTI_TENANT.has(t);
 }
 
+/** The tenant of personal Microsoft accounts (outlook.com, hotmail…). */
+const MICROSOFT_PERSONAL_TENANT = '9188040d-6c67-4c5b-b112-36a304b66dad';
+
+/**
+ * The claims of an ID token, or null if it is missing or not a JWT with a
+ * JSON object payload. The signature is not checked: the token comes straight
+ * from Microsoft's token endpoint over TLS (OIDC Core 3.1.3.7), never from
+ * the browser.
+ */
+function idTokenClaims(idToken: unknown): Record<string, unknown> | null {
+  if (typeof idToken !== 'string') return null;
+  const parts = idToken.split('.');
+  if (parts.length !== 3) return null;
+  try {
+    const claims: unknown = JSON.parse(
+      Buffer.from(parts[1], 'base64url').toString('utf8'),
+    );
+    return claims && typeof claims === 'object' && !Array.isArray(claims)
+      ? (claims as Record<string, unknown>)
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The email of a Microsoft sign-in and whether Microsoft vouches for it.
+ * Graph's `mail` (and the UPN) is set by each tenant's admin to any address
+ * (nOAuth), so it is only trusted when sign-in is limited to one tenant. In
+ * a multi-tenant app the ID token's `email` is trusted for a personal
+ * account (Microsoft verifies it) or when `xms_edov` says Microsoft verified
+ * the domain owner — an optional claim the app registration must request.
+ */
+export function microsoftEmail(
+  idToken: unknown,
+  profile: { emails?: { value?: string }[]; userPrincipalName?: string },
+  tenantTrusted: boolean,
+): { email: string; emailVerified: boolean } {
+  const graphEmail =
+    profile.emails?.[0]?.value || profile.userPrincipalName || '';
+  if (tenantTrusted) return { email: graphEmail, emailVerified: true };
+
+  const claims = idTokenClaims(idToken);
+  const email = claims?.email;
+  const vouched =
+    claims?.tid === MICROSOFT_PERSONAL_TENANT || claims?.xms_edov === true;
+  if (typeof email === 'string' && email && vouched) {
+    return { email, emailVerified: true };
+  }
+  return { email: graphEmail, emailVerified: false };
+}
+
 /**
  * Whether a new identity may be linked to the existing user with the same
  * email (null) or why not. The email must be verified by the provider:

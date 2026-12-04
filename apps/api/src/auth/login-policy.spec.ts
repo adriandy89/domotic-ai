@@ -1,6 +1,7 @@
 import {
   canLinkByEmail,
   loginBlockedReason,
+  microsoftEmail,
   microsoftEmailTrusted,
 } from './login-policy';
 
@@ -116,4 +117,85 @@ describe('microsoftEmailTrusted', () => {
       expect(microsoftEmailTrusted(tenant)).toBe(true);
     },
   );
+});
+
+describe('microsoftEmail', () => {
+  const PERSONAL_TENANT = '9188040d-6c67-4c5b-b112-36a304b66dad';
+  const idToken = (payload: Record<string, unknown>) =>
+    `h.${Buffer.from(JSON.stringify(payload)).toString('base64url')}.s`;
+  const profile = {
+    emails: [{ value: 'graph-mail@contoso.com' }],
+    userPrincipalName: 'ana@contoso.onmicrosoft.com',
+  };
+
+  it('trusts the email of a personal Microsoft account', () => {
+    expect(
+      microsoftEmail(
+        idToken({ tid: PERSONAL_TENANT, email: 'ana@outlook.com' }),
+        profile,
+        false,
+      ),
+    ).toEqual({ email: 'ana@outlook.com', emailVerified: true });
+  });
+
+  it('trusts a work email whose domain owner Microsoft verified (xms_edov)', () => {
+    expect(
+      microsoftEmail(
+        idToken({ tid: 't1', email: 'ana@contoso.com', xms_edov: true }),
+        profile,
+        false,
+      ),
+    ).toEqual({ email: 'ana@contoso.com', emailVerified: true });
+  });
+
+  it.each([
+    [
+      'xms_edov false',
+      { tid: 't1', email: 'victim@gmail.com', xms_edov: false },
+    ],
+    ['no xms_edov', { tid: 't1', email: 'victim@gmail.com' }],
+    [
+      'xms_edov as a string',
+      { tid: 't1', email: 'v@gmail.com', xms_edov: 'true' },
+    ],
+    ['a personal tenant without email', { tid: PERSONAL_TENANT }],
+  ])('does not trust a work email with %s (nOAuth)', (_, payload) => {
+    expect(microsoftEmail(idToken(payload), profile, false)).toEqual({
+      email: 'graph-mail@contoso.com',
+      emailVerified: false,
+    });
+  });
+
+  it.each([
+    undefined,
+    '',
+    'not-a-jwt',
+    'a.%%%.c',
+    `a.${Buffer.from('[1]').toString('base64url')}.c`,
+  ])(
+    'falls back to the Graph mail, unverified, on a missing or broken id_token (%p)',
+    (token) => {
+      expect(microsoftEmail(token, profile, false)).toEqual({
+        email: 'graph-mail@contoso.com',
+        emailVerified: false,
+      });
+    },
+  );
+
+  it('uses the UPN when Graph has no mail', () => {
+    expect(
+      microsoftEmail(
+        undefined,
+        { userPrincipalName: 'ana@contoso.com' },
+        false,
+      ),
+    ).toEqual({ email: 'ana@contoso.com', emailVerified: false });
+  });
+
+  it('trusts the mail when sign-in is limited to one tenant', () => {
+    expect(microsoftEmail(undefined, profile, true)).toEqual({
+      email: 'graph-mail@contoso.com',
+      emailVerified: true,
+    });
+  });
 });

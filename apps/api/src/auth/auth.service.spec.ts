@@ -153,6 +153,32 @@ describe('AuthService.validateOAuthUser', () => {
     expect(accounts.create).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ['Google', google({ emailVerified: false })],
+    ['GitHub', google({ provider: 'github', emailVerified: false })],
+    ['Microsoft', google({ provider: 'microsoft', emailVerified: false })],
+  ])(
+    'never creates an account on an email %s did not verify',
+    async (_, identity) => {
+      const { service, db, accounts } = makeService();
+      expect(await rejection(service.validateOAuthUser(identity))).toBe(
+        'email_unverified',
+      );
+      expect(db.organization.create).not.toHaveBeenCalled();
+      expect(db.user.create).not.toHaveBeenCalled();
+      expect(accounts.create).not.toHaveBeenCalled();
+    },
+  );
+
+  it('still signs in an identity linked before, even without a verified email', async () => {
+    const { service } = makeService({ linked: { user: sessionFields } });
+    await expect(
+      service.validateOAuthUser(
+        google({ provider: 'microsoft', emailVerified: false }),
+      ),
+    ).resolves.toEqual(sessionFields);
+  });
+
   it('creates an organization and an admin for a new email', async () => {
     const { service, db, accounts } = makeService();
     await expect(service.validateOAuthUser(google())).resolves.toEqual(
