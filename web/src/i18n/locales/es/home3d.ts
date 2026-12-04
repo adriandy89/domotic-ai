@@ -76,6 +76,23 @@ export const home3d: Home3DNS = {
     ground: 'Planta baja',
     upper: 'Planta {{n}}',
   },
+  replay: {
+    label: 'Repetición',
+    button: 'Repetir las últimas 24 horas',
+    loading: 'Cargando las últimas 24 horas…',
+    error: 'No se pudo cargar la repetición.',
+    retry: 'Reintentar',
+    play: 'Reproducir',
+    pause: 'Pausa',
+    time: 'Momento mostrado',
+    speed: 'Velocidad',
+    times: '×{{n}}',
+    close: 'Cerrar la repetición',
+    hint: 'Viendo el pasado: los dispositivos no se pueden controlar durante la repetición.',
+    truncated:
+      'Demasiados cambios en estas horas: la repetición se detiene antes de ahora.',
+    empty: 'Ningún dispositivo colocado en 3D tiene historial en estas horas.',
+  },
   lens: {
     label: 'Lente',
     legend: 'Leyenda de la lente {{lens}}',

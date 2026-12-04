@@ -75,6 +75,23 @@ export const home3d: Home3DNS = {
     ground: 'Rez-de-chaussée',
     upper: 'Étage {{n}}',
   },
+  replay: {
+    label: 'Relecture',
+    button: 'Revoir les dernières 24 heures',
+    loading: 'Chargement des dernières 24 heures…',
+    error: 'Impossible de charger la relecture.',
+    retry: 'Réessayer',
+    play: 'Lecture',
+    pause: 'Pause',
+    time: 'Moment affiché',
+    speed: 'Vitesse',
+    times: '×{{n}}',
+    close: 'Fermer la relecture',
+    hint: 'Vous voyez le passé : les appareils ne peuvent pas être commandés pendant la relecture.',
+    truncated:
+      'Trop de changements sur ces heures : la relecture s’arrête avant maintenant.',
+    empty: 'Aucun appareil placé en 3D n’a d’historique sur ces heures.',
+  },
   lens: {
     label: 'Calque',
     legend: 'Légende du calque {{lens}}',

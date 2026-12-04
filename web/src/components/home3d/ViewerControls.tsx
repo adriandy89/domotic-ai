@@ -1,4 +1,5 @@
 import {
+  History,
   Layers,
   Maximize,
   RotateCcw,
@@ -32,6 +33,9 @@ interface ViewerControlsProps {
   /** The lens picker, when the view offers one (not while editing). */
   lens?: Lens;
   onLens?: (lens: Lens) => void;
+  /** The replay toggle, when the view offers one (not while editing). */
+  replaying?: boolean;
+  onReplay?: () => void;
 }
 
 const WALL_LABEL = {
@@ -52,6 +56,8 @@ export function ViewerControls({
   onLevel,
   lens = 'off',
   onLens,
+  replaying = false,
+  onReplay,
 }: ViewerControlsProps) {
   const { t } = useTranslation();
   const icon = (label: string, onClick: () => void, Icon: typeof ZoomIn) => (
@@ -117,6 +123,19 @@ export function ViewerControls({
             ))}
           </SelectContent>
         </Select>
+      )}
+      {onReplay && (
+        <Button
+          variant={replaying ? 'secondary' : 'outline'}
+          size="sm"
+          className="h-9 gap-1.5"
+          aria-pressed={replaying}
+          title={t('home3d.replay.button')}
+          onClick={onReplay}
+        >
+          <History className="h-4 w-4" aria-hidden="true" />
+          {t('home3d.replay.label')}
+        </Button>
       )}
       <div className="ml-auto flex items-center gap-1">
         {icon(t('home3d.toolbar.zoomOut'), () => onZoom(-1), ZoomOut)}

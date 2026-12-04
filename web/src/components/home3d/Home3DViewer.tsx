@@ -15,6 +15,7 @@ import { rotateAzimuth, type Vec3 } from '../../lib/home3d/camera';
 import { readWallMode, type WallMode } from '../../lib/home3d/cutaway';
 import { deviceKind } from '../../lib/home3d/device-kind';
 import { lensView, type Lens } from '../../lib/home3d/lenses';
+import { replayData } from '../../lib/home3d/replay';
 import { liveEffects } from '../../lib/home3d/live-effects';
 import { mixHex } from '../../lib/home3d/colors';
 import { diffDocs } from '../../lib/home3d/ghost-diff';
@@ -33,12 +34,14 @@ import {
   useLayoutEditorStore,
   type EditorMode,
 } from '../../store/useLayoutEditorStore';
+import { useReplayStore } from '../../store/useReplayStore';
 import { centroid, polygonBounds } from '../../vendor/home-layout';
 import type { HomeLayoutDoc } from '../../vendor/home-layout';
 import type { Command } from '../map/MarkerQuickActions';
 import { PlanDetailsPanel } from '../map/PlanSidePanel';
 import { DeviceChips } from './DeviceChips';
 import { LensLegend, LensRoomLabels } from './LensOverlay';
+import { ReplayBar } from './ReplayBar';
 import { EditorModeBar } from './editor/EditorModeBar';
 import { EditorPanel } from './editor/EditorPanel';
 import { SaveBar } from './editor/SaveBar';
@@ -123,6 +126,19 @@ export default function Home3DViewer({
   );
   const suggesting = !!turn && turn.phase !== 'idle';
 
+  // The replay belongs to the view: editing (or leaving) closes it.
+  useEffect(() => {
+    const replays = useReplayStore.getState();
+    if (editing && replays.homeId === home.id) replays.close();
+  }, [editing, home.id]);
+  useEffect(
+    () => () => {
+      const replays = useReplayStore.getState();
+      if (replays.homeId === home.id) replays.close();
+    },
+    [home.id],
+  );
+
   // In an edit mode the floating chat steps aside (one assistant at a time).
   useEffect(() => {
     if (!editing) return;
@@ -133,15 +149,26 @@ export default function Home3DViewer({
 
   const devicesById = useDevicesStore((s) => s.devices);
   const deviceIds = useDevicesStore((s) => s.devicesByHome[home.id]);
-  const devicesData = useDevicesStore((s) => s.devicesData);
+  const liveData = useDevicesStore((s) => s.devicesData);
+  // The replay of the last day, while its bar is open on this home: the
+  // scene shows the moment chosen, and nothing can be controlled.
+  const replaying = useReplayStore((s) => s.homeId === home.id);
+  const replay = useReplayStore((s) =>
+    s.homeId === home.id && s.status === 'ready' ? s.replay : null,
+  );
+  const replayTime = useReplayStore((s) => s.time);
+  const devicesData = useMemo(
+    () => (replay ? replayData(replay, replayTime, liveData) : liveData),
+    [replay, replayTime, liveData],
+  );
   const role = useAuthStore((s) => s.user?.role);
   const { canControl } = devicePermissions(role);
   const handleCommand = useMemo<Command | undefined>(
     () =>
-      canControl
+      canControl && !replaying
         ? (deviceId, command) => void sendDeviceCommand(t, deviceId, command)
         : undefined,
-    [canControl, t],
+    [canControl, replaying, t],
   );
   // Only this home's devices: a placement of anything else draws nothing.
   const homeDevices = useMemo(
@@ -424,7 +451,21 @@ export default function Home3DViewer({
         }}
         lens={lens}
         onLens={preview || editing ? undefined : setLens}
+        replaying={replaying}
+        onReplay={
+          preview || editing
+            ? undefined
+            : () => {
+                const replays = useReplayStore.getState();
+                if (replaying) replays.close();
+                else {
+                  setPopoverId(null);
+                  void replays.open(home.id);
+                }
+              }
+        }
       />
+      {replaying && <ReplayBar homeId={home.id} />}
       <div
         role="application"
         tabIndex={0}
