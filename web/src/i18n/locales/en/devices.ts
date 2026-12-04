@@ -2,8 +2,11 @@ export const devices = {
   title: 'Devices',
   subtitle_one: '{{count}} device across {{homes}} homes',
   subtitle_other: '{{count}} devices across {{homes}} homes',
-  online: '{{count}} Online',
-  offline: '{{count}} Offline',
+  // The header pills count homes, not devices.
+  online_one: '{{count}} home online',
+  online_other: '{{count}} homes online',
+  offline_one: '{{count}} home offline',
+  offline_other: '{{count}} homes offline',
   empty: {
     title: 'No devices found',
     description:

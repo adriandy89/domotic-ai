@@ -19,6 +19,11 @@ import { EmptyState } from '../components/ui/empty-state';
 import { cn } from '../lib/utils';
 import { getDeviceExposes } from '../lib/device-capabilities';
 import {
+  cardExposes,
+  estimateDeviceCardHeight,
+} from '../lib/device-card-layout';
+import { MasonryGrid } from '../components/ui/masonry-grid';
+import {
   NO_FILTERS,
   filterDevices,
   parseDeviceFilters,
@@ -38,11 +43,10 @@ function readView(): DevicesView {
   }
 }
 
-// Count of user-facing (non-diagnostic) properties — used to order the grid.
+// Count of user-facing (non-diagnostic) properties — used to order the grid
+// (small cards first, so the masonry starts with an even top row).
 function countMainExposes(device: Device): number {
-  return getDeviceExposes(device).filter(
-    (e) => e.category !== 'diagnostic' && e.name !== 'linkquality',
-  ).length;
+  return cardExposes(getDeviceExposes(device)).length;
 }
 
 export default function DevicesPage() {
@@ -139,6 +143,19 @@ export default function DevicesPage() {
     };
   }, [homeIds, homes, devicesByHome, devices, devicesData, filters]);
 
+  // Estimated card heights, to balance the masonry columns. They depend on
+  // the devices only (not their live values), so columns stay put.
+  const cardHeights = useMemo(
+    () =>
+      new Map(
+        homeGroups.map(({ home, devices: list }) => [
+          home.id,
+          list.map(estimateDeviceCardHeight),
+        ]),
+      ),
+    [homeGroups],
+  );
+
   const totalDevices = Object.keys(devices).length;
   const connectedHomes = homeIds.filter((id) => homes[id]?.connected).length;
 
@@ -151,17 +168,17 @@ export default function DevicesPage() {
           homes: homeIds.length,
         })}
         actions={
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-2">
             <div className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-success/10 text-success">
-              <Wifi className="h-4 w-4" />
-              <span className="text-sm font-medium">
+              <Wifi className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span className="whitespace-nowrap text-sm font-medium">
                 {t('devices.online', { count: connectedHomes })}
               </span>
             </div>
             {homeIds.length - connectedHomes > 0 && (
               <div className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-destructive/10 text-destructive">
-                <WifiOff className="h-4 w-4" />
-                <span className="text-sm font-medium">
+                <WifiOff className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span className="whitespace-nowrap text-sm font-medium">
                   {t('devices.offline', {
                     count: homeIds.length - connectedHomes,
                   })}
@@ -259,19 +276,24 @@ export default function DevicesPage() {
               onCommand={handleCommand}
             />
           ) : (
-            // items-start: cards keep their own height (no stretched gaps).
-            <div className="grid items-start gap-4 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
-              {homeDevices.map((device) => (
+            // Masonry: every column stacks on its own, so short cards leave
+            // no holes under them.
+            <MasonryGrid
+              items={homeDevices}
+              itemKey={(device) => device.id}
+              heights={cardHeights.get(home.id)}
+              // 320: a 4-option segmented control still fits on one line.
+              minColumnWidth={320}
+              renderItem={(device) => (
                 <DeviceCard
-                  key={device.id}
                   device={device}
                   deviceData={devicesData[device.id]}
                   onCommand={handleCommand}
                   onRename={handleRename}
                   onRemove={handleRemove}
                 />
-              ))}
-            </div>
+              )}
+            />
           )}
         </section>
       ))}

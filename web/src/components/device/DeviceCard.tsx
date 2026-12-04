@@ -13,7 +13,7 @@ import {
   WifiOff,
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
-import { formatRelativeTime } from '../../lib/format';
+import { formatDate, formatRelativeTimeShort } from '../../lib/format';
 import { Card, CardContent } from '../ui/card';
 import { Button } from '../ui/button';
 import {
@@ -41,6 +41,11 @@ import {
   getDeviceMeta,
   isMediaDevice,
 } from '../../lib/device-capabilities';
+import {
+  cardExposes,
+  headlineOf,
+  listedExposes,
+} from '../../lib/device-card-layout';
 
 interface DeviceCardProps {
   device: Device;
@@ -73,20 +78,13 @@ export default function DeviceCard({
   // Protocol-agnostic capabilities (zigbee exposes pass through; HA derived from config).
   const exposes = useMemo(() => getDeviceExposes(device), [device]);
 
-  // Separate main exposes from diagnostic (diagnostic shown in footer)
-  const mainExposes = useMemo(() => {
-    const hiddenExposes = [
-      'linkquality',
-      'learn_ir_code',
-      'learned_ir_code',
-      'ir_code_to_send',
-    ];
-    return exposes.filter(
-      (expose) =>
-        expose.category !== 'diagnostic' &&
-        !hiddenExposes.includes(expose.name),
-    );
-  }, [exposes]);
+  // User-facing properties (diagnostics live in the footer), minus what the
+  // headline already shows: its switch and its key readings.
+  const rawData = deviceData?.data;
+  const mainExposes = useMemo(
+    () => listedExposes(cardExposes(exposes), headlineOf(device, rawData ?? {})),
+    [exposes, device, rawData],
+  );
 
   // Prefer the SSE/last-data timestamp — `data.last_seen` is reported by the
   // device and is omitted from many heartbeats, so it lags behind reality.
@@ -100,6 +98,10 @@ export default function DeviceCard({
   const displayName = device.name || device.unique_id;
   const propertiesId = `device-${device.id}-properties`;
   const { vendor, model, description } = getDeviceMeta(device);
+  const modelLine = [vendor, model].filter(Boolean).join(' · ');
+  const lastSeenText = lastSeen
+    ? formatRelativeTimeShort(lastSeen)
+    : t('devices.card.never');
   const isMedia = useMemo(() => isMediaDevice(device), [device]);
 
   // Handle feature change
@@ -158,24 +160,26 @@ export default function DeviceCard({
                   className="w-full h-7 text-sm bg-background border border-border rounded px-2 focus:outline-none focus:ring-1 focus:ring-primary"
                 />
               ) : (
-                <h3 className="flex items-center gap-1.5 font-semibold leading-tight text-foreground">
-                  <span className="truncate" title={displayName}>
+                <h3 className="flex items-start gap-1.5 font-semibold leading-tight text-foreground">
+                  {/* Up to two lines: a long name wraps rather than losing its end. */}
+                  <span className="line-clamp-2 break-words" title={displayName}>
                     {displayName}
                   </span>
                   {isFavorite && (
                     <Star
-                      className="h-3.5 w-3.5 shrink-0 fill-warning text-warning"
+                      className="mt-0.5 h-3.5 w-3.5 shrink-0 fill-warning text-warning"
                       aria-label={t('devices.card.favoriteBadge')}
                     />
                   )}
                 </h3>
               )}
-              <p className="mt-0.5 flex items-center gap-1.5 text-xs text-muted-foreground">
+              {/* One line: the status never wraps, the time gives way. */}
+              <p className="mt-0.5 flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
                 {footer.online !== undefined && (
                   <span
                     className={cn(
-                      'inline-flex items-center gap-1 font-medium',
-                      footer.online ? 'text-success' : 'text-muted-foreground',
+                      'inline-flex shrink-0 items-center gap-1 whitespace-nowrap font-medium',
+                      footer.online ? 'text-success' : 'text-destructive',
                     )}
                   >
                     {footer.online ? (
@@ -195,23 +199,19 @@ export default function DeviceCard({
                   <span aria-hidden="true">·</span>
                 )}
                 <span
-                  className="truncate"
+                  className="min-w-0 truncate"
                   title={t('devices.card.lastSeen', {
-                    time: lastSeen
-                      ? formatRelativeTime(lastSeen)
-                      : t('devices.card.never'),
+                    time: lastSeen ? formatDate(lastSeen) : t('devices.card.never'),
                   })}
                 >
-                  {lastSeen
-                    ? formatRelativeTime(lastSeen)
-                    : t('devices.card.never')}
+                  {lastSeenText}
                 </span>
               </p>
               <p
                 className="mt-0.5 truncate text-xs text-muted-foreground/80"
-                title={description ?? undefined}
+                title={[modelLine, description].filter(Boolean).join('\n')}
               >
-                {vendor} · {model}
+                {modelLine}
               </p>
             </div>
 

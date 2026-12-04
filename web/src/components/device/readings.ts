@@ -20,6 +20,8 @@ export type ReadingTone =
   'default' | 'success' | 'warning' | 'destructive' | 'info';
 
 export interface FormattedReading {
+  /** A measured number, or an on/off state. */
+  kind: KeyReading['kind'];
   /** Translated name of the reading ("Temperature"). */
   name: string;
   /** Display value ("21.6 °C", "Open"). */
@@ -82,6 +84,7 @@ export function formatReading(
   const name = t(`devices.readingName.${reading.key}`);
   if (reading.kind === 'numeric') {
     return {
+      kind: 'numeric',
       name,
       text: formatWithUnit(reading.value, reading.unit, DIGITS[reading.key]),
       tone: 'default',
@@ -96,6 +99,7 @@ export function formatReading(
   const Icon =
     reading.key === 'contact' && reading.active ? DoorOpen : ICONS[reading.key];
   return {
+    kind: 'binary',
     name,
     text: t(reading.active ? on : off),
     tone: reading.active ? activeTone : 'success',
@@ -109,4 +113,13 @@ export const TONE_TEXT: Record<ReadingTone, string> = {
   warning: 'text-warning',
   destructive: 'text-destructive',
   info: 'text-info',
+};
+
+/** Tinted pill for a state reading ("Open", "Dry", "Detected"). */
+export const TONE_PILL: Record<ReadingTone, string> = {
+  default: 'bg-muted/60 text-foreground',
+  success: 'bg-success/10 text-success',
+  warning: 'bg-warning/10 text-warning',
+  destructive: 'bg-destructive/10 text-destructive',
+  info: 'bg-info/10 text-info',
 };

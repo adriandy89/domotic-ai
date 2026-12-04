@@ -1,12 +1,12 @@
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Card, CardContent, CardFooter, CardHeader } from '../ui/card';
+import { Card } from '../ui/card';
 import { Button } from '../ui/button';
+import { Switch } from '../ui/switch';
+import { DropdownMenu, DropdownMenuItem } from '../ui/dropdown-menu';
 import { formatDate } from '../../lib/format';
 import {
   Edit,
-  Power,
-  PowerOff,
   Trash2,
   MoreVertical,
   CalendarClock,
@@ -94,20 +94,7 @@ export default function ScheduleCard({
     return time;
   };
   const [showDeleteDialog, setShowDeleteDialog] = useState(false);
-  const [showActions, setShowActions] = useState(false);
-  const actionsRef = useRef<HTMLDivElement>(null);
   const { homes } = useHomesStore();
-
-  useEffect(() => {
-    if (!showActions) return;
-    const onClickOutside = (e: MouseEvent) => {
-      if (actionsRef.current && !actionsRef.current.contains(e.target as Node)) {
-        setShowActions(false);
-      }
-    };
-    document.addEventListener('mousedown', onClickOutside);
-    return () => document.removeEventListener('mousedown', onClickOutside);
-  }, [showActions]);
 
   const handleToggle = async () => {
     setIsToggling(true);
@@ -124,156 +111,121 @@ export default function ScheduleCard({
     homes[schedule.home_id]?.name || t('schedules.card.unknownHome');
   const freq = FREQ_META[schedule.frequency];
   const FreqIcon = freq.icon;
+  const trigger = formatTriggerDate(
+    schedule.frequency,
+    schedule.date,
+    schedule.days,
+  );
 
   return (
     <>
       <Card
         className={cn(
-          'bg-card/50 hover:bg-card/70 transition-all duration-300 border-border/50 hover:border-primary/30 group relative h-full flex flex-col',
+          'group relative flex h-full flex-col border-border/50 bg-card/50 transition-colors duration-300 hover:border-primary/30',
           schedule.active && 'border-success/30 hover:border-success/50',
         )}
       >
-        <CardHeader className="p-4 pb-2">
-          <div className="flex items-start justify-between gap-2">
-            <div className="flex-1 min-w-0">
-              <div className="flex items-center gap-2 flex-wrap">
-                <h3 className="font-semibold text-foreground truncate">
-                  {schedule.name}
-                </h3>
-                <div
-                  className={cn(
-                    'text-xs rounded px-2 py-0.5 flex items-center gap-1',
-                    freq.color,
-                  )}
-                >
-                  <FreqIcon className="w-3 h-3" />
-                  {t(`schedules.freq.${schedule.frequency}`)}
-                </div>
-              </div>
-              <p className="text-xs text-muted-foreground line-clamp-1 truncate h-4 flex items-center gap-1.5">
-                <CalendarClock className="w-3 h-3 inline" />
-                {formatTriggerDate(
-                  schedule.frequency,
-                  schedule.date,
-                  schedule.days,
-                )}
-              </p>
-            </div>
-
-            {/* Actions Menu */}
-            <div className="relative" ref={actionsRef}>
-              <Button
-                variant="ghost"
-                size="icon"
-                className="h-7 w-7"
-                onClick={() => setShowActions(!showActions)}
-              >
-                <MoreVertical className="h-4 w-4" />
-              </Button>
-
-              {showActions && (
-                <div className="absolute right-0 top-8 z-50 bg-card border border-border rounded-lg shadow-lg p-1 min-w-[120px]">
-                  {onEdit && (
-                    <button
-                      onClick={() => {
-                        onEdit(schedule.id);
-                        setShowActions(false);
-                      }}
-                      className="flex items-center gap-2 w-full px-3 py-2 text-sm text-foreground hover:bg-accent rounded-md transition-colors"
-                    >
-                      <Edit className="h-4 w-4" />
-                      {t('common.edit')}
-                    </button>
-                  )}
-                  <button
-                    onClick={() => {
-                      setShowDeleteDialog(true);
-                      setShowActions(false);
-                    }}
-                    className="flex items-center gap-2 w-full px-3 py-2 text-sm text-destructive hover:bg-destructive/10 rounded-md transition-colors"
-                  >
-                    <Trash2 className="h-4 w-4" />
-                    {t('common.delete')}
-                  </button>
-                </div>
-              )}
-            </div>
-          </div>
-        </CardHeader>
-
-        <CardContent className="flex-1 p-4 pt-2">
-          <div className="flex items-center gap-4">
-            {/* Stats */}
-            <div className="flex-1 flex items-center gap-3 flex-wrap">
-              <div className="flex items-center gap-1.5 text-sm">
-                <Zap className="w-4 h-4 text-info" />
-                <span className="text-muted-foreground">
-                  {schedule._count?.actions ?? 0}
-                </span>
-                <span className="text-xs text-muted-foreground/70">
-                  {t('schedules.card.actions')}
-                </span>
-              </div>
-              {schedule.frequency === 'CUSTOM' && schedule.days.length > 0 && (
-                <div className="flex items-center gap-1 text-xs text-muted-foreground/80">
-                  <CalendarDays className="w-3 h-3" />
-                  {t('schedules.card.days', { count: schedule.days.length })}
-                </div>
-              )}
-            </div>
-
-            {/* Power Toggle */}
-            <Button
-              className={cn(
-                'w-14 h-14 rounded-full flex flex-col items-center justify-center cursor-pointer transition-all duration-300',
-                schedule.active
-                  ? 'bg-linear-to-b from-success/80 to-success shadow-[0_0_20px_color-mix(in_oklab,var(--success)_40%,transparent)] hover:shadow-[0_0_25px_color-mix(in_oklab,var(--success)_60%,transparent)]'
-                  : 'bg-linear-to-b from-muted to-muted-foreground/50 opacity-60 hover:opacity-80',
-                isToggling && 'opacity-50 scale-95',
-              )}
-              onClick={handleToggle}
-              disabled={isToggling}
-              variant="ghost"
+        <div className="flex items-start gap-3 p-4 pb-2">
+          <div className="min-w-0 flex-1 space-y-1.5">
+            {/* Up to two lines: long names wrap instead of losing their end. */}
+            <h3
+              className="line-clamp-2 break-words font-semibold leading-tight text-foreground"
+              title={schedule.name}
             >
-              <div
+              {schedule.name}
+            </h3>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span
                 className={cn(
-                  'flex flex-col items-center gap-0.5',
-                  schedule.active ? 'text-success-foreground' : 'text-foreground',
+                  'inline-flex items-center gap-1 rounded px-2 py-0.5 text-xs font-medium',
+                  freq.color,
                 )}
               >
-                {schedule.active ? (
-                  <Power className="w-5 h-5" />
-                ) : (
-                  <PowerOff className="w-5 h-5" />
-                )}
-                <span className="text-[10px] font-medium">
-                  {schedule.active ? 'ON' : 'OFF'}
-                </span>
-              </div>
-            </Button>
+                <FreqIcon className="h-3 w-3" aria-hidden="true" />
+                {t(`schedules.freq.${schedule.frequency}`)}
+              </span>
+            </div>
+            <p className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
+              <CalendarClock className="h-3 w-3 shrink-0" aria-hidden="true" />
+              <span className="truncate">{trigger}</span>
+            </p>
           </div>
-        </CardContent>
 
-        <CardFooter className="p-4 pt-2 border-t border-border/30">
-          <div className="flex items-center justify-between w-full text-xs text-muted-foreground">
-            <div className="flex items-center gap-1.5">
-              {schedule.updated_at && (
-                <span>
-                  {t('schedules.card.updated', {
-                    date: formatDate(schedule.updated_at, {
-                      month: 'short',
-                      day: 'numeric',
-                    }),
-                  })}
-                </span>
+          <div className="flex shrink-0 items-center gap-1">
+            {/* role=switch announces on/off; the name says which schedule. */}
+            <Switch
+              checked={schedule.active}
+              disabled={isToggling}
+              onCheckedChange={() => void handleToggle()}
+              aria-label={schedule.name}
+              title={schedule.active ? t('common.active') : t('common.inactive')}
+            />
+            <DropdownMenu
+              aria-label={t('common.actions')}
+              trigger={
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="-mr-1 h-8 w-8"
+                  aria-label={t('common.actions')}
+                >
+                  <MoreVertical className="h-4 w-4" />
+                </Button>
+              }
+            >
+              {onEdit && (
+                <DropdownMenuItem onSelect={() => onEdit(schedule.id)}>
+                  <Edit className="h-4 w-4" />
+                  {t('common.edit')}
+                </DropdownMenuItem>
               )}
-            </div>
-            <div className="flex items-center gap-1.5 px-2 py-0.5 bg-muted/50 rounded text-muted-foreground">
-              <Home className="w-3 h-3" />
-              <span>{homeName}</span>
-            </div>
+              <DropdownMenuItem
+                variant="destructive"
+                onSelect={() => setShowDeleteDialog(true)}
+              >
+                <Trash2 className="h-4 w-4" />
+                {t('common.delete')}
+              </DropdownMenuItem>
+            </DropdownMenu>
           </div>
-        </CardFooter>
+        </div>
+
+        {/* Stats */}
+        <div className="flex flex-1 flex-wrap items-center gap-x-4 gap-y-1.5 px-4 pb-3 text-xs text-muted-foreground">
+          <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+            <Zap className="h-4 w-4 text-info" aria-hidden="true" />
+            <span className="font-semibold text-foreground tabular-nums">
+              {schedule._count?.actions ?? 0}
+            </span>
+            {t('schedules.card.actions')}
+          </span>
+          {schedule.frequency === 'CUSTOM' && schedule.days.length > 0 && (
+            <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+              <CalendarDays className="h-4 w-4" aria-hidden="true" />
+              {t('schedules.card.days', { count: schedule.days.length })}
+            </span>
+          )}
+        </div>
+
+        <div className="flex items-center justify-between gap-3 border-t border-border/30 px-4 py-2.5 text-xs text-muted-foreground">
+          <span className="shrink-0 whitespace-nowrap">
+            {schedule.updated_at
+              ? t('schedules.card.updated', {
+                  date: formatDate(schedule.updated_at, {
+                    month: 'short',
+                    day: 'numeric',
+                  }),
+                })
+              : null}
+          </span>
+          <span
+            className="inline-flex min-w-0 items-center gap-1.5 rounded bg-muted/50 px-2 py-0.5"
+            title={homeName}
+          >
+            <Home className="h-3 w-3 shrink-0" aria-hidden="true" />
+            <span className="truncate">{homeName}</span>
+          </span>
+        </div>
       </Card>
 
       {/* Delete Confirmation Dialog */}
