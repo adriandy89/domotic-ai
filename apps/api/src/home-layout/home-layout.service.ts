@@ -64,7 +64,6 @@ export class HomeLayoutService {
     private readonly nats: NatsClientService,
   ) {}
 
-  /** Throws 404 unless the user belongs to the home, in their organization. */
   /**
    * MANAGER/ADMIN only (fail closed). Checked before membership: it depends
    * on the role alone, so it tells nothing about the home.
@@ -75,6 +74,7 @@ export class HomeLayoutService {
     }
   }
 
+  /** Throws 404 unless the user belongs to the home, in their organization. */
   private async assertMember(homeId: string, user: ManagingUser) {
     if (!homeId || !user?.id || !user?.organization_id) {
       throw new NotFoundException('Home not found');

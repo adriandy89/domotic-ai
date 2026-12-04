@@ -1,5 +1,9 @@
 import type { SessionUser } from '@app/models';
-import { LayoutAssistantDto, PutHomeLayoutDto } from '@app/models';
+import {
+  LayoutAssistantDto,
+  LayoutReplayQueryDto,
+  PutHomeLayoutDto,
+} from '@app/models';
 import {
   Body,
   Controller,
@@ -14,6 +18,7 @@ import {
   Query,
   Res,
   UseGuards,
+  ValidationPipe,
 } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { Response } from 'express';
@@ -23,6 +28,7 @@ import { AuthenticatedGuard, PermissionsGuard } from '../auth/guards';
 import { BurstLimit, RateLimit } from '../security/rate-limit';
 import { streamAssistant } from './assistant-sse';
 import { HomeLayoutService } from './home-layout.service';
+import { HomeLayoutReplayService } from './layout-replay.service';
 import {
   HomeLayoutAssistantService,
   LayoutQuotaError,
@@ -42,6 +48,7 @@ export class HomeLayoutController {
   constructor(
     private readonly layouts: HomeLayoutService,
     private readonly assistantTurns: HomeLayoutAssistantService,
+    private readonly replays: HomeLayoutReplayService,
   ) {}
 
   @Get(':id/layout')
@@ -72,6 +79,30 @@ export class HomeLayoutController {
     @GetUserInfo() user: SessionUser,
   ) {
     return this.layouts.remove(id, user, baseVersion);
+  }
+
+  /**
+   * What the placed devices did over the last hours (1 to 24), for the 3D
+   * view's replay: any member of the home, their own devices only.
+   */
+  @Get(':id/layout/replay')
+  @RateLimit(10)
+  @ApiOperation({ summary: 'State changes and hourly readings to replay' })
+  replay(
+    @Param('id') id: string,
+    // The global pipe validates without converting: here `hours` must
+    // arrive as a number, with its default.
+    @Query(
+      new ValidationPipe({
+        transform: true,
+        whitelist: true,
+        forbidNonWhitelisted: true,
+      }),
+    )
+    query: LayoutReplayQueryDto,
+    @GetUserInfo() user: SessionUser,
+  ) {
+    return this.replays.replay(id, user, query.hours);
   }
 
   @Get(':id/layout/revisions')
