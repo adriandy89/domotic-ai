@@ -11,4 +11,14 @@ export const auth: AuthNS = {
   signUpWith: 'Regístrate con {{provider}}',
   haveAccount: '¿Ya tienes una cuenta?',
   signIn: 'Inicia sesión',
+  // refused sign-in (/login?error=)
+  errors: {
+    inactive:
+      'Tu cuenta o tu organización está desactivada. Pide a un administrador que la active.',
+    emailUnverified:
+      'Tu proveedor no ha verificado este email, así que no puede abrir una cuenta que ya existe. Verifícalo con el proveedor o entra con el que usaste antes.',
+    accountExists:
+      'Ya existe una cuenta con este email. Entra con el proveedor que usaste antes.',
+    failed: 'No se pudo iniciar sesión. Inténtalo de nuevo.',
+  },
 };

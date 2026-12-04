@@ -17,6 +17,9 @@ export class MicrosoftStrategy extends PassportStrategy(Strategy, 'microsoft') {
       callbackURL: configService.get<string>('MICROSOFT_CALLBACK_URL')!,
       scope: ['user.read'],
       tenant: configService.get<string>('MICROSOFT_TENANT_ID') || 'common',
+      // Login CSRF: the callback must carry the state this session started.
+      state: true,
+      pkce: true,
     });
   }
 
@@ -33,6 +36,9 @@ export class MicrosoftStrategy extends PassportStrategy(Strategy, 'microsoft') {
         provider: 'microsoft',
         providerId: id,
         email: emails?.[0]?.value || profile.userPrincipalName,
+        // `mail` is set by each tenant's admin, unverified (nOAuth): it
+        // never links to an existing account.
+        emailVerified: false,
         firstName: name?.givenName || displayName || '',
         lastName: name?.familyName || '',
         picture: profile.photos?.[0]?.value,

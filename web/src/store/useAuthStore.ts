@@ -79,7 +79,7 @@ export const useAuthStore = create<AuthState>((set) => ({
     sseService.disconnect();
 
     try {
-      await api.get('/auth/logout');
+      await api.post('/auth/logout');
     } catch (error: any) {
       console.error('Logout failed', error);
     } finally {

@@ -1,4 +1,13 @@
-import { Controller, Get, Req, Res, UseGuards } from '@nestjs/common';
+import {
+  Controller,
+  Get,
+  HttpCode,
+  Post,
+  Req,
+  Res,
+  UseFilters,
+  UseGuards,
+} from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
 import type { Request, Response } from 'express';
 import { AuthenticatedGuard, PermissionsGuard } from './guards';
@@ -6,6 +15,7 @@ import { GetUserInfo, Permissions } from './decorators';
 import { Role } from 'generated/prisma/enums';
 import type { SessionUser } from '@app/models';
 import { UserService } from '../user/user.service';
+import { OAuthCallbackFilter } from './oauth-callback.filter';
 
 @Controller('auth')
 export class AuthController {
@@ -21,6 +31,7 @@ export class AuthController {
 
   @Get('google/callback')
   @UseGuards(AuthGuard('google'))
+  @UseFilters(OAuthCallbackFilter)
   async googleAuthCallback(@Req() req: Request, @Res() res: Response) {
     return this.finishLogin(req, res);
   }
@@ -35,6 +46,7 @@ export class AuthController {
 
   @Get('microsoft/callback')
   @UseGuards(AuthGuard('microsoft'))
+  @UseFilters(OAuthCallbackFilter)
   async microsoftAuthCallback(@Req() req: Request, @Res() res: Response) {
     return this.finishLogin(req, res);
   }
@@ -49,6 +61,7 @@ export class AuthController {
 
   @Get('github/callback')
   @UseGuards(AuthGuard('github'))
+  @UseFilters(OAuthCallbackFilter)
   async githubAuthCallback(@Req() req: Request, @Res() res: Response) {
     return this.finishLogin(req, res);
   }
@@ -81,7 +94,12 @@ export class AuthController {
 
   // ==================== SESSION MANAGEMENT ====================
 
-  @Get('logout')
+  /**
+   * POST so another site cannot sign the user out (the cross-site guard
+   * refuses a foreign Origin); the page navigates home itself.
+   */
+  @Post('logout')
+  @HttpCode(204)
   async logout(@Req() req: Request, @Res() res: Response) {
     if (req.user && (req.user as any).id) {
       await this.userService.removeUserSession(
@@ -98,7 +116,7 @@ export class AuthController {
           return res.status(500).json({ message: 'Error destroying session' });
         }
         res.clearCookie('domotic.sh'); // session cookie name from main.ts
-        res.redirect('/');
+        res.status(204).end();
       });
     });
   }
