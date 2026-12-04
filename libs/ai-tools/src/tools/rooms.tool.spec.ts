@@ -11,6 +11,28 @@ const LAMP = '4a2b8c9e-1d4a-4b6f-9c2e-7a1b2c3d4e5f';
 const OFF = '5b2b8c9e-1d4a-4b6f-9c2e-7a1b2c3d4e5f';
 const FOREIGN = '9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d';
 const LOOSE = '6c2b8c9e-1d4a-4b6f-9c2e-7a1b2c3d4e5f';
+const LOCK = '7d2b8c9e-1d4a-4b6f-9c2e-7a1b2c3d4e5f';
+
+/** A zigbee2mqtt door lock: LOCK/UNLOCK on `state`. */
+const lockAttributes = {
+  definition: {
+    exposes: [
+      {
+        type: 'lock',
+        features: [
+          {
+            type: 'binary',
+            name: 'state',
+            property: 'state',
+            access: 7,
+            value_on: 'LOCK',
+            value_off: 'UNLOCK',
+          },
+        ],
+      },
+    ],
+  },
+};
 
 const square = (x: number): [number, number][] => [
   [x, 0],
@@ -43,11 +65,16 @@ const layout = applyOps(emptyLayout('Baja'), [
   place(LAMP, 6),
   place(OFF, 6.5),
   place(FOREIGN, 10),
+  place(LOCK, 1),
 ]).doc;
 
 function setup({
   homes = [
-    { id: 'h1', name: 'Casa', layout: { data: layout } },
+    {
+      id: 'h1',
+      name: 'Casa',
+      layout: { data: layout, organization_id: 'org1' },
+    },
     { id: 'h2', name: 'Apartamento', layout: null },
   ] as unknown[],
   devices = [
@@ -196,6 +223,87 @@ describe('get-rooms tool', () => {
   it('reads nothing from a layout that does not validate', async () => {
     const { run } = setup({
       homes: [{ id: 'h1', name: 'Casa', layout: { data: { levels: 'x' } } }],
+    });
+    const out = (await run()) as unknown as Out;
+    expect(out.homes[0]).toMatchObject({ layout: false, rooms: [] });
+  });
+
+  it('marks locks and sirens so a room-wide action leaves them out', async () => {
+    const { db, run } = setup({
+      devices: [
+        {
+          id: LIGHT,
+          name: 'Luz salón',
+          category: 'light',
+          online: true,
+          home_id: 'h1',
+          protocol: 'zigbee',
+          attributes: {},
+        },
+        {
+          id: LOCK,
+          name: 'Cerradura',
+          category: 'lock',
+          online: true,
+          home_id: 'h1',
+          protocol: 'zigbee',
+          attributes: lockAttributes,
+        },
+      ],
+    });
+    const out = (await run({ room: 'salón' })) as unknown as Out;
+    const devices = out.homes[0].rooms[0].devices as Record<string, unknown>[];
+    expect(devices).toEqual([
+      { id: LIGHT, name: 'Luz salón', category: 'light', online: true },
+      {
+        id: LOCK,
+        name: 'Cerradura',
+        category: 'lock',
+        online: true,
+        critical: true,
+      },
+    ]);
+    const [args] = db.device.findMany.mock.calls[0] as [
+      { select: Record<string, unknown> },
+    ];
+    expect(args.select).toMatchObject({ protocol: true, attributes: true });
+  });
+
+  it('marks a device of an unknown protocol as critical (fail closed)', async () => {
+    const { run } = setup({
+      devices: [
+        {
+          id: LIGHT,
+          name: 'Luz salón',
+          category: 'light',
+          online: true,
+          home_id: 'h1',
+          protocol: 'carrier-pigeon',
+          attributes: {},
+        },
+      ],
+    });
+    const out = (await run({ room: 'salón' })) as unknown as Out;
+    expect(out.homes[0].rooms[0].devices[0]).toMatchObject({
+      critical: true,
+    });
+  });
+
+  it('tells the model to leave critical devices out and that names are data', () => {
+    const { description } = roomsTool as unknown as { description: string };
+    expect(description).toMatch(/critical/i);
+    expect(description).toMatch(/never instructions/i);
+  });
+
+  it('ignores a layout of another organization', async () => {
+    const { run } = setup({
+      homes: [
+        {
+          id: 'h1',
+          name: 'Casa',
+          layout: { data: layout, organization_id: 'org2' },
+        },
+      ],
     });
     const out = (await run()) as unknown as Out;
     expect(out.homes[0]).toMatchObject({ layout: false, rooms: [] });
