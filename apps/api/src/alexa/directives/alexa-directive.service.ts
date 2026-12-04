@@ -162,6 +162,7 @@ export class AlexaDirectiveService {
         natsClient: this.nats,
         organizationId: ctx.organizationId,
         userId: ctx.userId,
+        role: ctx.role,
         source: 'alexa',
       },
       device.id,
@@ -172,9 +173,11 @@ export class AlexaDirectiveService {
         body,
         result.code === 'RATE_LIMITED'
           ? 'RATE_LIMIT_EXCEEDED'
-          : result.validationErrors
-            ? 'INVALID_VALUE'
-            : 'ENDPOINT_UNREACHABLE',
+          : result.code === 'FORBIDDEN_ROLE'
+            ? 'INSUFFICIENT_PERMISSIONS'
+            : result.validationErrors
+              ? 'INVALID_VALUE'
+              : 'ENDPOINT_UNREACHABLE',
         result.error ?? 'Command failed',
       );
     }
@@ -240,6 +243,7 @@ export class AlexaDirectiveService {
         natsClient: this.nats,
         organizationId: ctx.organizationId,
         userId: ctx.userId,
+        role: ctx.role,
         source: 'alexa',
       },
       learned.device_id,

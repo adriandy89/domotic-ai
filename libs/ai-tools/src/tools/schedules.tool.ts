@@ -1,3 +1,4 @@
+import { automationRoleError } from './role-guard';
 import { DbService } from '@app/db';
 import {
   SCHEDULES_PATTERNS,
@@ -238,6 +239,10 @@ export const createScheduleTool = createTool({
   inputSchema: createScheduleInput,
 
   execute: async (inputData, context) => {
+    const roleError = automationRoleError(
+      context?.requestContext?.get('userRole'),
+    );
+    if (roleError) return roleError;
     const userId: string | undefined = context?.requestContext?.get('userId');
     const organizationId: string | undefined =
       context?.requestContext?.get('organizationId');
@@ -428,6 +433,10 @@ export const toggleScheduleTool = createTool({
   }),
 
   execute: async (inputData, context) => {
+    const roleError = automationRoleError(
+      context?.requestContext?.get('userRole'),
+    );
+    if (roleError) return roleError;
     const userId: string | undefined = context?.requestContext?.get('userId');
     const dbService: DbService | undefined =
       context?.requestContext?.get('dbService');
@@ -475,6 +484,10 @@ export const deleteScheduleTool = createTool({
   }),
 
   execute: async (inputData, context) => {
+    const roleError = automationRoleError(
+      context?.requestContext?.get('userRole'),
+    );
+    if (roleError) return roleError;
     const userId: string | undefined = context?.requestContext?.get('userId');
     const dbService: DbService | undefined =
       context?.requestContext?.get('dbService');

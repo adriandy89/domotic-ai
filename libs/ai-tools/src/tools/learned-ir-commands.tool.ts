@@ -148,7 +148,13 @@ export const sendLearnedIrCommandTool = createTool({
       }
 
       const result = await executeOneCommand(
-        { dbService, natsClient, organizationId, userId },
+        {
+          dbService,
+          natsClient,
+          organizationId,
+          userId,
+          role: context?.requestContext?.get('userRole'),
+        },
         learned.device.id,
         { ir_code_to_send: learned.command },
       );

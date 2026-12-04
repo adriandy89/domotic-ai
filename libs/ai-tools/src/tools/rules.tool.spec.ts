@@ -51,6 +51,7 @@ function makeCtx() {
   const store: Record<string, unknown> = {
     userId: 'u1',
     organizationId: 'org1',
+    userRole: 'MANAGER',
     dbService: db,
   };
   const context = { requestContext: { get: (k: string) => store[k] } };
@@ -267,4 +268,39 @@ describe('create-rule tool — scope', () => {
     );
     expect(db.rule.create).not.toHaveBeenCalled();
   });
+});
+
+describe('rule tools — role', () => {
+  it.each(['USER', 'GUEST', undefined])(
+    'refuses to create a rule for role %s (REST needs MANAGER)',
+    async (role) => {
+      const { db } = makeCtx();
+      const store: Record<string, unknown> = {
+        userId: 'u1',
+        organizationId: 'org1',
+        userRole: role,
+        dbService: db,
+      };
+      const context = { requestContext: { get: (k: string) => store[k] } };
+      const res = await run(
+        {
+          name: 'Motion alert',
+          homeId: '11111111-1111-1111-1111-111111111111',
+          conditions: [
+            {
+              deviceId: '22222222-2222-2222-2222-222222222222',
+              attribute: 'occupancy',
+              operation: Operation.EQ,
+              value: true,
+            },
+          ],
+          results: [notifyResult],
+        },
+        context,
+      );
+      expect(res).toMatchObject({ success: false });
+      expect(db.userHome.findUnique).not.toHaveBeenCalled();
+      expect(db.rule.create).not.toHaveBeenCalled();
+    },
+  );
 });

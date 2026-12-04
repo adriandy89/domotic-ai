@@ -1,3 +1,4 @@
+import { automationRoleError } from './role-guard';
 import { DbService } from '@app/db';
 import {
   getAdapter,
@@ -376,6 +377,10 @@ export const createRuleTool = createTool({
   inputSchema: createRuleInput,
 
   execute: async (inputData, context) => {
+    const roleError = automationRoleError(
+      context?.requestContext?.get('userRole'),
+    );
+    if (roleError) return roleError;
     const userId: string | undefined = context?.requestContext?.get('userId');
     const organizationId: string | undefined =
       context?.requestContext?.get('organizationId');
@@ -671,6 +676,10 @@ export const toggleRuleTool = createTool({
   }),
 
   execute: async (inputData, context) => {
+    const roleError = automationRoleError(
+      context?.requestContext?.get('userRole'),
+    );
+    if (roleError) return roleError;
     const userId: string | undefined = context?.requestContext?.get('userId');
     const dbService: DbService | undefined =
       context?.requestContext?.get('dbService');
@@ -709,6 +718,10 @@ export const deleteRuleTool = createTool({
   }),
 
   execute: async (inputData, context) => {
+    const roleError = automationRoleError(
+      context?.requestContext?.get('userRole'),
+    );
+    if (roleError) return roleError;
     const userId: string | undefined = context?.requestContext?.get('userId');
     const dbService: DbService | undefined =
       context?.requestContext?.get('dbService');

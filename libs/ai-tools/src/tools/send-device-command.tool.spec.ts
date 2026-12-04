@@ -92,3 +92,61 @@ describe('executeOneCommand', () => {
     expect(sendMessage).not.toHaveBeenCalled();
   });
 });
+
+describe('executeOneCommand role check (locks and sirens)', () => {
+  const doorLock = {
+    ...lamp,
+    id: 'd2',
+    unique_id: '0xlock',
+    name: 'Front door',
+    attributes: {
+      definition: {
+        exposes: [
+          {
+            type: 'lock',
+            features: [
+              {
+                type: 'binary',
+                name: 'state',
+                property: 'state',
+                access: 7,
+                value_on: 'LOCK',
+                value_off: 'UNLOCK',
+              },
+            ],
+          },
+        ],
+      },
+    },
+  };
+
+  it.each(['USER', 'GUEST', undefined])(
+    'refuses to unlock for role %s, publishing nothing',
+    async (role) => {
+      const { deps, sendMessage } = setup(doorLock);
+      const result = await executeOneCommand({ ...deps, role }, 'd2', {
+        state: 'UNLOCK',
+      });
+      expect(result).toMatchObject({ success: false, code: 'FORBIDDEN_ROLE' });
+      expect(sendMessage).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each(['MANAGER', 'ADMIN'])('lets a %s unlock', async (role) => {
+    const { deps, sendMessage } = setup(doorLock);
+    const result = await executeOneCommand({ ...deps, role }, 'd2', {
+      state: 'UNLOCK',
+    });
+    expect(result.success).toBe(true);
+    expect(sendMessage).toHaveBeenCalled();
+  });
+
+  it('still lets a USER switch a light', async () => {
+    const { deps, sendMessage } = setup(lamp);
+    const result = await executeOneCommand({ ...deps, role: 'USER' }, 'd1', {
+      state: 'ON',
+    });
+    expect(result.success).toBe(true);
+    expect(sendMessage).toHaveBeenCalled();
+  });
+});
