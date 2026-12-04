@@ -46,7 +46,35 @@ describe('critical actions', () => {
     expect(
       criticalCommandKeys({ state: 'ON', brightness: 10 }, [light, brightness]),
     ).toEqual([]);
-    expect(criticalCommandKeys({ unknown: 1 }, [lock])).toEqual([]);
+    expect(criticalCommandKeys({ unknown: 1 }, [light])).toEqual([]);
+  });
+
+  it.each([
+    [
+      'raw cluster write',
+      { write: { cluster: 'closuresDoorLock', payload: {} } },
+    ],
+    ['raw read', { read: { cluster: 'closuresDoorLock', attributes: [] } }],
+    ['an endpoint state', { state_left: 'UNLOCK' }],
+    ['an empty endpoint suffix', { state_: 'UNLOCK' }],
+    ['an effect', { effect: 'blink' }],
+  ])(
+    'treats %s on a lock or siren as critical (meta-controls bypass the action)',
+    (_, command) => {
+      expect(criticalCommandKeys(command, [lock])).toEqual(
+        Object.keys(command),
+      );
+    },
+  );
+
+  it('keeps declared non-critical actions of a critical device open', () => {
+    const battery = { property: 'auto_relock', type: 'binary' };
+    expect(
+      criticalCommandKeys({ auto_relock: true, state: 'LOCK' }, [
+        lock,
+        battery,
+      ]),
+    ).toEqual(['state']);
   });
 
   it('lets only MANAGER and ADMIN run them (fails closed)', () => {

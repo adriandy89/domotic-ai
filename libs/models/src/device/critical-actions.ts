@@ -27,14 +27,20 @@ export function mayRunCriticalActions(role: unknown): boolean {
 }
 
 /**
- * The command keys that reach a critical action of the device. A key without
- * a matching action is left to validation.
+ * The command keys that reach a critical action of the device. On a device
+ * with any critical action, a key that is not one of its declared
+ * non-critical actions counts as critical too: validation lets meta-controls
+ * through (`write`/`read` raw cluster access, `state_<endpoint>`, `effect`…)
+ * that can unlock or silence the device without naming its action.
  */
 export function criticalCommandKeys(
   command: Record<string, unknown>,
   actions: DeviceAction[],
 ): string[] {
-  return Object.keys(command).filter((key) =>
-    actions.some((a) => a.property === key && isCriticalAction(a)),
-  );
+  const hasCritical = actions.some(isCriticalAction);
+  return Object.keys(command).filter((key) => {
+    const action = actions.find((a) => a.property === key);
+    if (!action) return hasCritical;
+    return isCriticalAction(action);
+  });
 }

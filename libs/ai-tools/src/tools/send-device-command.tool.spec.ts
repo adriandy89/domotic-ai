@@ -141,6 +141,28 @@ describe('executeOneCommand role check (locks and sirens)', () => {
     expect(sendMessage).toHaveBeenCalled();
   });
 
+  it.each([
+    [{ state_: 'UNLOCK' }],
+    [{ state_left: 'UNLOCK' }],
+    [
+      {
+        write: { cluster: 'closuresDoorLock', payload: { autoRelockTime: 0 } },
+      },
+    ],
+  ])(
+    'refuses a USER the meta-controls that reach the lock: %j',
+    async (command) => {
+      const { deps, sendMessage } = setup(doorLock);
+      const result = await executeOneCommand(
+        { ...deps, role: 'USER' },
+        'd2',
+        command,
+      );
+      expect(result).toMatchObject({ success: false, code: 'FORBIDDEN_ROLE' });
+      expect(sendMessage).not.toHaveBeenCalled();
+    },
+  );
+
   it('still lets a USER switch a light', async () => {
     const { deps, sendMessage } = setup(lamp);
     const result = await executeOneCommand({ ...deps, role: 'USER' }, 'd1', {
