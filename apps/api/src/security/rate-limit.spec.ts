@@ -21,6 +21,7 @@ import { AlexaDirectiveController } from '../alexa/directives/alexa-directive.co
 import { AlexaOAuthController } from '../alexa/oauth/alexa-oauth.controller';
 import { OAuthCallbackFilter } from '../auth/oauth-callback.filter';
 import { DeviceController } from '../device/device.controller';
+import { HomeLayoutController } from '../home-layout/home-layout.controller';
 import { EdgeController } from '../edge/edge.controller';
 import { TelegramController } from '../notification/telegram.controller';
 import { PricingController } from '../pricing/pricing.controller';
@@ -351,6 +352,37 @@ describe('AppThrottlerGuard on the real routes', () => {
       120,
       0,
       'default',
+    );
+  });
+
+  it.each<[string, string, number]>([
+    ['saves', 'put', 20],
+    ['deletes', 'remove', 10],
+    ['reads an old version of', 'revision', 60],
+  ])(
+    'counts what %s the 3D layout per user (%s, %i a minute)',
+    async (_, method, limit) => {
+      const { guard, increment } = await makeGuard();
+      await guard.canActivate(route(HomeLayoutController, method));
+      expect(increment).toHaveBeenCalledWith(
+        expect.any(String),
+        60_000,
+        limit,
+        0,
+        'default',
+      );
+    },
+  );
+
+  it('keeps layout saves to a few in a row (autosave, double clicks)', async () => {
+    const { guard, increment } = await makeGuard();
+    await guard.canActivate(route(HomeLayoutController, 'put'));
+    expect(increment).toHaveBeenCalledWith(
+      expect.any(String),
+      10_000,
+      5,
+      0,
+      'burst',
     );
   });
 });
