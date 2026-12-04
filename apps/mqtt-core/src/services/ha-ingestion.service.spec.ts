@@ -27,6 +27,7 @@ const REST = ['device', 'tv1', 'config'];
 function makeService(opts: {
   edgeEnabled: boolean;
   existingAttributes: unknown;
+  existingHomeId?: string;
 }) {
   const db = {
     home: {
@@ -40,6 +41,7 @@ function makeService(opts: {
       findUnique: jest.fn().mockResolvedValue({
         id: 'dev1',
         attributes: opts.existingAttributes,
+        home_id: opts.existingHomeId ?? 'h1',
       }) as AnyMock,
       update: jest.fn().mockResolvedValue({}) as AnyMock,
       create: jest.fn() as AnyMock,
@@ -47,7 +49,7 @@ function makeService(opts: {
   };
   const homeRegistry = {};
   const deviceRegistry = { hasDeviceQuota: jest.fn().mockResolvedValue(true) };
-  const sensorIngestion = {};
+  const sensorIngestion = { ingestSensorData: jest.fn().mockResolvedValue(undefined) };
   const edgeBundlePublisher = { publish: jest.fn().mockResolvedValue(undefined) as AnyMock };
 
   const service = new HaIngestionService(
@@ -120,5 +122,51 @@ describe('HaIngestionService — edge bundle republish on discovery change (F2)'
     await service.handleHaDiscovery('home-1', REST, Buffer.from(JSON.stringify(TV_DISCOVERY)));
     jest.advanceTimersByTime(10_000);
     expect(edgeBundlePublisher.publish).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('HaIngestionService — discovery confined to its home', () => {
+  const withPower = (power: Record<string, unknown>) => ({
+    ...TV_DISCOVERY,
+    cmps: { power: { ...TV_DISCOVERY.cmps.power, ...power } },
+  });
+
+  it.each([
+    ['a command topic in another home', { cmd_t: 'home/id/home-2/zigbee/Front Door/set' }],
+    ['a wildcard command topic', { cmd_t: 'home/id/home-1/#' }],
+    ['a state topic in another home', { stat_t: 'home/id/home-2/zigbee/door/state' }],
+  ])('ignores a config with %s', async (_, power) => {
+    const { service, db } = makeService({ edgeEnabled: false, existingAttributes: staleAttrs });
+    await service.handleHaDiscovery('home-1', REST, Buffer.from(JSON.stringify(withPower(power))));
+    expect(db.home.findUnique).not.toHaveBeenCalled();
+    expect(db.device.update).not.toHaveBeenCalled();
+    expect(db.device.create).not.toHaveBeenCalled();
+  });
+
+  it('never overwrites a device of another home with the same unique_id', async () => {
+    const { service, db } = makeService({
+      edgeEnabled: false,
+      existingAttributes: staleAttrs,
+      existingHomeId: 'h2',
+    });
+    await service.handleHaDiscovery('home-1', REST, Buffer.from(JSON.stringify(TV_DISCOVERY)));
+    expect(db.device.update).not.toHaveBeenCalled();
+  });
+
+  it('takes a state topic only from the home that declared it', async () => {
+    const { service, db } = makeService({ edgeEnabled: false, existingAttributes: staleAttrs });
+    const perEntity = withPower({ stat_t: '~/power/state' });
+    await service.handleHaDiscovery('home-1', REST, Buffer.from(JSON.stringify(perEntity)));
+    db.device.findUnique.mockClear();
+
+    // Same topic string delivered as another home's message: not this device.
+    await service.handleHaState('home/id/home-1/wifi/tv1/power/state', 'home-2', Buffer.from('ON'));
+    expect(db.device.findUnique).not.toHaveBeenCalled();
+
+    // From its own home it resolves to the device.
+    await service.handleHaState('home/id/home-1/wifi/tv1/power/state', 'home-1', Buffer.from('ON'));
+    expect(db.device.findUnique).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { id: 'dev1' } }),
+    );
   });
 });
