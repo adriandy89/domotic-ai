@@ -71,10 +71,11 @@ export function PlanTab({ home, onOpen3D }: PlanTabProps) {
   };
 
   return (
-    <div className="space-y-3">
+    <div className="flex flex-col gap-3 lg:min-h-0 lg:flex-1">
       {hasLayout && (
         <SegmentedControl
           size="sm"
+          className="self-start"
           aria-label={t('map.source.label')}
           value={source}
           onValueChange={choose}
@@ -92,11 +93,14 @@ export function PlanTab({ home, onOpen3D }: PlanTabProps) {
           ]}
         />
       )}
-      {source === 'layout' && doc ? (
-        <DerivedPlan home={home} doc={doc} onOpen3D={onOpen3D} />
-      ) : (
-        <HomeMap home={home} />
-      )}
+      {/* Fills what is left of the page (from lg up). */}
+      <div className="flex flex-col lg:min-h-0 lg:flex-1">
+        {source === 'layout' && doc ? (
+          <DerivedPlan home={home} doc={doc} onOpen3D={onOpen3D} />
+        ) : (
+          <HomeMap home={home} />
+        )}
+      </div>
     </div>
   );
 }

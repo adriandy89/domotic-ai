@@ -21,8 +21,10 @@ interface SidePanelLayoutProps {
 /**
  * A home view with its side panel on the right. From `lg` up, a handle on
  * the panel's edge folds it to a thin rail so the view takes the width;
- * the choice is remembered on this device. Below `lg` the panel sits under
- * the view and never folds.
+ * the choice is remembered on this device. Also from `lg` up, the layout
+ * fills its (flex column) parent: the view takes the height left and the
+ * panel scrolls inside it. Below `lg` the panel sits under the view and
+ * never folds.
  */
 export function SidePanelLayout({
   children,
@@ -42,14 +44,14 @@ export function SidePanelLayout({
   return (
     <div
       className={cn(
-        'grid gap-4',
+        'grid gap-4 lg:min-h-0 lg:flex-1 lg:grid-rows-[minmax(0,1fr)]',
         collapsed
           ? 'lg:grid-cols-[minmax(0,1fr)_2.5rem]'
           : 'lg:grid-cols-[minmax(0,1fr)_20rem] xl:grid-cols-[minmax(0,1fr)_24rem]',
       )}
     >
       {children}
-      <div className="relative h-fit lg:sticky lg:top-4">
+      <div className="relative lg:h-full lg:min-h-0">
         {/* One button in both states, so focus stays on it. */}
         <Tooltip content={label} side="left">
           <button
@@ -79,7 +81,10 @@ export function SidePanelLayout({
           id={panelId}
           ref={panelRef}
           className={cn(
-            'rounded-xl border border-border bg-card/40 p-3 lg:max-h-[calc(100dvh-8rem)] lg:overflow-y-auto',
+            // Positioned, so what is absolute inside (sr-only labels…)
+            // scrolls with it instead of stretching the page. Room at the
+            // end: the floating chat button never hides the last row.
+            'relative rounded-xl border border-border bg-card/40 p-3 lg:h-full lg:overflow-y-auto lg:pb-20',
             collapsed && 'lg:hidden',
           )}
         >

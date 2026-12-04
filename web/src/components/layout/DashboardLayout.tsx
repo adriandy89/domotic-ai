@@ -236,11 +236,14 @@ export default function DashboardLayout() {
           </div>
         )}
 
+        {/* --page-fill-h: the height a page may fill without scrolling,
+            from lg up (no mobile bars there): the window minus this
+            padding. */}
         <div
           className={
             immersive
-              ? 'p-3 sm:p-4'
-              : 'mx-auto max-w-[1600px] p-4 pb-28 sm:p-6 md:p-8 md:pb-8'
+              ? 'p-3 sm:p-4 [--page-fill-h:calc(100vh-2rem)]'
+              : 'mx-auto max-w-[1600px] p-4 pb-28 sm:p-6 md:p-8 md:pb-8 [--page-fill-h:calc(100vh-4rem)]'
           }
         >
           <ErrorBoundary resetKey={location.pathname}>

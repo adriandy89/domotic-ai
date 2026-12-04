@@ -84,6 +84,7 @@ the device's details straight from the list.
 
   The rings sit behind the marker's badge. With reduced motion they only
   fade, without moving.
+
 - **Details button:** every row ends with a `›` button that opens the
   device's details in the panel. Placed or not, and also in the 3D room card.
   Its label is "Ver los detalles de {name}" and its tooltip says "Detalles".
@@ -103,3 +104,43 @@ the device's details straight from the list.
     - the 3D room card round trip;
     - reduced motion uses `locate-fade`;
   - `make verify` green; ESLint still at 126 problems.
+
+## Addendum: full screen that fits the screen (2026-12-04)
+
+Asked by the user with screenshots of the 3D view in full screen. The house
+overflowed the screen, with the panel open and folded alike, and the title
+row took room for nothing. In the user's words: "quitar el nombre de la casa
+y la navegación para ahorrar espacio arriba", "el área donde se muestra la
+casa debe ajustarse al alto de la pantalla siempre con lista compacta o
+extendida", and "piensa cómo mejorar la experiencia de usuario".
+
+- **A compact top in full screen:**
+  - The back arrow, the home's name and its description hide.
+  - The exit button moves to the right of the Plan / 3D tabs, so both sit on
+    one row.
+  - Leaving the page still ends full screen; the page owns that now, not the
+    button, which moves between rows.
+- **The view fits the screen height** from `lg` up, in full screen and out
+  of it, with the panel open or folded:
+  - **The page:** it takes the window's height minus the layout's padding;
+    the tabs' content takes what is left.
+  - **3D:** the canvas grows to fill the space under its toolbars, at least
+    20 rem; the camera already re-frames the house when the canvas changes
+    size.
+  - **Plans:** the image plan (5:3) and the plan drawn from 3D keep their
+    proportions. Each fits inside the space, the largest that fits, centred
+    (CSS container units).
+  - **The side panel:** it takes the full height beside the view and
+    scrolls inside, with room at its end so the chat button never hides its
+    last row.
+  - **Small screens:** below `lg` nothing changes. The view keeps its
+    proportions and the panel sits under it.
+- **Kept on purpose:** the floating AI chat stays in full screen. Talking to
+  the home while looking at it is a use of full screen.
+- **Acceptance:** harness screenshots at 1920×1080 and 1366×768, 3D and both
+  plans, panel open and folded, in and out of full screen:
+  - the page never scrolls;
+  - the canvas ends above the window's bottom;
+  - the top row in full screen holds only the tabs and the exit button.
+
+  Plus `make verify` green and no new ESLint problems.
