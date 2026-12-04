@@ -1,100 +1,128 @@
-import type { Device } from '../../store/useDevicesStore';
+import { AlertTriangle, BatteryLow, WifiOff } from 'lucide-react';
+import * as React from 'react';
+import { getDeviceIcon } from '../../lib/device-capabilities';
+import type { MarkerState } from '../../lib/map-markers';
 import { cn } from '../../lib/utils';
-import { BatteryLow, WifiOff } from 'lucide-react';
+import type { Device } from '../../store/useDevicesStore';
 import DeviceImage from '../device/DeviceImage';
 
-interface DeviceMarkerProps {
+interface DeviceMarkerProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
   device: Device;
-  data?: Record<string, any> | undefined;
-  /** Accepted for call-site compatibility (HomeMap passes it); not used for status. */
-  timestamp?: string;
-  onClick: (e: React.MouseEvent) => void;
-  onContextMenu: (e: React.MouseEvent) => void;
-  onMouseDown?: (e: React.MouseEvent) => void;
-  isSelected?: boolean;
+  state: MarkerState;
+  /** Accessible name: device name and what its state means. */
+  label: string;
+  /** Live value under the icon ("21.6 °C", "Open"). */
+  chip: string | null;
+  showName: boolean;
+  selected: boolean;
+  editing: boolean;
+  dragging?: boolean;
 }
 
-export function DeviceMarker({
-  device,
-  data,
-  onClick,
-  onContextMenu,
-  onMouseDown,
-  isSelected,
-}: DeviceMarkerProps) {
-  // Battery Alert Logic (from old frontend)
-  // Shows if battery < 20 OR battery_low === true
-  const batteryAlert =
-    (!isNaN(data?.battery) && data?.battery < 20) || data?.battery_low === true;
-
-  // Connection status from the real `online` field (HA availability in real time +
-  // init staleness sweep), not a last_seen heuristic. `undefined` = assume connected.
-  const offline = device.online === false;
-
-  // Alert Status Logic (from old frontend)
-  // Shows if any critical sensor state is triggered
-  const alertStatus =
-    data?.contact === false ||
-    data?.vibration === true ||
-    data?.occupancy === true ||
-    data?.presence === true ||
-    data?.smoke === true ||
-    data?.water_leak === true;
-
+/**
+ * A device on the floor plan: its picture in a round badge with a halo for
+ * its state (on: warm glow, danger: pulsing red, open: amber, offline:
+ * dimmed) and a chip with its live value. A real button, so it can take a
+ * popover trigger, focus and keyboard moves.
+ */
+export const DeviceMarker = React.forwardRef<
+  HTMLButtonElement,
+  DeviceMarkerProps
+>(function DeviceMarker(
+  {
+    device,
+    state,
+    label,
+    chip,
+    showName,
+    selected,
+    editing,
+    dragging,
+    className,
+    ...props
+  },
+  ref,
+) {
+  const name = device.name || device.unique_id;
   return (
-    <div
-      title={`${device.name} - ${device.model}`}
+    <button
+      ref={ref}
+      type="button"
+      aria-label={label}
       className={cn(
-        'absolute transform -translate-x-1/2 -translate-y-1/2 cursor-pointer group flex flex-col items-center',
-        isSelected && 'z-30',
+        'group flex flex-col items-center gap-1 rounded-full outline-none',
+        editing ? 'cursor-grab touch-none' : 'cursor-pointer',
+        dragging && 'cursor-grabbing',
+        className,
       )}
-      style={{
-        left: `${device.x}%`,
-        top: `${device.y}%`,
-        zIndex: isSelected ? 30 : 10,
-      }}
-      onClick={onClick}
-      onContextMenu={onContextMenu}
-      onMouseDown={onMouseDown}
+      {...props}
     >
-      <div
+      <span
         className={cn(
-          'relative rounded-full bg-slate-400 border border-gray-300 bg-opacity-90 p-0.5',
-          'transition-transform hover:scale-110 active:scale-95',
+          'relative flex h-11 w-11 items-center justify-center rounded-full border border-border bg-card shadow-md transition-[transform,box-shadow]',
+          'group-hover:scale-105 group-focus-visible:ring-2 group-focus-visible:ring-ring group-focus-visible:ring-offset-2 group-focus-visible:ring-offset-background',
+          state.toggle === true && 'bg-warning/15 ring-4 ring-warning/40',
+          state.alert === 'warning' && 'ring-4 ring-warning/70',
+          state.alert === 'danger' &&
+            'ring-4 ring-destructive/70 motion-safe:animate-pulse',
+          state.offline && 'opacity-60 grayscale',
+          selected &&
+            'ring-2 ring-primary ring-offset-2 ring-offset-background',
+          dragging && 'scale-110 shadow-lg',
         )}
-        style={{
-          boxShadow: alertStatus
-            ? '0 0 10px rgba(250, 0, 0, 0.9)'
-            : '0 0 15px rgba(0, 84, 233, 0.8)',
-        }}
       >
-        {/* Alert Status Icon - Top Right (!) */}
-        {alertStatus && (
-          <div className="absolute top-[-5px] right-[-5px] bg-orange-400 text-white rounded-full w-5 h-5 flex items-center justify-center text-xs font-bold animate-pulse">
-            !
-          </div>
-        )}
-
-        {/* Battery Alert - Top Left */}
-        {batteryAlert && (
-          <div className="absolute top-[-5px] left-[-5px] bg-orange-400 text-white rounded-full w-5 h-5 flex items-center justify-center text-xs font-bold animate-pulse">
-            <BatteryLow size={16} />
-          </div>
-        )}
-
-        {/* Offline indicator - Bottom Center */}
-        {offline && (
-          <div className="absolute bottom-[-15px] left-1/2 transform -translate-x-1/2 bg-red-400 text-white rounded-full w-5 h-5 flex items-center justify-center text-xs font-bold animate-bounce">
-            <WifiOff size={16} />
-          </div>
-        )}
-
         <DeviceImage
           device={device}
-          className="h-10 w-10"
-          iconClassName="w-5 h-5"
+          className="h-9 w-9 rounded-full"
+          iconClassName="h-5 w-5"
+          FallbackIcon={getDeviceIcon(device)}
         />
-      </div>
-    </div>
+        {state.alert && (
+          <span
+            className={cn(
+              'absolute -right-1 -top-1 flex h-5 w-5 items-center justify-center rounded-full shadow',
+              state.alert === 'danger'
+                ? 'bg-destructive text-destructive-foreground'
+                : 'bg-warning text-warning-foreground',
+            )}
+            aria-hidden="true"
+          >
+            <AlertTriangle className="h-3 w-3" />
+          </span>
+        )}
+        {state.lowBattery && (
+          <span
+            className="absolute -left-1 -top-1 flex h-5 w-5 items-center justify-center rounded-full bg-warning text-warning-foreground shadow"
+            aria-hidden="true"
+          >
+            <BatteryLow className="h-3 w-3" />
+          </span>
+        )}
+        {state.offline && (
+          <span
+            className="absolute -bottom-1 -right-1 flex h-5 w-5 items-center justify-center rounded-full bg-muted text-muted-foreground shadow"
+            aria-hidden="true"
+          >
+            <WifiOff className="h-3 w-3" />
+          </span>
+        )}
+      </span>
+      {chip && (
+        <span
+          className="rounded-full border border-border bg-popover/90 px-1.5 py-0.5 text-xs font-semibold tabular-nums leading-none text-foreground shadow-sm"
+          aria-hidden="true"
+        >
+          {chip}
+        </span>
+      )}
+      {showName && (
+        <span
+          className="max-w-[9rem] truncate rounded bg-background/85 px-1 text-xs font-medium text-foreground shadow-sm"
+          aria-hidden="true"
+        >
+          {name}
+        </span>
+      )}
+    </button>
   );
-}
+});

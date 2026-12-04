@@ -4,6 +4,7 @@ import {
   comfortLevel,
   comfortRange,
   greetingPeriod,
+  homeSummary,
   lowBatteryDevices,
   recentlyActiveCount,
   securityIssues,
@@ -225,5 +226,34 @@ describe('recentlyActiveCount', () => {
     };
     expect(recentlyActiveCount(data, now)).toBe(1);
     expect(recentlyActiveCount(data, now, 30 * 60_000)).toBe(2);
+  });
+});
+
+describe('homeSummary', () => {
+  it('counts devices online and alerts, and averages temperatures', () => {
+    const door = zigbeeDevice('door', [bin('contact', false, true)]);
+    const t1 = zigbeeDevice('t1', [num('temperature', '°C')]);
+    const t2 = zigbeeDevice('t2', [num('temperature', '°C')], {
+      online: false,
+    });
+    expect(
+      homeSummary(
+        [door, t1, t2],
+        dataOf({
+          door: { contact: false },
+          t1: { temperature: 20 },
+          t2: { temperature: 23 },
+        }),
+      ),
+    ).toEqual({ total: 3, online: 2, alerts: 1, temperature: 21.5 });
+  });
+
+  it('has no temperature without readings', () => {
+    expect(homeSummary([], {})).toEqual({
+      total: 0,
+      online: 0,
+      alerts: 0,
+      temperature: null,
+    });
   });
 });

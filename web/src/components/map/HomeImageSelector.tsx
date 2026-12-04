@@ -1,18 +1,19 @@
-import { useState, useEffect } from 'react';
+import { Check, ImageOff, Loader2 } from 'lucide-react';
+import { useEffect, useId, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { api } from '../../lib/api';
+import { cn } from '../../lib/utils';
+import { useHomesStore } from '../../store/useHomesStore';
+import { Button } from '../ui/button';
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
-  DialogFooter,
-  DialogDescription,
 } from '../ui/dialog';
-import { Button } from '../ui/button';
 import { Input } from '../ui/input';
-import { Loader2, Check } from 'lucide-react';
-import { api } from '../../lib/api';
-import { useHomesStore } from '../../store/useHomesStore';
-import { cn } from '../../lib/utils';
 
 interface HomeImageSelectorProps {
   homeId: string;
@@ -22,11 +23,21 @@ interface HomeImageSelectorProps {
   onImageChange: (newImage: string) => void;
 }
 
-// Predefined home floor plan images
-const PREDEFINED_IMAGES = Array.from({ length: 19 }, (_, i) => ({
-  url: `/homes/home-${i + 1}.jpg`,
-  name: `Floor Plan ${i + 1}`,
-}));
+/** The floor plans bundled in `public/homes/`. */
+const PREDEFINED_IMAGES = Array.from(
+  { length: 19 },
+  (_, i) => `/homes/home-${i + 1}.jpg`,
+);
+
+/** Own images must be web URLs; anything else is refused. */
+const isWebUrl = (value: string) => {
+  try {
+    const url = new URL(value);
+    return url.protocol === 'https:' || url.protocol === 'http:';
+  } catch {
+    return false;
+  }
+};
 
 export function HomeImageSelector({
   homeId,
@@ -35,165 +46,180 @@ export function HomeImageSelector({
   onClose,
   onImageChange,
 }: HomeImageSelectorProps) {
+  const { t } = useTranslation();
   const { updateHome } = useHomesStore();
-  const [selectedImage, setSelectedImage] = useState(PREDEFINED_IMAGES[0].url);
+  const urlId = useId();
+  const [selectedImage, setSelectedImage] = useState(PREDEFINED_IMAGES[0]);
   const [customImageUrl, setCustomImageUrl] = useState('');
+  const [previewFailed, setPreviewFailed] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // Initialize with current image
+  // Start from the home's current image each time the dialog opens.
   useEffect(() => {
-    if (currentImage) {
-      if (currentImage.startsWith('http')) {
-        setCustomImageUrl(currentImage);
-        setSelectedImage('');
-      } else {
-        setSelectedImage(currentImage);
-        setCustomImageUrl('');
-      }
+    if (!isOpen) return;
+    setError(null);
+    setPreviewFailed(false);
+    if (currentImage && !PREDEFINED_IMAGES.includes(currentImage)) {
+      setCustomImageUrl(currentImage);
+      setSelectedImage('');
     } else {
-      setSelectedImage(PREDEFINED_IMAGES[0].url);
+      setSelectedImage(currentImage ?? PREDEFINED_IMAGES[0]);
       setCustomImageUrl('');
     }
   }, [currentImage, isOpen]);
 
-  const handleCustomUrlChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const url = e.target.value;
-    setCustomImageUrl(url);
-    if (url) {
-      setSelectedImage(''); // Clear predefined selection when custom URL is entered
-    }
-  };
-
-  const handlePredefinedSelect = (url: string) => {
-    setSelectedImage(url);
-    setCustomImageUrl(''); // Clear custom URL when predefined is selected
-  };
+  const custom = customImageUrl.trim();
+  const previewImage = custom || selectedImage;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const imageToSave = customImageUrl || selectedImage;
-
-    if (!imageToSave) {
-      setError('Please select an image or enter a URL');
+    if (!previewImage) {
+      setError(t('map.image.required'));
       return;
     }
-
+    if (custom && !isWebUrl(custom)) {
+      setError(t('map.image.invalidUrl'));
+      return;
+    }
     setSaving(true);
     setError(null);
-
     try {
-      // Update home image via API
       const response = await api.put(`/homes/${homeId}`, {
-        image: imageToSave,
+        image: previewImage,
       });
-
       if (response.data) {
-        // Update local store
-        updateHome(homeId, { image: imageToSave });
-        onImageChange(imageToSave);
+        updateHome(homeId, { image: previewImage });
+        onImageChange(previewImage);
         onClose();
       }
     } catch (err) {
       console.error('Failed to update home image', err);
-      setError('Failed to save image. Please try again.');
+      setError(t('map.image.saveFailed'));
     } finally {
       setSaving(false);
     }
   };
 
-  const previewImage = customImageUrl || selectedImage;
-
   return (
-    <Dialog open={isOpen} onOpenChange={onClose}>
-      <DialogContent className="sm:max-w-[600px] max-h-[90vh] overflow-hidden flex flex-col">
+    <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
+      <DialogContent className="flex max-h-[90vh] flex-col overflow-hidden sm:max-w-[720px]">
         <DialogHeader>
-          <DialogTitle>Select Floor Plan</DialogTitle>
-          <DialogDescription>
-            Choose a predefined floor plan or enter a custom image URL.
-          </DialogDescription>
+          <DialogTitle>{t('map.image.title')}</DialogTitle>
+          <DialogDescription>{t('map.image.description')}</DialogDescription>
         </DialogHeader>
 
         <form
           onSubmit={handleSubmit}
-          className="flex flex-col gap-3 flex-1 overflow-hidden"
+          className="flex flex-1 flex-col gap-3 overflow-hidden"
         >
-          {/* Image Preview - smaller on mobile */}
-          <div className="relative w-full h-28 sm:h-40 bg-card/40 rounded-xl overflow-hidden border border-border flex-shrink-0">
-            {previewImage ? (
+          <div className="relative aspect-[5/3] max-h-48 w-full shrink-0 overflow-hidden rounded-xl border border-border bg-muted/30 sm:max-h-56">
+            {previewImage && !previewFailed ? (
               <img
+                key={previewImage}
                 src={previewImage}
-                alt="Floor Plan Preview"
-                className="w-full h-full object-contain"
-                onError={(e) => {
-                  e.currentTarget.src = '';
-                  e.currentTarget.alt = 'Failed to load image';
-                }}
+                alt={t('map.image.previewAlt')}
+                className="h-full w-full object-cover"
+                onError={() => setPreviewFailed(true)}
               />
             ) : (
-              <div className="flex items-center justify-center h-full text-muted-foreground text-sm">
-                No image selected
+              <div
+                className="flex h-full flex-col items-center justify-center gap-2 p-4 text-center text-sm text-muted-foreground"
+                role={previewFailed ? 'alert' : undefined}
+              >
+                <ImageOff className="h-6 w-6" aria-hidden="true" />
+                {previewFailed
+                  ? t('map.image.loadFailed')
+                  : t('map.image.noImage')}
               </div>
             )}
           </div>
 
-          {/* Predefined Images Grid - 3 cols on mobile, 4 on desktop */}
-          <div className="flex-1 overflow-y-auto min-h-0">
-            <p className="text-xs sm:text-sm font-medium mb-2">Floor Plans</p>
-            <div className="grid grid-cols-3 sm:grid-cols-4 gap-1.5 sm:gap-2">
-              {PREDEFINED_IMAGES.map((image) => (
-                <button
-                  key={image.url}
-                  type="button"
-                  onClick={() => handlePredefinedSelect(image.url)}
-                  className={cn(
-                    'relative aspect-video rounded-md overflow-hidden border-2 transition-all hover:border-primary/50',
-                    selectedImage === image.url
-                      ? 'border-primary ring-2 ring-primary/30'
-                      : 'border-transparent',
-                  )}
-                >
-                  <img
-                    src={image.url}
-                    alt={image.name}
-                    className="w-full h-full object-cover"
-                  />
-                  {selectedImage === image.url && (
-                    <div className="absolute inset-0 bg-primary/20 flex items-center justify-center">
-                      <Check className="w-4 h-4 sm:w-6 sm:h-6 text-primary" />
-                    </div>
-                  )}
-                </button>
-              ))}
+          <fieldset className="min-h-0 flex-1 overflow-y-auto">
+            <legend className="mb-2 text-sm font-medium text-foreground">
+              {t('map.image.gallery')}
+            </legend>
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+              {PREDEFINED_IMAGES.map((url, i) => {
+                const selected = !custom && selectedImage === url;
+                return (
+                  <button
+                    key={url}
+                    type="button"
+                    aria-pressed={selected}
+                    onClick={() => {
+                      setSelectedImage(url);
+                      setCustomImageUrl('');
+                      setPreviewFailed(false);
+                    }}
+                    className={cn(
+                      'relative aspect-[5/3] overflow-hidden rounded-lg border-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                      selected
+                        ? 'border-primary'
+                        : 'border-transparent hover:border-primary/50',
+                    )}
+                  >
+                    <img
+                      src={url}
+                      alt={t('map.image.option', { n: i + 1 })}
+                      loading="lazy"
+                      className="h-full w-full object-cover"
+                    />
+                    {selected && (
+                      <span className="absolute right-1.5 top-1.5 flex h-6 w-6 items-center justify-center rounded-full bg-primary text-primary-foreground shadow">
+                        <Check className="h-4 w-4" aria-hidden="true" />
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
             </div>
-          </div>
+          </fieldset>
 
-          {/* Custom URL Input */}
-          <div className="flex-shrink-0 space-y-1">
-            <p className="text-xs sm:text-sm font-medium">Or custom URL</p>
+          <div className="shrink-0 space-y-1">
+            <label
+              htmlFor={urlId}
+              className="text-sm font-medium text-foreground"
+            >
+              {t('map.image.customUrl')}
+            </label>
             <Input
+              id={urlId}
               type="url"
-              placeholder="https://example.com/floor-plan.jpg"
+              inputMode="url"
+              placeholder={t('map.image.customPlaceholder')}
               value={customImageUrl}
-              onChange={handleCustomUrlChange}
+              maxLength={512}
+              onChange={(e) => {
+                setCustomImageUrl(e.target.value);
+                setPreviewFailed(false);
+                if (e.target.value) setSelectedImage('');
+              }}
               className="text-sm"
             />
           </div>
 
-          {/* Error Message */}
           {error && (
-            <div className="text-xs text-destructive bg-destructive/10 p-2 rounded flex-shrink-0">
+            <p
+              role="alert"
+              className="shrink-0 rounded bg-destructive/10 p-2 text-xs text-destructive"
+            >
               {error}
-            </div>
+            </p>
           )}
 
-          <DialogFooter className="flex-shrink-0 gap-2 sm:gap-0">
+          <DialogFooter className="shrink-0 gap-2 sm:gap-0">
             <Button type="button" variant="outline" size="sm" onClick={onClose}>
-              Cancel
+              {t('common.cancel')}
             </Button>
-            <Button type="submit" size="sm" disabled={saving}>
-              {saving && <Loader2 className="h-4 w-4 animate-spin mr-2" />}
-              Save
+            <Button type="submit" size="sm" disabled={saving || previewFailed}>
+              {saving && (
+                <Loader2
+                  className="mr-2 h-4 w-4 animate-spin"
+                  aria-hidden="true"
+                />
+              )}
+              {t('common.save')}
             </Button>
           </DialogFooter>
         </form>

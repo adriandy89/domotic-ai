@@ -204,3 +204,49 @@ Done notes:
    - edit toolbar (add, remove, undo, done).
 4. `DeviceMarker` on tokens: halo per state, live value chip, names toggle, `<button aria-label>`, arrow keys in edit mode.
 5. Quick-action popover + detail side panel. Improved image selector. Homes list cards with stats.
+
+Done notes:
+- Pure, tested modules hold the logic:
+  - `lib/map-geometry` — pointer to % through zoom and pan, clamping, zoom
+    around a point, centring, arrow-key nudges;
+  - `lib/optimistic` — per-device optimistic updates where only the newest
+    change may roll back;
+  - `lib/map-markers` — marker state and the placed/unplaced split;
+  - `homeSummary` in `lib/dashboard-summary`;
+  - `lib/plan-permissions`.
+- The coordinate system is unchanged: % of the 5:3 plan with `object-cover`.
+  Zoom is a CSS transform on the content, so saved positions do not move.
+- `PlanViewport` (Pointer Events):
+  - tap, pan once zoomed, pinch (also when a finger starts on a marker);
+  - wheel zoom (the wheel always zooms over the plan);
+  - long-press or right-click to add, and drop from the side list.
+
+  In view mode an unzoomed plan lets the page scroll (`touch-pan-y`).
+- Changes are saved by `usePlanActions`:
+  - each change shows at once and rolls back with a toast if the API refuses
+    it;
+  - a burst of arrow-key nudges is one save and one undo step;
+  - pending nudges are flushed when the page is left.
+- Role gating mirrors the API:
+  - "Edit plan", "Place" and "Remove" are shown to MANAGER/ADMIN
+    (`PUT /devices/position`);
+  - "Change plan" is shown to ADMIN only (`PUT /homes/:id`);
+  - unknown roles get a read-only plan.
+- The place-mode banner floats over the plan, so the plan does not shift
+  under the finger. Taps on its text reach the plan.
+- After a touch long-press, Chrome sends a tap that moved focus away and
+  closed the add menu. A touch `pointerdown` on the plan background is
+  cancelled in edit mode.
+- 3D tab: a `?view=3d` placeholder (`EmptyState`) until the 3D research task.
+- Differences from the plan:
+  - on mobile the side panel stacks under the plan instead of a bottom sheet;
+  - the list has search only, with no category or alert filters;
+  - no separate `HomeViewTabs`: `HomeMapPage` holds the tabs, and the shared
+    layer is `usePlanActions`, `PlanSidePanel` and the map helpers.
+- Open (not in this round):
+  - `PUT /devices/position/:id` checks the organisation and role but not home
+    membership (pre-existing, the same as the command endpoint).
+  - Quick commands from the marker popover are not hidden from USER/GUEST.
+    Like the Devices page, the API refuses them.
+  - Pinch does not start from a marker in edit mode, because there a finger
+    on a marker drags it.

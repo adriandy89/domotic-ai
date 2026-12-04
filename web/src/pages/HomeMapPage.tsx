@@ -1,57 +1,116 @@
-import { useParams, useNavigate } from 'react-router-dom';
+import { ArrowLeft, Box, Map as MapIcon } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import { useHomesStore } from '../store/useHomesStore';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { HomeMap } from '../components/map/HomeMap';
 import { Button } from '../components/ui/button';
-import { ArrowLeft, Loader2 } from 'lucide-react';
+import { EmptyState } from '../components/ui/empty-state';
+import { Skeleton } from '../components/ui/skeleton';
+import {
+  Tabs,
+  TabsContent,
+  TabsList,
+  TabsTrigger,
+} from '../components/ui/tabs';
+import { useHomesStore } from '../store/useHomesStore';
+
+type HomeView = 'plan' | '3d';
+
+/** `?view=` to a tab; anything unknown shows the plan. */
+const readView = (value: string | null): HomeView =>
+  value === '3d' ? '3d' : 'plan';
 
 export default function HomeMapPage() {
   const { t } = useTranslation();
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
+  const [params, setParams] = useSearchParams();
   const { homes, isLoading: isLoadingHomes } = useHomesStore();
 
   // Data is already fetched on auth, SSE handles real-time updates
-  // No need to refetch on page navigation
-
   const home = id ? homes[id] : undefined;
+  const view = readView(params.get('view'));
+
+  const setView = (next: string) =>
+    setParams(
+      (prev) => {
+        const out = new URLSearchParams(prev);
+        out.set('view', readView(next));
+        return out;
+      },
+      { replace: true },
+    );
 
   if (isLoadingHomes && !home) {
     return (
-      <div className="flex h-full items-center justify-center">
-        <Loader2 className="h-8 w-8 animate-spin text-primary" />
+      <div className="space-y-4" aria-busy="true">
+        <Skeleton className="h-8 w-48" />
+        <Skeleton className="aspect-[5/3] w-full rounded-xl" />
       </div>
     );
   }
 
   if (!home) {
     return (
-      <div className="flex h-full flex-col items-center justify-center gap-4">
-        <h2 className="text-xl font-semibold">{t('map.notFound')}</h2>
-        <Button onClick={() => navigate('/homes')}>{t('map.backToHomes')}</Button>
-      </div>
+      <EmptyState
+        title={t('map.notFound')}
+        action={
+          <Button onClick={() => navigate('/homes')}>
+            {t('map.backToHomes')}
+          </Button>
+        }
+      />
     );
   }
 
   return (
-    <div className="flex h-full flex-col p-2 md:p-4 gap-2">
-      <div className="flex items-center gap-2">
-        <Button variant="ghost" size="icon" onClick={() => navigate('/homes')}>
+    <div className="space-y-4">
+      <div className="flex items-start gap-2">
+        <Button
+          variant="ghost"
+          size="icon"
+          className="mt-0.5 shrink-0"
+          onClick={() => navigate('/homes')}
+          aria-label={t('map.backToHomes')}
+        >
           <ArrowLeft className="h-5 w-5" />
         </Button>
-        <div>
-          <h1 className="text-xl md:text-2xl font-bold tracking-tight">
+        <div className="min-w-0">
+          <h1 className="truncate font-display text-2xl font-bold tracking-tight text-foreground md:text-3xl">
             {home.name}
           </h1>
           {home.description && (
-            <p className="text-muted-foreground text-xs">{home.description}</p>
+            <p className="text-sm text-muted-foreground">{home.description}</p>
           )}
         </div>
       </div>
 
-      <div className="flex-1 min-h-0 overflow-hidden">
-        <HomeMap home={home} />
-      </div>
+      <Tabs value={view} onValueChange={setView}>
+        <TabsList aria-label={t('map.tabs.label')}>
+          <TabsTrigger value="plan" className="gap-1.5">
+            <MapIcon className="h-4 w-4" aria-hidden="true" />
+            {t('map.tabs.plan')}
+          </TabsTrigger>
+          <TabsTrigger value="3d" className="gap-1.5">
+            <Box className="h-4 w-4" aria-hidden="true" />
+            {t('map.tabs.threeD')}
+          </TabsTrigger>
+        </TabsList>
+        <TabsContent value="plan" className="mt-4">
+          <HomeMap home={home} />
+        </TabsContent>
+        <TabsContent value="3d" className="mt-4">
+          <EmptyState
+            icon={Box}
+            title={t('map.threeD.title')}
+            description={t('map.threeD.description')}
+            action={
+              <Button variant="outline" onClick={() => setView('plan')}>
+                {t('map.threeD.toPlan')}
+              </Button>
+            }
+          />
+        </TabsContent>
+      </Tabs>
     </div>
   );
 }

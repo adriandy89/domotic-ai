@@ -145,6 +145,38 @@ export function climateReadings(
   return out.sort(byName);
 }
 
+// ── Per home ────────────────────────────────────────────────────────────────
+
+export interface HomeSummary {
+  total: number;
+  online: number;
+  /** Security issues (smoke, gas, leaks, open doors). */
+  alerts: number;
+  /** Mean of the temperature readings, null without any. */
+  temperature: number | null;
+}
+
+/** Card stats for one home's devices. */
+export function homeSummary(
+  devices: Device[],
+  devicesData: Record<string, DeviceData>,
+): HomeSummary {
+  const temps: number[] = [];
+  for (const device of devices) {
+    const data = dataFor(devicesData, device.id);
+    for (const r of getKeyReadings(device, data, READING_KEYS.length)) {
+      if (r.kind === 'numeric' && r.key === 'temperature') temps.push(r.value);
+    }
+  }
+  return {
+    total: devices.length,
+    online: devices.filter((d) => d.online !== false).length,
+    alerts: securityIssues(devices, devicesData).length,
+    temperature:
+      temps.length > 0 ? temps.reduce((a, b) => a + b, 0) / temps.length : null,
+  };
+}
+
 // ── Maintenance ─────────────────────────────────────────────────────────────
 
 export function lowBatteryDevices(
