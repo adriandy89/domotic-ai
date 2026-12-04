@@ -21,6 +21,12 @@ interface DeviceChipsProps {
   onPopover: (deviceId: string | null) => void;
   onCommand?: Command;
   onDetails: (deviceId: string) => void;
+  /**
+   * The editor's Devices mode: a chip selects its device (no popover), and
+   * the selected one is highlighted.
+   */
+  onSelect?: (deviceId: string) => void;
+  selectedId?: string | null;
 }
 
 /**
@@ -37,6 +43,8 @@ export function DeviceChips({
   onPopover,
   onCommand,
   onDetails,
+  onSelect,
+  selectedId,
 }: DeviceChipsProps) {
   const { t } = useTranslation();
   const titleId = useId();
@@ -61,39 +69,53 @@ export function DeviceChips({
             style={{ visibility: 'hidden', zIndex: open ? 30 : 10 }}
           >
             <div style={{ transform: `translate(-50%, -${MARKER_ANCHOR}px)` }}>
-              <Popover
-                open={open}
-                onOpenChange={(next) => onPopover(next ? device.id : null)}
-              >
-                <PopoverTrigger asChild>
-                  <DeviceMarker
-                    device={device}
-                    state={state}
-                    label={text.label}
-                    chip={text.chip}
-                    showName={false}
-                    selected={open}
-                    editing={false}
-                  />
-                </PopoverTrigger>
-                <PopoverContent
-                  side="top"
-                  className="w-64 p-3"
-                  aria-labelledby={titleId}
+              {onSelect ? (
+                <DeviceMarker
+                  device={device}
+                  state={state}
+                  label={text.label}
+                  chip={text.chip}
+                  showName={false}
+                  selected={selectedId === device.id}
+                  aria-pressed={selectedId === device.id}
+                  editing={false}
+                  onClick={() => onSelect(device.id)}
+                />
+              ) : (
+                <Popover
+                  open={open}
+                  onOpenChange={(next) => onPopover(next ? device.id : null)}
                 >
-                  <MarkerQuickActions
-                    device={device}
-                    data={data}
-                    status={text.status}
-                    titleId={titleId}
-                    onCommand={onCommand}
-                    onDetails={() => {
-                      onPopover(null);
-                      onDetails(device.id);
-                    }}
-                  />
-                </PopoverContent>
-              </Popover>
+                  <PopoverTrigger asChild>
+                    <DeviceMarker
+                      device={device}
+                      state={state}
+                      label={text.label}
+                      chip={text.chip}
+                      showName={false}
+                      selected={open}
+                      editing={false}
+                    />
+                  </PopoverTrigger>
+                  <PopoverContent
+                    side="top"
+                    className="w-64 p-3"
+                    aria-labelledby={titleId}
+                  >
+                    <MarkerQuickActions
+                      device={device}
+                      data={data}
+                      status={text.status}
+                      titleId={titleId}
+                      onCommand={onCommand}
+                      onDetails={() => {
+                        onPopover(null);
+                        onDetails(device.id);
+                      }}
+                    />
+                  </PopoverContent>
+                </Popover>
+              )}
             </div>
           </div>
         );

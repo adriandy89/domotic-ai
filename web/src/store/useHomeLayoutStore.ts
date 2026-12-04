@@ -14,6 +14,30 @@ export interface HomeLayoutEntry {
 export type SaveLayoutResult =
   { ok: true; version: number } | { ok: false; error: LayoutSaveError };
 
+/** Where a saved version came from (kept with its revision). */
+export type LayoutSource = 'manual' | 'template' | 'assistant' | 'restore';
+
+/** A saved version, as the history lists it. */
+export interface LayoutRevision {
+  version: number;
+  source: string;
+  created_at: string;
+  author: string | null;
+}
+
+/**
+ * What was announced while a load or save was in flight, to check once it
+ * settles: the newest version, and whether the last news was a deletion
+ * (versions start again from 1 after one).
+ */
+export interface PendingNews {
+  max: number;
+  deleted: boolean;
+}
+
+const layoutUrl = (homeId: string) =>
+  `/homes/${encodeURIComponent(homeId)}/layout`;
+
 interface HomeLayoutState {
   /** undefined: not loaded yet; null: the home has no layout. */
   layouts: Record<string, HomeLayoutEntry | null | undefined>;
@@ -26,14 +50,30 @@ interface HomeLayoutState {
    * The newest version announced while a load or a save was in flight: once
    * it settles, reload if what we hold is older.
    */
-  pending: Record<string, number | undefined>;
+  pending: Record<string, PendingNews | undefined>;
   fetchLayout: (homeId: string) => Promise<void>;
   saveLayout: (
     homeId: string,
     data: HomeLayoutDoc,
     baseVersion: number,
+    source?: LayoutSource,
   ) => Promise<SaveLayoutResult>;
-  /** Someone saved version `version`: reload if we hold an older one. */
+  /** Deletes the layout (and its history) if it is still `baseVersion`. */
+  deleteLayout: (
+    homeId: string,
+    baseVersion: number,
+  ) => Promise<{ ok: true } | { ok: false; error: LayoutSaveError }>;
+  /** The saved versions, newest first; null when they could not be read. */
+  fetchRevisions: (homeId: string) => Promise<LayoutRevision[] | null>;
+  /** A saved version's document, or null (unreadable or refused). */
+  fetchRevision: (
+    homeId: string,
+    version: number,
+  ) => Promise<HomeLayoutDoc | null>;
+  /**
+   * Someone saved version `version` (0: deleted the layout): reload if what
+   * we hold is older (or still there).
+   */
   invalidate: (homeId: string, version: number) => void;
 }
 
@@ -49,7 +89,12 @@ export const useHomeLayoutStore = create<HomeLayoutState>((set, get) => {
     const want = s.pending[homeId];
     if (s.loading[homeId] || s.saving[homeId] || want === undefined) return;
     set((st) => ({ pending: { ...st.pending, [homeId]: undefined } }));
-    if ((s.layouts[homeId]?.version ?? 0) < want) void s.fetchLayout(homeId);
+    const held = s.layouts[homeId];
+    // After a deletion, only a home that still shows a layout reloads.
+    const stale = want.deleted
+      ? held != null
+      : (held?.version ?? 0) < want.max;
+    if (stale) void s.fetchLayout(homeId);
   };
 
   return {
@@ -68,7 +113,7 @@ export const useHomeLayoutStore = create<HomeLayoutState>((set, get) => {
       try {
         const res = await api.get<{
           layout: { data: unknown; version: number; updated_at: string } | null;
-        }>(`/homes/${encodeURIComponent(homeId)}/layout`);
+        }>(layoutUrl(homeId));
         const layout = res.data.layout;
         let entry: HomeLayoutEntry | null = null;
         if (layout) {
@@ -89,12 +134,12 @@ export const useHomeLayoutStore = create<HomeLayoutState>((set, get) => {
       }
     },
 
-    saveLayout: async (homeId, data, baseVersion) => {
+    saveLayout: async (homeId, data, baseVersion, source) => {
       set((s) => ({ saving: { ...s.saving, [homeId]: true } }));
       try {
         const res = await api.put<{ ok: true; version: number }>(
-          `/homes/${encodeURIComponent(homeId)}/layout`,
-          { data, baseVersion },
+          layoutUrl(homeId),
+          { data, baseVersion, ...(source ? { source } : {}) },
         );
         const version = res.data.version;
         set((s) => ({
@@ -112,19 +157,62 @@ export const useHomeLayoutStore = create<HomeLayoutState>((set, get) => {
       }
     },
 
+    deleteLayout: async (homeId, baseVersion) => {
+      set((s) => ({ saving: { ...s.saving, [homeId]: true } }));
+      try {
+        await api.delete(layoutUrl(homeId), { params: { baseVersion } });
+        set((s) => ({ layouts: { ...s.layouts, [homeId]: null } }));
+        return { ok: true };
+      } catch (error) {
+        return { ok: false, error: saveErrorKind(error) };
+      } finally {
+        set((s) => ({ saving: { ...s.saving, [homeId]: false } }));
+        settle(homeId);
+      }
+    },
+
+    fetchRevisions: async (homeId) => {
+      try {
+        const res = await api.get<{ revisions: LayoutRevision[] }>(
+          `${layoutUrl(homeId)}/revisions`,
+        );
+        return Array.isArray(res.data.revisions) ? res.data.revisions : null;
+      } catch {
+        return null;
+      }
+    },
+
+    fetchRevision: async (homeId, version) => {
+      try {
+        const res = await api.get<{ data: unknown }>(
+          `${layoutUrl(homeId)}/revisions/${encodeURIComponent(version)}`,
+        );
+        const check = validateLayout(res.data.data, { warnings: false });
+        return check.ok ? check.doc : null;
+      } catch {
+        return null;
+      }
+    },
+
     invalidate: (homeId, version) => {
       const s = get();
       // In flight: what it brings back may already be stale. Check once done.
       if (s.loading[homeId] || s.saving[homeId]) {
-        const pending = s.pending[homeId] ?? 0;
-        if (version > pending)
-          set((st) => ({ pending: { ...st.pending, [homeId]: version } }));
+        const before = s.pending[homeId];
+        const news: PendingNews =
+          version === 0
+            ? { max: 0, deleted: true }
+            : { max: Math.max(before?.max ?? 0, version), deleted: false };
+        set((st) => ({ pending: { ...st.pending, [homeId]: news } }));
         return;
       }
       const current = s.layouts[homeId];
       // Not loaded: it will load fresh when the tab opens.
       if (current === undefined) return;
-      if ((current?.version ?? 0) >= version) return;
+      // A home with no layout yet (null) reloads for any new version.
+      const upToDate =
+        version === 0 ? current === null : (current?.version ?? 0) >= version;
+      if (upToDate) return;
       void s.fetchLayout(homeId);
     },
   };

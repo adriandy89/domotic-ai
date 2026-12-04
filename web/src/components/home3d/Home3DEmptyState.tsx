@@ -90,7 +90,7 @@ function TemplatePicker({
 
   const save = async () => {
     setSaving(true);
-    const result = await saveLayout(home.id, doc, 0);
+    const result = await saveLayout(home.id, doc, 0, 'template');
     setSaving(false);
     if (result.ok) return; // The view switches to the saved home.
     const message = saveErrorMessage(t, result.error);
@@ -148,11 +148,18 @@ function TemplatePicker({
 }
 
 /**
- * A home with no 3D layout yet: three ways to start. Only a template works
- * for now; drawing and the design assistant come later. Who may not edit
- * (USER, GUEST) is told to ask a manager.
+ * A home with no 3D layout yet: three ways to start, a template or drawing
+ * it (the design assistant comes later). Who may not edit (USER, GUEST) is
+ * told to ask a manager.
  */
-export function Home3DEmptyState({ home }: { home: Home }) {
+export function Home3DEmptyState({
+  home,
+  onDraw,
+}: {
+  home: Home;
+  /** Opens the editor on an empty home. */
+  onDraw: () => void;
+}) {
   const { t } = useTranslation();
   const role = useAuthStore((s) => s.user?.role);
   const { canEditPlan } = planPermissions(role);
@@ -203,7 +210,11 @@ export function Home3DEmptyState({ home }: { home: Home }) {
             icon={PencilRuler}
             title={t('home3d.empty.draw.title')}
             description={t('home3d.empty.draw.description')}
-            soon={soon}
+            action={
+              <Button variant="outline" className="w-full" onClick={onDraw}>
+                {t('home3d.empty.draw.action')}
+              </Button>
+            }
           />
           <OptionCard
             icon={Sparkles}

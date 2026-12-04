@@ -6,17 +6,28 @@ import { sendDeviceCommand } from '../../lib/device-commands';
 import { devicePermissions } from '../../lib/device-permissions';
 import { rotateAzimuth, type Vec3 } from '../../lib/home3d/camera';
 import { readWallMode, type WallMode } from '../../lib/home3d/cutaway';
+import { deviceKind } from '../../lib/home3d/device-kind';
 import { liveEffects } from '../../lib/home3d/live-effects';
 import { mixHex } from '../../lib/home3d/colors';
 import { placementToWorld } from '../../lib/home3d/scene-boxes';
 import { useAuthStore } from '../../store/useAuthStore';
 import { useDevicesStore, type Device } from '../../store/useDevicesStore';
 import type { Home } from '../../store/useHomesStore';
+import {
+  isDirty,
+  useLayoutEditorStore,
+  type EditorMode,
+} from '../../store/useLayoutEditorStore';
 import { polygonBounds } from '../../vendor/home-layout';
 import type { HomeLayoutDoc } from '../../vendor/home-layout';
 import type { Command } from '../map/MarkerQuickActions';
 import { PlanDetailsPanel } from '../map/PlanSidePanel';
 import { DeviceChips } from './DeviceChips';
+import { EditorModeBar } from './editor/EditorModeBar';
+import { EditorPanel } from './editor/EditorPanel';
+import { SaveBar } from './editor/SaveBar';
+import { useEditorShortcuts } from './editor/useEditorShortcuts';
+import { useEditorTools } from './editor/useEditorTools';
 import { RoomCard } from './RoomCard';
 import { RoomDeviceList } from './RoomDeviceList';
 import { BakedShadows } from './scene/BakedShadows';
@@ -28,6 +39,8 @@ import {
 } from './scene/CameraRig';
 import { ChipProjector } from './scene/ChipProjector';
 import { DeviceLights } from './scene/DeviceLights';
+import { FloorPointer } from './scene/FloorPointer';
+import { Ghosts } from './scene/Ghosts';
 import { LevelMeshes } from './scene/LevelMeshes';
 import { useStableSet } from './useStableSet';
 import { useThemePalette } from './useThemePalette';
@@ -48,7 +61,12 @@ export interface Home3DViewerProps {
   doc: HomeLayoutDoc;
   /** The template preview: look only, no devices to open, nothing saved. */
   preview?: boolean;
+  /** The user may edit (MANAGER, ADMIN): the mode bar and the editor. */
+  editable?: boolean;
 }
+
+/** What the camera frames on a level with no rooms yet (8 × 8 m). */
+const EMPTY_BOUNDS = { minX: -4, maxX: 4, minZ: -4, maxZ: 4 };
 
 /**
  * The 3D "dollhouse" of a home: an isometric view of one level (those below
@@ -59,6 +77,7 @@ export default function Home3DViewer({
   home,
   doc,
   preview = false,
+  editable = false,
 }: Home3DViewerProps) {
   const { t } = useTranslation();
   const palette = useThemePalette();
@@ -66,6 +85,14 @@ export default function Home3DViewer({
   const hintId = useId();
   const rig = useRef<RigApi>(null);
   const chipRefs = useRef(new Map<string, HTMLElement>());
+  const labelRef = useRef<HTMLDivElement>(null);
+
+  const session = useLayoutEditorStore((s) =>
+    editable && !preview ? s.sessions[home.id] : undefined,
+  );
+  const mode: EditorMode = session?.mode ?? 'view';
+  const editing = mode !== 'view';
+  const editor = useLayoutEditorStore.getState;
 
   const devicesById = useDevicesStore((s) => s.devices);
   const deviceIds = useDevicesStore((s) => s.devicesByHome[home.id]);
@@ -98,6 +125,19 @@ export default function Home3DViewer({
   );
   const [levelChoice, setLevelChoice] = useState<string | null>(null);
   const level = levels.find((l) => l.id === levelChoice) ?? levels[0];
+
+  const kindOf = useCallback(
+    (id: string) => (devices[id] ? deviceKind(devices[id]) : undefined),
+    [devices],
+  );
+  const tools = useEditorTools({
+    homeId: home.id,
+    session,
+    level,
+    kindOf,
+    labelRef,
+  });
+  useEditorShortcuts(home.id, editing, tools.consume);
   const [azimuth, setAzimuth] = useState(0);
   const [wallMode, setWallModeState] = useState<WallMode>(() =>
     preview ? 'cutaway' : readStoredWallMode(),
@@ -129,9 +169,7 @@ export default function Home3DViewer({
     const points = doc.rooms
       .filter((r) => ids.has(r.levelId))
       .flatMap((r) => r.polygon);
-    const b = points.length
-      ? polygonBounds(points)
-      : { minX: -2, maxX: 2, minZ: -2, maxZ: 2 };
+    const b = points.length ? polygonBounds(points) : EMPTY_BOUNDS;
     const floor = level?.elevation ?? 0;
     return {
       min: [b.minX, floor, b.minZ],
@@ -142,14 +180,17 @@ export default function Home3DViewer({
     (box.min[0] + box.max[0]) / 2,
     (box.min[2] + box.max[2]) / 2,
   ];
+  // Viewing: framed again when the home changes. Editing: only per level,
+  // so drawing never moves the camera.
+  const frameKey = editing
+    ? `edit|${level?.id}`
+    : `${level?.id}|${box.min.join()}|${box.max.join()}`;
 
   // The shadow plane covers the whole home on every level: its size never
   // changes with the level, so its render targets are made once.
   const shadowArea = useMemo(() => {
     const points = doc.rooms.flatMap((r) => r.polygon);
-    const b = points.length
-      ? polygonBounds(points)
-      : { minX: -2, maxX: 2, minZ: -2, maxZ: 2 };
+    const b = points.length ? polygonBounds(points) : EMPTY_BOUNDS;
     return {
       x: (b.minX + b.maxX) / 2,
       z: (b.minZ + b.maxZ) / 2,
@@ -232,8 +273,23 @@ export default function Home3DViewer({
   // keep the GPU busy for as long as someone is in the room).
   const motionTint = mixHex(palette.accent, palette.background, 0.4);
 
+  const selection = session?.selection ?? null;
+  const showChips = !preview && (mode === 'view' || mode === 'devices');
+
   const scene = (
     <div className="min-w-0 space-y-2">
+      {session && (
+        <EditorModeBar
+          mode={mode}
+          onMode={(m) => {
+            editor().setMode(home.id, m);
+            setSelectedRoomId(null);
+            setDetailsId(null);
+            setPopoverId(null);
+          }}
+        />
+      )}
+      {session && (editing || isDirty(session)) && <SaveBar homeId={home.id} />}
       <ViewerControls
         onRotate={(step) => setAzimuth((a) => rotateAzimuth(a, step))}
         onZoom={(dir) =>
@@ -256,6 +312,7 @@ export default function Home3DViewer({
         aria-label={t('home3d.canvasLabel', { name: home.name })}
         aria-describedby={hintId}
         onKeyDown={onKeyDown}
+        style={{ cursor: tools.cursor }}
         className="relative aspect-[4/3] w-full touch-none overflow-hidden rounded-xl border border-border bg-muted/40 outline-none focus-visible:ring-2 focus-visible:ring-ring sm:aspect-[5/3]"
       >
         <Canvas
@@ -275,11 +332,29 @@ export default function Home3DViewer({
             apiRef={rig}
             azimuth={azimuth}
             box={box}
+            frameKey={frameKey}
+            editing={editing}
             reducedMotion={reducedMotion}
             onMove={onMove}
             focus={focus}
             onFocused={onFocused}
           />
+          {editing && session && (
+            <FloorPointer
+              elevation={level.elevation}
+              accept={tools.accept}
+              track={tools.track}
+              onEvent={tools.onEvent}
+            />
+          )}
+          {tools.ghost && (
+            <Ghosts
+              boxes={tools.ghost.boxes}
+              ok={tools.ghost.ok}
+              accent={palette.accent}
+              alert={palette.alert}
+            />
+          )}
           {shown.map((l) => (
             <LevelMeshes
               key={l.id}
@@ -289,15 +364,25 @@ export default function Home3DViewer({
               azimuth={azimuth}
               palette={palette}
               dim={l.id !== level.id}
-              selectedRoomId={selectedRoomId}
+              selectedRoomId={
+                editing
+                  ? selection?.kind === 'room'
+                    ? selection.id
+                    : null
+                  : selectedRoomId
+              }
               onRoomClick={
-                preview
+                // Editing, FloorPointer picks (see useEditorTools).
+                preview || editing || l.id !== level.id
                   ? undefined
                   : (id) => {
                       setSelectedRoomId(id);
                       setDetailsId(null);
                     }
               }
+              pickable={editing && l.id === level.id}
+              selectedKeys={l.id === level.id ? tools.selectedKeys : undefined}
+              alertKeys={l.id === level.id ? tools.alertKeys : undefined}
               openDoors={l.id === level.id ? openDoors : undefined}
               alertRooms={l.id === level.id ? alertRooms : undefined}
               tintRooms={l.id === level.id ? motionRooms : undefined}
@@ -310,7 +395,7 @@ export default function Home3DViewer({
             devicesData={devicesData}
             dark={palette.dark}
           />
-          {!preview && (
+          {showChips && (
             <ChipProjector chips={chipRefs} placements={placements} />
           )}
           <BakedShadows
@@ -320,10 +405,19 @@ export default function Home3DViewer({
             scale={shadowArea.scale}
             opacity={palette.dark ? 0.55 : 0.4}
             bake={`${level.id}|${wallMode}|${azimuth}|${openDoorsKey}`}
-            layout={doc}
+            // A drag preview is not baked: only what is committed.
+            layout={session?.doc ?? doc}
           />
         </Canvas>
-        {!preview && (
+        <div
+          ref={labelRef}
+          hidden={!tools.label}
+          aria-hidden="true"
+          className="pointer-events-none absolute left-0 top-0 z-10 whitespace-nowrap rounded-md border border-border bg-popover/95 px-1.5 py-0.5 text-xs font-medium text-popover-foreground shadow-sm"
+        >
+          {tools.label}
+        </div>
+        {showChips && (
           <DeviceChips
             placements={placements}
             devices={devices}
@@ -336,11 +430,19 @@ export default function Home3DViewer({
               setSelectedRoomId(null);
               setDetailsId(id);
             }}
+            {...(mode === 'devices'
+              ? {
+                  onSelect: (id: string) =>
+                    editor().select(home.id, { kind: 'device', id }),
+                  selectedId:
+                    selection?.kind === 'device' ? selection.id : null,
+                }
+              : {})}
           />
         )}
       </div>
       <p id={hintId} className="text-xs text-muted-foreground">
-        {t('home3d.hint')}
+        {editing ? t('home3d.edit.canvasHint') : t('home3d.hint')}
       </p>
     </div>
   );
@@ -351,7 +453,19 @@ export default function Home3DViewer({
     <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_20rem] xl:grid-cols-[minmax(0,1fr)_24rem]">
       {scene}
       <aside className="h-fit rounded-xl border border-border bg-card/40 p-3 lg:sticky lg:top-4 lg:max-h-[calc(100dvh-8rem)] lg:overflow-y-auto">
-        {detailsDevice ? (
+        {editing && session ? (
+          <EditorPanel
+            homeId={home.id}
+            mode={mode}
+            session={session}
+            level={level}
+            devices={homeDevices}
+            onLevel={(id) => {
+              setLevelChoice(id);
+              setPopoverId(null);
+            }}
+          />
+        ) : detailsDevice ? (
           <PlanDetailsPanel
             device={detailsDevice}
             deviceData={devicesData[detailsDevice.id]}

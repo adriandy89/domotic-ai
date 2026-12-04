@@ -3,10 +3,12 @@ import { buildTemplate } from '../vendor/home-layout';
 
 const get = vi.fn();
 const put = vi.fn();
+const del = vi.fn();
 vi.mock('../lib/api', () => ({
   api: {
     get: (...a: unknown[]) => get(...a),
     put: (...a: unknown[]) => put(...a),
+    delete: (...a: unknown[]) => del(...a),
   },
 }));
 
@@ -33,6 +35,7 @@ describe('useHomeLayoutStore', () => {
   beforeEach(() => {
     get.mockReset();
     put.mockReset();
+    del.mockReset();
     useHomeLayoutStore.setState({
       layouts: {},
       loading: {},
@@ -89,6 +92,20 @@ describe('useHomeLayoutStore', () => {
     expect(store().layouts[HOME]?.version).toBe(2);
   });
 
+  it('reloads when a layout is deleted and made again while a load runs', async () => {
+    const first = deferred<{ data: { layout: unknown } }>();
+    get.mockReturnValueOnce(first.promise);
+    const loading = store().fetchLayout(HOME);
+    store().invalidate(HOME, 0); // Reset elsewhere…
+    store().invalidate(HOME, 1); // …and set up again.
+    get.mockResolvedValueOnce(layout(1));
+    first.resolve({ data: { layout: null } }); // Read between the two.
+    await loading;
+    await flush();
+    expect(get).toHaveBeenCalledTimes(2);
+    expect(store().layouts[HOME]?.version).toBe(1);
+  });
+
   it('does not reload when the load in flight already got that version', async () => {
     const first = deferred<ReturnType<typeof layout>>();
     get.mockReturnValueOnce(first.promise);
@@ -136,5 +153,76 @@ describe('useHomeLayoutStore', () => {
     const result = await store().saveLayout(HOME, DOC, 0);
     expect(result.ok).toBe(false);
     expect(store().saving[HOME]).toBe(false);
+  });
+
+  it('sends where a version came from', async () => {
+    put.mockResolvedValueOnce({ data: { ok: true, version: 1 } });
+    await store().saveLayout(HOME, DOC, 0, 'template');
+    expect(put).toHaveBeenCalledWith('/homes/h1/layout', {
+      data: DOC,
+      baseVersion: 0,
+      source: 'template',
+    });
+  });
+
+  it('deletes the version it holds, and then holds none', async () => {
+    get.mockResolvedValue(layout(4));
+    await store().fetchLayout(HOME);
+    del.mockResolvedValueOnce({ data: { ok: true } });
+    await expect(store().deleteLayout(HOME, 4)).resolves.toEqual({ ok: true });
+    expect(del).toHaveBeenCalledWith('/homes/h1/layout', {
+      params: { baseVersion: 4 },
+    });
+    expect(store().layouts[HOME]).toBeNull();
+    expect(store().saving[HOME]).toBe(false);
+  });
+
+  it('keeps the layout when the delete loses a race (409)', async () => {
+    get.mockResolvedValue(layout(4));
+    await store().fetchLayout(HOME);
+    del.mockRejectedValueOnce({
+      response: { status: 409, data: { currentVersion: 5 } },
+    });
+    await expect(store().deleteLayout(HOME, 4)).resolves.toEqual({
+      ok: false,
+      error: { kind: 'conflict', currentVersion: 5 },
+    });
+    expect(store().layouts[HOME]?.version).toBe(4);
+  });
+
+  it('reloads a home whose layout was deleted elsewhere (version 0)', async () => {
+    get.mockResolvedValueOnce(layout(4));
+    await store().fetchLayout(HOME);
+    get.mockResolvedValueOnce({ data: { layout: null } });
+    store().invalidate(HOME, 0);
+    await flush();
+    expect(get).toHaveBeenCalledTimes(2);
+    expect(store().layouts[HOME]).toBeNull();
+    // Nothing held, nothing to reload.
+    store().invalidate(HOME, 0);
+    expect(get).toHaveBeenCalledTimes(2);
+  });
+
+  it('lists the saved versions', async () => {
+    const list = [
+      { version: 2, source: 'manual', created_at: 'x', author: 'Ana' },
+    ];
+    get.mockResolvedValueOnce({ data: { revisions: list } });
+    await expect(store().fetchRevisions(HOME)).resolves.toEqual(list);
+    expect(get).toHaveBeenCalledWith('/homes/h1/layout/revisions');
+    get.mockRejectedValueOnce(new Error('network'));
+    await expect(store().fetchRevisions(HOME)).resolves.toBeNull();
+  });
+
+  it('opens a saved version only if the engine accepts it (fail closed)', async () => {
+    get.mockResolvedValueOnce({
+      data: { data: DOC, version: 2, created_at: 'x' },
+    });
+    await expect(store().fetchRevision(HOME, 2)).resolves.toEqual(DOC);
+    expect(get).toHaveBeenCalledWith('/homes/h1/layout/revisions/2');
+    get.mockResolvedValueOnce({
+      data: { data: { nope: true }, version: 1, created_at: 'x' },
+    });
+    await expect(store().fetchRevision(HOME, 1)).resolves.toBeNull();
   });
 });

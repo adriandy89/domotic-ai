@@ -28,6 +28,24 @@ describe('saveErrorKind', () => {
     expect(saveErrorKind(axiosError(403))).toEqual({ kind: 'forbidden' });
   });
 
+  it('reads which placed devices no longer belong to the home', () => {
+    const id = '3f2b8c9e-1d4a-4b6f-9c2e-7a1b2c3d4e5f';
+    expect(
+      saveErrorKind(
+        axiosError(400, { code: 'FOREIGN_DEVICE', deviceIds: [id, 'x', 7] }),
+      ),
+    ).toEqual({ kind: 'foreignDevices', deviceIds: [id] });
+    // Without usable ids it is just an invalid document.
+    expect(
+      saveErrorKind(
+        axiosError(400, { code: 'FOREIGN_DEVICE', deviceIds: 'x' }),
+      ),
+    ).toEqual({ kind: 'invalid' });
+    expect(
+      saveErrorKind(axiosError(400, { code: 'FOREIGN_DEVICE', deviceIds: [] })),
+    ).toEqual({ kind: 'invalid' });
+  });
+
   it('tells a rate limit apart (the API layer already told the user)', () => {
     expect(saveErrorKind(axiosError(429))).toEqual({ kind: 'rateLimited' });
   });

@@ -163,3 +163,17 @@ export function scenePalette(
     parts,
   };
 }
+
+/** Paint for walls and furniture: a few calm colours (plus "default"). */
+export const PAINT_SWATCHES = [
+  '#f4f1ea',
+  '#e9dcc9',
+  '#d8c3a5',
+  '#b9c4b0',
+  '#a9bcc8',
+  '#8e9aaf',
+  '#c98b6b',
+  '#6b705c',
+  '#3d405b',
+  '#2b2d42',
+] as const;

@@ -9,7 +9,7 @@ import {
   wallBoxes,
   type SceneBox,
 } from '../../../lib/home3d/scene-boxes';
-import { HEX_COLOR_PATTERN, layoutBounds } from '../../../vendor/home-layout';
+import { HEX_COLOR_PATTERN, polygonBounds } from '../../../vendor/home-layout';
 import type { HomeLayoutDoc, Level, Room } from '../../../vendor/home-layout';
 import { InstancedBoxes } from './InstancedBoxes';
 
@@ -35,6 +35,11 @@ export interface LevelMeshesProps {
   /** Rooms tinted with `tint` (someone moving in them). */
   tintRooms?: ReadonlySet<string>;
   tint?: string;
+  /** The editor picks on this level: boxes and floors carry their keys. */
+  pickable?: boolean;
+  /** Pick keys (`wall:w1`…) drawn as selected, and as colliding. */
+  selectedKeys?: ReadonlySet<string>;
+  alertKeys?: ReadonlySet<string>;
 }
 
 function RoomFloor({
@@ -42,11 +47,13 @@ function RoomFloor({
   elevation,
   color,
   onClick,
+  pickable,
 }: {
   room: Room;
   elevation: number;
   color: string;
   onClick?: (roomId: string) => void;
+  pickable?: boolean;
 }) {
   const geometry = useMemo(() => {
     // Shape (x, −z) turned −90° about X lands on the floor at (x, z).
@@ -66,6 +73,7 @@ function RoomFloor({
       geometry={geometry}
       position={[0, elevation - FLOOR_THICKNESS, 0]}
       receiveShadow
+      userData={pickable ? { key: `room:${room.id}` } : {}}
       onClick={
         onClick
           ? (e: ThreeEvent<MouseEvent>) => {
@@ -121,30 +129,53 @@ export function LevelMeshes({
   alertRooms,
   tintRooms,
   tint,
+  pickable = false,
+  selectedKeys,
+  alertKeys,
 }: LevelMeshesProps) {
   const fade = (hex: string) => faded(hex, palette, dim);
+  // What is selected glows with the accent; what collides, red.
+  const tone = useMemo(() => {
+    return (hex: string, key: string | undefined) => {
+      if (key && alertKeys?.has(key)) return mixHex(hex, palette.alert, 0.55);
+      if (key && selectedKeys?.has(key))
+        return mixHex(hex, palette.accent, 0.5);
+      return hex;
+    };
+  }, [palette, selectedKeys, alertKeys]);
 
-  const rooms = doc.rooms.filter((r) => r.levelId === level.id);
-  const center = useMemo<[number, number]>(() => {
-    const b = layoutBounds(doc, level.id);
-    return b ? [(b.minX + b.maxX) / 2, (b.minZ + b.maxZ) / 2] : [0, 0];
-  }, [doc, level.id]);
+  const allRooms = doc.rooms;
+  const rooms = allRooms.filter((r) => r.levelId === level.id);
+  // From the rooms only: dragging a piece makes a new doc every few
+  // centimetres, and that must not rebuild every wall.
+  const [cx, cz] = useMemo<[number, number]>(() => {
+    const points = allRooms
+      .filter((r) => r.levelId === level.id)
+      .flatMap((r) => r.polygon);
+    if (!points.length) return [0, 0];
+    const b = polygonBounds(points);
+    return [(b.minX + b.maxX) / 2, (b.minZ + b.maxZ) / 2];
+  }, [allRooms, level.id]);
 
   const { walls, doors, glass } = useMemo(() => {
     const wallEntries: { color: string; box: SceneBox }[] = [];
-    const doorBoxes: SceneBox[] = [];
-    const glassBoxes: SceneBox[] = [];
+    const doorEntries: { color: string; box: SceneBox }[] = [];
+    const glassEntries: { color: string; box: SceneBox }[] = [];
+    const wood = faded(palette.parts.wood, palette, dim);
     for (const wall of doc.walls) {
       if (wall.levelId !== level.id) continue;
       const full = wall.height ?? level.height;
       const mode = dim ? 'up' : wallMode;
-      const h = wallRenderHeight(wall, mode, azimuth, center, full);
+      const h = wallRenderHeight(wall, mode, azimuth, [cx, cz], full);
       const color =
         wall.color && HEX_COLOR_PATTERN.test(wall.color)
           ? wall.color
           : palette.wall;
       for (const box of wallBoxes(wall, full, h, level.elevation))
-        wallEntries.push({ color: faded(color, palette, dim), box });
+        wallEntries.push({
+          color: tone(faded(color, palette, dim), box.key),
+          box,
+        });
       // A lowered wall loses its doors and windows: they would float.
       if (h < full) continue;
       for (const opening of wall.openings) {
@@ -155,15 +186,28 @@ export function LevelMeshes({
           level.elevation,
           open,
         ))
-          (role === 'door' ? doorBoxes : glassBoxes).push(box);
+          if (role === 'door')
+            doorEntries.push({ color: tone(wood, box.key), box });
+          else glassEntries.push({ color: tone(palette.glass, box.key), box });
       }
     }
     return {
       walls: byColor(wallEntries),
-      doors: doorBoxes,
-      glass: glassBoxes,
+      doors: byColor(doorEntries),
+      glass: byColor(glassEntries),
     };
-  }, [doc.walls, level, wallMode, azimuth, center, palette, dim, openDoors]);
+  }, [
+    doc.walls,
+    level,
+    wallMode,
+    azimuth,
+    cx,
+    cz,
+    palette,
+    dim,
+    openDoors,
+    tone,
+  ]);
 
   const items = useMemo(() => {
     const entries: { color: string; box: SceneBox }[] = [];
@@ -176,11 +220,11 @@ export function LevelMeshes({
           custom && (role === 'body' || role === 'fabric')
             ? custom
             : palette.parts[role];
-        entries.push({ color: faded(base, palette, dim), box });
+        entries.push({ color: tone(faded(base, palette, dim), box.key), box });
       }
     }
     return byColor(entries);
-  }, [doc.items, level, palette, dim]);
+  }, [doc.items, level, palette, dim, tone]);
 
   return (
     <group>
@@ -199,6 +243,7 @@ export function LevelMeshes({
             elevation={level.elevation}
             color={fade(color)}
             onClick={dim ? undefined : onRoomClick}
+            pickable={pickable}
           />
         );
       })}
@@ -209,14 +254,27 @@ export function LevelMeshes({
           color={color}
           castShadow
           receiveShadow
+          pickable={pickable}
         />
       ))}
-      <InstancedBoxes
-        boxes={doors}
-        color={fade(palette.parts.wood)}
-        castShadow
-      />
-      <InstancedBoxes boxes={glass} color={palette.glass} opacity={0.4} />
+      {doors.map(([color, boxes]) => (
+        <InstancedBoxes
+          key={`d-${color}`}
+          boxes={boxes}
+          color={color}
+          castShadow
+          pickable={pickable}
+        />
+      ))}
+      {glass.map(([color, boxes]) => (
+        <InstancedBoxes
+          key={`g-${color}`}
+          boxes={boxes}
+          color={color}
+          opacity={0.4}
+          pickable={pickable}
+        />
+      ))}
       {items.map(([color, boxes]) => (
         <InstancedBoxes
           key={`i-${color}`}
@@ -224,6 +282,7 @@ export function LevelMeshes({
           color={color}
           castShadow
           receiveShadow
+          pickable={pickable}
         />
       ))}
     </group>

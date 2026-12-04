@@ -11,6 +11,11 @@ interface InstancedBoxesProps {
   receiveShadow?: boolean;
   emissive?: string;
   emissiveIntensity?: number;
+  /**
+   * The editor may pick these boxes: each instance's `key` is kept on the
+   * mesh (`userData.keys[instanceId]`) for the editor's raycast.
+   */
+  pickable?: boolean;
 }
 
 const matrix = new Matrix4();
@@ -28,6 +33,7 @@ export function InstancedBoxes({
   receiveShadow,
   emissive,
   emissiveIntensity,
+  pickable = false,
 }: InstancedBoxesProps) {
   const ref = useRef<InstancedMesh>(null);
   const invalidate = useThree((s) => s.invalidate);
@@ -43,10 +49,11 @@ export function InstancedBoxes({
       mesh.setMatrixAt(i, matrix);
     });
     mesh.count = boxes.length;
+    mesh.userData.keys = pickable ? boxes.map((b) => b.key ?? null) : undefined;
     mesh.instanceMatrix.needsUpdate = true;
     mesh.computeBoundingSphere();
     invalidate();
-  }, [boxes, invalidate]);
+  }, [boxes, pickable, invalidate]);
 
   if (boxes.length === 0) return null;
   return (
