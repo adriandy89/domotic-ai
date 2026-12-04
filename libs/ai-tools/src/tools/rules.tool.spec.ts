@@ -233,3 +233,38 @@ describe('create-rule tool — care & window', () => {
     expect(keys).not.toContain('recipients');
   });
 });
+
+describe('create-rule tool — scope', () => {
+  const HOME = '11111111-1111-1111-1111-111111111111';
+
+  it('only accepts devices of the rule home', async () => {
+    const { db, context } = makeCtx();
+    db.device.findUnique.mockResolvedValue(null); // not in this home
+    const res = await run(
+      {
+        name: 'Unlock at night',
+        homeId: HOME,
+        conditions: [
+          {
+            deviceId: '22222222-2222-2222-2222-222222222222',
+            attribute: 'occupancy',
+            operation: Operation.EQ,
+            value: true,
+          },
+        ],
+        results: [notifyResult],
+      },
+      context,
+    );
+    expect(res.success).toBe(false);
+    expect(db.device.findUnique).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          organization_id: 'org1',
+          home_id: HOME,
+        }),
+      }),
+    );
+    expect(db.rule.create).not.toHaveBeenCalled();
+  });
+});

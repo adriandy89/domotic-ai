@@ -1,6 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 
-import { DbService } from '@app/db';
+import { DbService, assertAutomationScope } from '@app/db';
 import { NatsClientService } from '@app/nats-client';
 import { Prisma } from 'generated/prisma/client';
 import {
@@ -88,9 +88,33 @@ export class ScheduleService {
     );
   }
 
-  async createSchedule(createScheduleDto: CreateScheduleDto, user_id: string) {
+  /**
+   * The schedule's home must be one the user belongs to, and its actions'
+   * devices must be in that home: schedules run as the home. Throws
+   * AutomationScopeError.
+   */
+  private assertScope(
+    organization_id: string,
+    user_id: string,
+    home_id: string | null | undefined,
+    actions: { device_id?: string | null }[],
+  ) {
+    return assertAutomationScope(this.dbService, {
+      organizationId: organization_id,
+      userId: user_id,
+      homeId: home_id ?? undefined,
+      deviceIds: actions.map((a) => a.device_id),
+    });
+  }
+
+  async createSchedule(
+    createScheduleDto: CreateScheduleDto,
+    user_id: string,
+    organization_id: string,
+  ) {
     const { actions, home_id, date, ...scheduleData } = createScheduleDto;
     const sanitizedActions = this.sanitizeActions(actions);
+    await this.assertScope(organization_id, user_id, home_id, sanitizedActions);
 
     const created = await this.dbService.schedule.create({
       data: {
@@ -115,9 +139,24 @@ export class ScheduleService {
     return created;
   }
 
-  async updateSchedule(id: string, updateScheduleDto: UpdateScheduleDto) {
+  async updateSchedule(
+    id: string,
+    updateScheduleDto: UpdateScheduleDto,
+    user_id: string,
+    organization_id: string,
+  ) {
     const { actions, home_id, date, ...scheduleData } = updateScheduleDto;
     const sanitizedActions = this.sanitizeActions(actions);
+    // The actions sent replace the schedule's (deleteMany below).
+    const homeId =
+      home_id ??
+      (
+        await this.dbService.schedule.findUnique({
+          where: { id },
+          select: { home_id: true },
+        })
+      )?.home_id;
+    await this.assertScope(organization_id, user_id, homeId, sanitizedActions);
 
     const existingActions = sanitizedActions.filter((a) => a?.id !== undefined);
     const newActions = sanitizedActions.filter((a) => a.id === undefined);

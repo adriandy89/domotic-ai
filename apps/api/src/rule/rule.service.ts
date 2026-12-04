@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-unused-vars */
 import { Injectable, InternalServerErrorException } from '@nestjs/common';
 
-import { DbService } from '@app/db';
+import { DbService, assertAutomationScope } from '@app/db';
 import { Prisma } from 'generated/prisma/client';
 import {
   CreateRuleDto,
@@ -41,7 +41,29 @@ export class RuleService {
     // private readonly natsClient: NatsClientService,
   ) {}
 
-  async createRule(createRuleDto: CreateRuleDto, user_id: string) {
+  /**
+   * The rule's home must be one the user belongs to, and its devices must be
+   * in that home: rules run as the home. Throws AutomationScopeError.
+   */
+  private assertScope(
+    organization_id: string,
+    user_id: string,
+    home_id: string | null | undefined,
+    devices: { device_id?: string | null }[],
+  ) {
+    return assertAutomationScope(this.dbService, {
+      organizationId: organization_id,
+      userId: user_id,
+      homeId: home_id ?? undefined,
+      deviceIds: devices.map((d) => d.device_id),
+    });
+  }
+
+  async createRule(
+    createRuleDto: CreateRuleDto,
+    user_id: string,
+    organization_id: string,
+  ) {
     const { conditions, results, home_id, ...ruleData } = createRuleDto;
 
     // Sanitize results: convert empty string device_id to null for NOTIFICATION type
@@ -53,6 +75,11 @@ export class RuleService {
             ? null
             : result.device_id,
       })) || [];
+
+    await this.assertScope(organization_id, user_id, home_id, [
+      ...(conditions ?? []),
+      ...sanitizedResults,
+    ]);
 
     try {
       const rule = await this.dbService.rule.create({
@@ -88,7 +115,12 @@ export class RuleService {
     }
   }
 
-  async updateRule(id: string, updateRuleDto: UpdateRuleDto) {
+  async updateRule(
+    id: string,
+    updateRuleDto: UpdateRuleDto,
+    user_id: string,
+    organization_id: string,
+  ) {
     const { conditions, results, home_id, ...ruleData } = updateRuleDto;
 
     // Sanitize results: convert empty string device_id to null for NOTIFICATION type
@@ -100,6 +132,20 @@ export class RuleService {
             ? null
             : result.device_id,
       })) || [];
+
+    // The conditions and results sent replace the rule's (deleteMany below).
+    const homeId =
+      home_id ??
+      (
+        await this.dbService.rule.findUnique({
+          where: { id },
+          select: { home_id: true },
+        })
+      )?.home_id;
+    await this.assertScope(organization_id, user_id, homeId, [
+      ...(conditions ?? []),
+      ...sanitizedResults,
+    ]);
 
     const filteredConditions: ICreateCondition[] =
       conditions?.filter((action) => action?.id !== undefined) || [];

@@ -16,9 +16,11 @@ import {
   UseGuards,
   NotFoundException,
   BadRequestException,
+  ForbiddenException,
   ParseUUIDPipe,
   Query,
 } from '@nestjs/common';
+import { AutomationScopeError } from '@app/db';
 import { AuthenticatedGuard, PermissionsGuard } from '../auth/guards';
 import { GetUserInfo, Permissions } from '../auth/decorators';
 import { Role } from 'generated/prisma/enums';
@@ -73,9 +75,15 @@ export class RuleController {
     @GetUserInfo() user: SessionUser,
   ) {
     try {
-      return await this.ruleService.createRule(ruleDTO, user.id);
+      return await this.ruleService.createRule(
+        ruleDTO,
+        user.id,
+        user.organization_id,
+      );
     } catch (error: any) {
       console.log(error);
+      if (error instanceof AutomationScopeError)
+        throw new ForbiddenException(error.message);
       throw new BadRequestException('Bad request');
     }
   }
@@ -126,10 +134,17 @@ export class RuleController {
       if (!existing) {
         throw new NotFoundException('Rule not found');
       }
-      return await this.ruleService.updateRule(id, ruleDTO);
+      return await this.ruleService.updateRule(
+        id,
+        ruleDTO,
+        user.id,
+        user.organization_id,
+      );
     } catch (error: any) {
       console.log(error);
       if (error instanceof NotFoundException) throw error;
+      if (error instanceof AutomationScopeError)
+        throw new ForbiddenException(error.message);
       throw new BadRequestException('Bad request');
     }
   }

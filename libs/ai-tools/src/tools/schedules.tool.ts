@@ -310,6 +310,8 @@ export const createScheduleTool = createTool({
         where: {
           id: a.deviceId,
           organization_id: organizationId,
+          // Rules run as their home: only its devices.
+          home_id: homeId,
           disabled: false,
         },
         select: { id: true, name: true, protocol: true, attributes: true },
@@ -320,7 +322,7 @@ export const createScheduleTool = createTool({
           index: i,
           deviceId: a.deviceId,
           attribute: a.attribute,
-          error: 'Device not found in your organization or disabled',
+          error: 'Device not found in this home or disabled',
         });
         continue;
       }

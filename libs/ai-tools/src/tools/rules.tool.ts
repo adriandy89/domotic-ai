@@ -467,6 +467,8 @@ export const createRuleTool = createTool({
         where: {
           id: c.deviceId,
           organization_id: organizationId,
+          // Rules run as their home: only its devices.
+          home_id: homeId,
           disabled: false,
         },
         select: { id: true, name: true, protocol: true, attributes: true },
@@ -476,7 +478,7 @@ export const createRuleTool = createTool({
           index: i,
           deviceId: c.deviceId,
           attribute: c.attribute,
-          error: 'Device not found in your organization or disabled',
+          error: 'Device not found in this home or disabled',
         });
         continue;
       }
@@ -529,6 +531,8 @@ export const createRuleTool = createTool({
           where: {
             id: r.deviceId,
             organization_id: organizationId,
+            // Rules run as their home: only its devices.
+            home_id: homeId,
             disabled: false,
           },
           select: { id: true, protocol: true, attributes: true },
@@ -536,7 +540,7 @@ export const createRuleTool = createTool({
         if (!device) {
           resultErrors.push({
             index: i,
-            error: `Device ${r.deviceId} not found in your organization or disabled`,
+            error: `Device ${r.deviceId} not found in this home or disabled`,
           });
           continue;
         }

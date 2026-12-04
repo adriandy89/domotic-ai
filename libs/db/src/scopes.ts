@@ -18,3 +18,75 @@ export function memberDeviceWhere(
     home: { users: { some: { user_id: userId } } },
   };
 }
+
+/** An automation names a home or device the user may not use. */
+export class AutomationScopeError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'AutomationScopeError';
+  }
+}
+
+/** The queries `assertAutomationScope` needs (a DbService or a fake). */
+export interface AutomationScopeDb {
+  userHome: {
+    findFirst(args: {
+      where: Prisma.UserHomeWhereInput;
+      select: { home_id: true };
+    }): Promise<unknown>;
+  };
+  device: { count(args: { where: Prisma.DeviceWhereInput }): Promise<number> };
+}
+
+/**
+ * Whether a rule or schedule may be saved: its home is in the organization
+ * and the user belongs to it, and every device it names (conditions, results,
+ * actions) is in that home. Rules run as their home — mqtt-core publishes to
+ * the home's devices — so without this anyone could automate another home's
+ * lock. Throws AutomationScopeError; missing ids fail closed.
+ */
+export async function assertAutomationScope(
+  db: AutomationScopeDb,
+  scope: {
+    organizationId: string;
+    userId: string;
+    homeId: string | undefined;
+    deviceIds: (string | null | undefined)[];
+  },
+): Promise<void> {
+  const { organizationId, userId, homeId } = scope;
+  if (!organizationId || !userId || !homeId) {
+    throw new AutomationScopeError(
+      'Organization, user and home are required for an automation',
+    );
+  }
+  const member = await db.userHome.findFirst({
+    where: {
+      user_id: userId,
+      home_id: homeId,
+      home: { organization_id: organizationId },
+    },
+    select: { home_id: true },
+  });
+  if (!member) {
+    throw new AutomationScopeError(
+      'Home not found or not accessible to this user',
+    );
+  }
+  const ids = [
+    ...new Set(scope.deviceIds.filter((id): id is string => Boolean(id))),
+  ];
+  if (ids.length === 0) return;
+  const found = await db.device.count({
+    where: {
+      id: { in: ids },
+      home_id: homeId,
+      organization_id: organizationId,
+    },
+  });
+  if (found !== ids.length) {
+    throw new AutomationScopeError(
+      'Every device of an automation must belong to its home',
+    );
+  }
+}
