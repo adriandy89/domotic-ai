@@ -1,4 +1,4 @@
-import { DbService } from '@app/db';
+import { DbService, memberDeviceWhere } from '@app/db';
 import { DeviceAction, getAdapter } from '@app/models';
 import { createTool } from '@mastra/core/tools';
 import z from 'zod';
@@ -45,8 +45,9 @@ export const deviceFullInfoTool = createTool({
     if (!dbService) throw new Error('Database service not available');
 
     try {
-      const device = await dbService.device.findUnique({
-        where: { id: deviceId, organization_id: organizationId },
+      // Only a device in a home the user belongs to (CLAUDE.md rule 4).
+      const device = await dbService.device.findFirst({
+        where: { id: deviceId, ...memberDeviceWhere(organizationId, userId) },
         select: {
           id: true,
           name: true,

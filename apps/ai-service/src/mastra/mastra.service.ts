@@ -180,9 +180,16 @@ export class MastraService implements OnModuleInit, OnModuleDestroy {
       select: {
         organization_id: true,
         role: true,
-        organization: { select: { attributes: true } },
+        is_active: true,
+        organization: { select: { attributes: true, is_active: true } },
       },
     });
+
+    // Chat and Telegram act as this user: never for a disabled user or
+    // organization (their session or chat link may outlive the change).
+    if (!user?.is_active || !user.organization?.is_active) {
+      return 'Your account is disabled. Please contact your administrator.';
+    }
 
     if (!user?.organization?.attributes?.['ai']?.enabled) {
       return 'AI is not enabled for your organization. Please contact your administrator.';

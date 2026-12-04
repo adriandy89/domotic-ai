@@ -28,7 +28,9 @@ function setup() {
       findUnique: jest.fn().mockResolvedValue({
         organization_id: 'org1',
         role: 'USER',
+        is_active: true,
         organization: {
+          is_active: true,
           attributes: {
             ai: { enabled: true, provider: 'openai', model: 'm', apiKey: 'k' },
           },
@@ -38,7 +40,7 @@ function setup() {
     aiUsage: { create: jest.fn().mockResolvedValue({}) },
   };
   const svc = new MastraService(factory as any, db as any, {} as any);
-  return { svc, factory, generate };
+  return { svc, factory, generate, db };
 }
 
 describe('MastraService instance lifecycle', () => {
@@ -97,5 +99,25 @@ describe('MastraService instance lifecycle', () => {
     generate.mockResolvedValue({ text: 'ok' });
     await expect(svc.generateResponse('u1', 'hola', 'c1')).resolves.toBe('ok');
     expect(factory.createMastra).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('MastraService account state', () => {
+  it.each([
+    ['a disabled user', { is_active: false }],
+    ['an inactive organization', { organization: { is_active: false } }],
+  ])('does not run the agent for %s', async (_, over) => {
+    const { svc, factory, generate, db } = setup();
+    const row = await db.user.findUnique();
+    db.user.findUnique.mockResolvedValue({
+      ...row,
+      ...over,
+      organization: { ...row.organization, ...(over as any).organization },
+    });
+    await expect(
+      svc.generateResponse('u1', 'abre la puerta', 'c1'),
+    ).resolves.toMatch(/disabled/);
+    expect(factory.createMastra).not.toHaveBeenCalled();
+    expect(generate).not.toHaveBeenCalled();
   });
 });

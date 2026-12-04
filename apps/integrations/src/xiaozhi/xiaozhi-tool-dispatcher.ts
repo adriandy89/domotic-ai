@@ -145,12 +145,32 @@ export class XiaozhiToolDispatcher {
       );
     }
 
+    // The connection keeps the owner as of connect time: check on every call
+    // that they may still act, and use their current role.
+    const current = await this.db.user.findUnique({
+      where: { id: owner.id },
+      select: {
+        is_active: true,
+        role: true,
+        organization_id: true,
+        organization: { select: { is_active: true } },
+      },
+    });
+    if (
+      !current?.is_active ||
+      !current.organization?.is_active ||
+      current.organization_id !== owner.organization_id
+    ) {
+      this.logger.warn(`tool ${tool.id} refused: owner ${owner.id} disabled`);
+      return errResp(req.id ?? null, RPC_ERROR.INVALID_REQUEST, 'Account disabled');
+    }
+
     const started = Date.now();
     try {
       const requestContext = new RequestContext();
       requestContext.set('userId', owner.id);
       requestContext.set('organizationId', owner.organization_id);
-      requestContext.set('userRole', owner.role);
+      requestContext.set('userRole', current.role);
       requestContext.set('timeZone', owner.timeZone);
       requestContext.set('dbService', this.db);
       requestContext.set('natsClient', this.nats);
