@@ -71,7 +71,10 @@ export class CreateUserDto {
   })
   @IsOptional()
   @IsBoolean()
-  readonly is_active: boolean = false;
+  // No initializers here: UpdateUserDto (PartialType) would inherit them and
+  // disable the user (or reset the language) on every edit. Prisma applies
+  // the same defaults on create.
+  readonly is_active?: boolean;
 
   @ApiProperty({
     description: 'role',
@@ -97,5 +100,5 @@ export class CreateUserDto {
   })
   @IsOptional()
   @IsIn(SUPPORTED_LANGUAGES as readonly string[])
-  readonly language?: Language = DEFAULT_LANGUAGE;
+  readonly language?: Language;
 }

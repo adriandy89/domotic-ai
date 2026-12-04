@@ -17,6 +17,15 @@ function makeService(device: unknown = null) {
       update: jest.fn().mockResolvedValue({ id: 'd1', x: 10, y: 20 }),
       count: jest.fn().mockResolvedValue(1),
     },
+    home: {
+      findUnique: jest.fn(({ where }: { where: { id: string } }) =>
+        Promise.resolve(
+          where.id === 'h-own'
+            ? { id: 'h-own', organization_id: 'org1' }
+            : { id: where.id, organization_id: 'org-other' },
+        ),
+      ),
+    },
   };
   const nats = { sendMessage: jest.fn().mockResolvedValue({ ok: true }) };
   const cache = {};
@@ -120,5 +129,25 @@ describe('DeviceService.updatePosition', () => {
       service.updatePosition('d1', position as any, 'org1', ''),
     ).rejects.toThrow();
     expect(db.device.update).not.toHaveBeenCalled();
+  });
+});
+
+describe('DeviceService.update', () => {
+  it('refuses to move a device into a home of another organization', async () => {
+    const { service, db } = makeService();
+
+    await expect(
+      service.update('d1', { home_id: 'h-victim' } as any, 'org1'),
+    ).rejects.toThrow();
+    expect(db.device.update).not.toHaveBeenCalled();
+  });
+
+  it('moves a device within its organization', async () => {
+    const { service, db } = makeService();
+
+    await service.update('d1', { home_id: 'h-own' } as any, 'org1');
+    expect(db.device.update).toHaveBeenCalledWith(
+      expect.objectContaining({ data: { home_id: 'h-own' } }),
+    );
   });
 });

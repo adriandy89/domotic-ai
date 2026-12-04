@@ -109,24 +109,27 @@ export class DeviceService {
     return { ok: true };
   }
 
+  /** A device may only be placed in a home of its own organization. */
+  private async assertHomeInOrganization(
+    home_id: string,
+    organization_id: string,
+  ) {
+    const home = await this.dbService.home.findUnique({
+      where: { id: home_id },
+      select: { id: true, organization_id: true },
+    });
+    if (!home || home.organization_id !== organization_id) {
+      throw new Error('Home not found in organization');
+    }
+  }
+
   async create(deviceDTO: CreateDeviceDto, organization_id: string) {
     const verifyLimits =
       await this.verifyLimitsOrganizationDevices(organization_id);
     if (!verifyLimits.ok) throw new BadRequestException(verifyLimits.message);
 
     if (deviceDTO.home_id) {
-      const home = await this.dbService.home.findUnique({
-        where: {
-          id: deviceDTO.home_id,
-        },
-        select: {
-          id: true,
-          organization_id: true,
-        },
-      });
-      if (!home || home.organization_id !== organization_id) {
-        throw new Error('Home not found in organization');
-      }
+      await this.assertHomeInOrganization(deviceDTO.home_id, organization_id);
     }
     const created = await this.dbService.device.create({
       data: {
@@ -166,6 +169,9 @@ export class DeviceService {
       );
       if (!verifyPermissions.ok) {
         throw new Error('Access denied to update request devices');
+      }
+      if (deviceDTO.home_id) {
+        await this.assertHomeInOrganization(deviceDTO.home_id, organization_id);
       }
       const data: Prisma.DeviceUpdateInput = {
         ...deviceDTO,
