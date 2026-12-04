@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import convert from 'color-convert';
 import type { DeviceExpose } from '../../store/useDevicesStore';
@@ -10,6 +10,8 @@ import { formatWithUnit } from '../../lib/format';
 import { binaryState } from '../../lib/device-primary';
 import { BinaryToggle } from './BinaryToggle';
 import { TONE_TEXT, binaryReadingLabels } from './readings';
+import { enumUsesSegments } from '../../lib/device-card-layout';
+import { cn } from '../../lib/utils';
 
 // Feature access modes (bitmask)
 const FeatureAccessMode = {
@@ -23,6 +25,59 @@ interface FeatureProps {
   value: unknown;
   onChange: (property: string, value: unknown) => void;
   data?: Record<string, unknown>; // Full device data for composite features
+}
+
+/**
+ * One property line: the label takes the room left and wraps (never cut)
+ * when it is really long; the value or control keeps its size on the right.
+ */
+function FeatureRow({
+  label,
+  children,
+  className,
+}: {
+  label: string;
+  children: ReactNode;
+  className?: string;
+}) {
+  return (
+    <div
+      className={cn(
+        'flex min-h-7 items-center justify-between gap-3 rounded-md bg-background/30 px-2 py-1',
+        className,
+      )}
+    >
+      <span className="min-w-0 break-words text-xs leading-tight text-muted-foreground">
+        {label}
+      </span>
+      <div className="flex max-w-[65%] shrink-0 items-center justify-end gap-2">
+        {children}
+      </div>
+    </div>
+  );
+}
+
+/** A read-only value: one line, cut with an ellipsis only past 65% of the row. */
+function RowValue({
+  children,
+  className,
+  title,
+}: {
+  children: ReactNode;
+  className?: string;
+  title?: string;
+}) {
+  return (
+    <span
+      className={cn(
+        'min-w-0 truncate text-right text-xs font-medium text-foreground tabular-nums',
+        className,
+      )}
+      title={title}
+    >
+      {children}
+    </span>
+  );
 }
 
 // Binary toggle (ON/OFF, true/false)
@@ -60,37 +115,35 @@ export function BinaryFeature({ expose, value, onChange }: FeatureProps) {
         ? 'text-success'
         : 'text-muted-foreground';
     return (
-      <div className="flex items-center justify-between py-1 px-2 bg-background/30 rounded">
-        <span className="text-xs text-muted-foreground">
-          {expose.label || expose.name}
-        </span>
-        <span className={`text-xs font-medium ${stateColor}`}>
+      <FeatureRow label={expose.label || expose.name}>
+        <RowValue className={value === undefined ? undefined : stateColor}>
           {value === undefined ? t('common.na') : isOn ? displayOn : displayOff}
-        </span>
-      </div>
+        </RowValue>
+      </FeatureRow>
     );
   }
 
   const state = binaryState(expose, value);
   return (
-    <div className="flex items-center justify-between gap-2 rounded-md bg-background/30 px-2 py-1.5 transition-colors hover:bg-background/50">
-      <span className="text-xs text-muted-foreground">
-        {expose.label || expose.name}
+    <FeatureRow
+      label={expose.label || expose.name}
+      className="transition-colors hover:bg-background/50"
+    >
+      <span
+        className={cn(
+          'whitespace-nowrap text-xs font-medium',
+          state ? 'text-primary' : 'text-muted-foreground',
+        )}
+        aria-hidden="true"
+      >
+        {state === null ? t('common.na') : state ? displayOn : displayOff}
       </span>
-      <div className="flex items-center gap-2">
-        <span
-          className={`text-xs font-medium ${state ? 'text-primary' : 'text-muted-foreground'}`}
-          aria-hidden="true"
-        >
-          {state === null ? t('common.na') : state ? displayOn : displayOff}
-        </span>
-        <BinaryToggle
-          isOn={state}
-          label={expose.label || expose.name}
-          onSet={(on) => onChange(expose.property, on ? valueOn : valueOff)}
-        />
-      </div>
-    </div>
+      <BinaryToggle
+        isOn={state}
+        label={expose.label || expose.name}
+        onSet={(on) => onChange(expose.property, on ? valueOn : valueOff)}
+      />
+    </FeatureRow>
   );
 }
 
@@ -129,25 +182,24 @@ export function NumericFeature({ expose, value, onChange }: FeatureProps) {
 
   if (!canSet) {
     return (
-      <div className="flex items-center justify-between py-1 px-2 bg-background/30 rounded">
-        <span className="text-xs text-muted-foreground">
-          {expose.label || expose.name}
-        </span>
-        <span className="text-xs font-medium text-foreground tabular-nums">
+      <FeatureRow label={expose.label || expose.name}>
+        <RowValue>
           {value === undefined
             ? t('common.na')
             : formatWithUnit(numValue, unit || undefined)}
-        </span>
-      </div>
+        </RowValue>
+      </FeatureRow>
     );
   }
 
   const label = expose.label || expose.name;
   return (
     <div className="space-y-1 rounded-md bg-background/30 px-2 py-1.5">
-      <div className="flex items-center justify-between gap-2">
-        <span className="text-xs text-muted-foreground">{label}</span>
-        <div className="flex items-center gap-1">
+      <div className="flex items-center justify-between gap-3">
+        <span className="min-w-0 break-words text-xs leading-tight text-muted-foreground">
+          {label}
+        </span>
+        <div className="flex shrink-0 items-center gap-1">
           <input
             type="number"
             value={Number.isFinite(currentValue) ? currentValue : ''}
@@ -185,22 +237,20 @@ export function EnumFeature({ expose, value, onChange }: FeatureProps) {
   const currentValue = value as string | undefined;
 
   if (!canSet) {
+    const text =
+      currentValue != null ? enumValueLabel(t, currentValue) : t('common.na');
     return (
-      <div className="flex items-center justify-between py-1 px-2 bg-background/30 rounded">
-        <span className="text-xs text-muted-foreground">
-          {expose.label || expose.name}
-        </span>
-        <span className="text-xs font-medium text-foreground">
-          {currentValue != null ? enumValueLabel(t, currentValue) : t('common.na')}
-        </span>
-      </div>
+      <FeatureRow label={expose.label || expose.name}>
+        <RowValue title={text}>{text}</RowValue>
+      </FeatureRow>
     );
   }
 
-  // Segmented control for small enums, dropdown for larger. Values can be
-  // numbers at runtime: compare and key by their string form, but send the
-  // original value back.
-  if (values.length > 0 && values.length <= 4) {
+  // Segmented control for a few short options, dropdown otherwise (long
+  // labels would overflow a narrow card). Values can be numbers at runtime:
+  // compare and key by their string form, but send the original value back.
+  const optionLabels = values.map((val) => enumValueLabel(t, val));
+  if (enumUsesSegments(optionLabels)) {
     const label = expose.label || expose.name;
     return (
       <div className="space-y-1 rounded-md bg-background/30 px-2 py-1.5">
@@ -208,7 +258,8 @@ export function EnumFeature({ expose, value, onChange }: FeatureProps) {
         <SegmentedControl
           size="sm"
           aria-label={label}
-          className="flex w-full"
+          // Wraps rather than overflowing in the narrowest columns.
+          className="flex w-full flex-wrap"
           // Each pick is a device command: arrows must not send one per step.
           activation="manual"
           value={currentValue == null ? '' : String(currentValue)}
@@ -218,9 +269,9 @@ export function EnumFeature({ expose, value, onChange }: FeatureProps) {
               values.find((val) => String(val) === v) ?? v,
             )
           }
-          options={values.map((val) => ({
+          options={values.map((val, i) => ({
             value: String(val),
-            label: enumValueLabel(t, val),
+            label: optionLabels[i],
           }))}
         />
       </div>
@@ -228,10 +279,7 @@ export function EnumFeature({ expose, value, onChange }: FeatureProps) {
   }
 
   return (
-    <div className="flex items-center justify-between py-1 px-2 bg-background/30 rounded">
-      <span className="text-xs text-muted-foreground">
-        {expose.label || expose.name}
-      </span>
+    <FeatureRow label={expose.label || expose.name}>
       <select
         value={currentValue == null ? '' : String(currentValue)}
         aria-label={expose.label || expose.name}
@@ -242,18 +290,18 @@ export function EnumFeature({ expose, value, onChange }: FeatureProps) {
               e.target.value,
           )
         }
-        className="h-7 max-w-[60%] rounded-md border border-border bg-background px-1.5 text-xs focus:outline-none focus:ring-1 focus:ring-primary"
+        className="h-7 w-full min-w-0 rounded-md border border-border bg-background px-1.5 text-xs focus:outline-none focus:ring-1 focus:ring-primary"
       >
         <option value="" disabled>
           {t('devices.features.select')}
         </option>
-        {values.map((val) => (
+        {values.map((val, i) => (
           <option key={String(val)} value={String(val)}>
-            {enumValueLabel(t, val)}
+            {optionLabels[i]}
           </option>
         ))}
       </select>
-    </div>
+    </FeatureRow>
   );
 }
 
@@ -285,34 +333,24 @@ export function TextFeature({ expose, value, onChange }: FeatureProps) {
 
   if (!canSet) {
     return (
-      <div className="flex items-center justify-between py-1 px-2 bg-background/30 rounded">
-        <span className="text-xs text-muted-foreground">
-          {expose.label || expose.name}
-        </span>
-        <span
-          className="text-xs font-medium text-foreground truncate max-w-[120px]"
-          title={textValue}
-        >
-          {textValue || t('common.na')}
-        </span>
-      </div>
+      <FeatureRow label={expose.label || expose.name}>
+        <RowValue title={textValue}>{textValue || t('common.na')}</RowValue>
+      </FeatureRow>
     );
   }
 
   return (
-    <div className="flex items-center justify-between py-1 px-2 bg-background/30 rounded">
-      <span className="text-xs text-muted-foreground">
-        {expose.label || expose.name}
-      </span>
+    <FeatureRow label={expose.label || expose.name}>
       <input
         type="text"
         value={currentText}
+        aria-label={expose.label || expose.name}
         onChange={(e) => setCurrentText(e.target.value)}
         onBlur={handleCommit}
         onKeyDown={handleKeyDown}
-        className="w-24 h-5 text-xs bg-background border border-border rounded px-1 focus:outline-none focus:ring-1 focus:ring-primary"
+        className="h-6 w-28 min-w-0 rounded border border-border bg-background px-1.5 text-xs focus:outline-none focus:ring-1 focus:ring-primary"
       />
-    </div>
+    </FeatureRow>
   );
 }
 
@@ -330,7 +368,7 @@ export function ValueDisplay({
   if (value === undefined || value === null) {
     displayValue = t('common.na');
   } else if (typeof value === 'boolean') {
-    displayValue = value ? 'ON' : 'OFF';
+    displayValue = t(value ? 'devices.reading.on' : 'devices.reading.off');
   } else if (typeof value === 'number') {
     displayValue = expose.unit ? `${value}${expose.unit}` : String(value);
   } else if (Array.isArray(value)) {
@@ -350,17 +388,13 @@ export function ValueDisplay({
   const isStructured = typeof value === 'object' && value !== null;
 
   return (
-    <div className="flex items-center justify-between py-1 px-2 bg-background/30 rounded">
-      <span className="text-xs text-muted-foreground">
-        {expose.label || expose.name}
-      </span>
-      <span
-        className="text-xs font-medium text-foreground truncate max-w-[140px]"
-        title={isStructured ? JSON.stringify(value, null, 2) : undefined}
+    <FeatureRow label={expose.label || expose.name}>
+      <RowValue
+        title={isStructured ? JSON.stringify(value, null, 2) : displayValue}
       >
         {displayValue}
-      </span>
-    </div>
+      </RowValue>
+    </FeatureRow>
   );
 }
 

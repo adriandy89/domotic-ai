@@ -1,12 +1,13 @@
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Card, CardContent, CardFooter, CardHeader } from '../ui/card';
+import { Card } from '../ui/card';
+import { Badge } from '../ui/badge';
 import { Button } from '../ui/button';
+import { Switch } from '../ui/switch';
+import { DropdownMenu, DropdownMenuItem } from '../ui/dropdown-menu';
 import { formatDate } from '../../lib/format';
 import {
   Edit,
-  Power,
-  PowerOff,
   Trash2,
   MoreVertical,
   Zap,
@@ -55,20 +56,7 @@ export default function RuleCard({
   const { t } = useTranslation();
   const [isToggling, setIsToggling] = useState(false);
   const [showDeleteDialog, setShowDeleteDialog] = useState(false);
-  const [showActions, setShowActions] = useState(false);
-  const actionsRef = useRef<HTMLDivElement>(null);
   const { homes } = useHomesStore();
-
-  useEffect(() => {
-    if (!showActions) return;
-    const onClickOutside = (e: MouseEvent) => {
-      if (actionsRef.current && !actionsRef.current.contains(e.target as Node)) {
-        setShowActions(false);
-      }
-    };
-    document.addEventListener('mousedown', onClickOutside);
-    return () => document.removeEventListener('mousedown', onClickOutside);
-  }, [showActions]);
 
   const handleToggle = async () => {
     setIsToggling(true);
@@ -82,6 +70,15 @@ export default function RuleCard({
   };
 
   const homeName = homes[rule.home_id]?.name || t('rules.card.unknownHome');
+  // Only the types the form offers have a label; any other (SPECIFIC, which
+  // the engine does not run, or a future one) shows as stored, never as one
+  // of these.
+  const typeLabel =
+    rule.type === 'ONCE'
+      ? t('rules.form.once')
+      : rule.type === 'RECURRENT'
+        ? t('rules.form.recurrent')
+        : String(rule.type);
   const isCare = ruleHasCareSignals(rule);
 
   // Compact "when to execute" summary (only when the window gate is enabled).
@@ -101,154 +98,123 @@ export default function RuleCard({
     <>
       <Card
         className={cn(
-          'bg-card/50 hover:bg-card/70 transition-all duration-300 border-border/50 hover:border-primary/30 group relative h-full flex flex-col',
+          'group relative flex h-full flex-col border-border/50 bg-card/50 transition-colors duration-300 hover:border-primary/30',
           rule.active && 'border-success/30 hover:border-success/50',
         )}
       >
-        <CardHeader className="p-4 pb-2">
-          <div className="flex items-start justify-between gap-2">
-            <div className="flex-1 min-w-0">
-              <div className="flex items-center gap-2">
-                <h3 className="font-semibold text-foreground truncate">
-                  {rule.name}
-                </h3>
-                <div className="text-xs capitalize bg-primary/10 text-primary rounded px-2 py-1">
-                  {rule.type.toLowerCase()}
-                </div>
-                {isCare && (
-                  <div className="flex items-center gap-1 text-xs bg-destructive/10 text-destructive rounded px-2 py-1">
-                    <HeartPulse className="w-3 h-3" />
-                    {t('rules.care.badge')}
-                  </div>
-                )}
-              </div>
-
-              <p className="text-xs text-muted-foreground line-clamp-1 truncate h-4">
-                {rule.description || ' '}
-              </p>
-            </div>
-
-            {/* Actions Menu */}
-            <div className="relative" ref={actionsRef}>
-              <Button
-                variant="ghost"
-                size="icon"
-                className="h-7 w-7"
-                onClick={() => setShowActions(!showActions)}
-              >
-                <MoreVertical className="h-4 w-4" />
-              </Button>
-
-              {showActions && (
-                <div className="absolute right-0 top-8 z-50 bg-card border border-border rounded-lg shadow-lg p-1 min-w-[120px]">
-                  {onEdit && (
-                    <button
-                      onClick={() => {
-                        onEdit(rule.id);
-                        setShowActions(false);
-                      }}
-                      className="flex items-center gap-2 w-full px-3 py-2 text-sm text-foreground hover:bg-accent rounded-md transition-colors"
-                    >
-                      <Edit className="h-4 w-4" />
-                      {t('common.edit')}
-                    </button>
-                  )}
-                  <button
-                    onClick={() => {
-                      setShowDeleteDialog(true);
-                      setShowActions(false);
-                    }}
-                    className="flex items-center gap-2 w-full px-3 py-2 text-sm text-destructive hover:bg-destructive/10 rounded-md transition-colors"
-                  >
-                    <Trash2 className="h-4 w-4" />
-                    {t('common.delete')}
-                  </button>
-                </div>
-              )}
-            </div>
-          </div>
-        </CardHeader>
-
-        <CardContent className="flex-1 p-4 pt-2">
-          <div className="flex items-center gap-4">
-            {/* Stats */}
-            <div className="flex-1 flex items-center gap-3 flex-wrap">
-              <div className="flex items-center gap-1.5 text-sm">
-                <GitBranch className="w-4 h-4 text-warning" />
-                <span className="text-muted-foreground">
-                  {rule._count.conditions}
-                </span>
-                <span className="text-xs text-muted-foreground/70">
-                  {t('rules.card.conditions')}
-                </span>
-              </div>
-              <div className="flex items-center gap-1.5 text-sm">
-                <Zap className="w-4 h-4 text-info" />
-                <span className="text-muted-foreground">
-                  {rule._count.results}
-                </span>
-                <span className="text-xs text-muted-foreground/70">
-                  {t('rules.card.actions')}
-                </span>
-              </div>
-              {windowTime && (
-                <div
-                  className="flex items-center gap-1.5 text-sm"
-                  title={windowDaysLabel || t('rules.form.window.everyDay')}
-                >
-                  <CalendarClock className="w-4 h-4 text-chart-1" />
-                  <span className="text-xs text-muted-foreground">
-                    {windowDaysLabel
-                      ? `${windowDaysLabel} · ${windowTime}`
-                      : windowTime}
-                  </span>
-                </div>
-              )}
-            </div>
-
-            {/* Power Toggle */}
-            <Button
-              className={cn(
-                'w-14 h-14 rounded-full flex flex-col items-center justify-center cursor-pointer transition-all duration-300',
-                rule.active
-                  ? 'bg-linear-to-b from-success/80 to-success shadow-[0_0_20px_color-mix(in_oklab,var(--success)_40%,transparent)] hover:shadow-[0_0_25px_color-mix(in_oklab,var(--success)_60%,transparent)]'
-                  : 'bg-linear-to-b from-muted to-muted-foreground/50 opacity-60 hover:opacity-80',
-                isToggling && 'opacity-50 scale-95',
-              )}
-              onClick={handleToggle}
-              disabled={isToggling}
-              variant="ghost"
+        <div className="flex items-start gap-3 p-4 pb-2">
+          <div className="min-w-0 flex-1 space-y-1.5">
+            {/* Up to two lines: long names wrap instead of losing their end. */}
+            <h3
+              className="line-clamp-2 break-words font-semibold leading-tight text-foreground"
+              title={rule.name}
             >
-              <div
-                className={cn(
-                  'flex flex-col items-center gap-0.5',
-                  rule.active ? 'text-success-foreground' : 'text-foreground',
-                )}
+              {rule.name}
+            </h3>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <Badge>{typeLabel}</Badge>
+              {isCare && (
+                <Badge variant="destructive" className="gap-1">
+                  <HeartPulse className="h-3 w-3" aria-hidden="true" />
+                  {t('rules.care.badge')}
+                </Badge>
+              )}
+            </div>
+            {rule.description && (
+              <p
+                className="truncate text-xs text-muted-foreground"
+                title={rule.description}
               >
-                {rule.active ? (
-                  <Power className="w-5 h-5" />
-                ) : (
-                  <PowerOff className="w-5 h-5" />
-                )}
-                <span className="text-[10px] font-medium">
-                  {rule.active ? 'ON' : 'OFF'}
-                </span>
-              </div>
-            </Button>
+                {rule.description}
+              </p>
+            )}
           </div>
-        </CardContent>
 
-        <CardFooter className="p-4 pt-2 border-t border-border/30">
-          <div className="flex items-center justify-between w-full text-xs text-muted-foreground">
-            <div className="flex items-center gap-1.5">
-              <span>{rule.timestamp ? formatDate(rule.timestamp) : '—'}</span>
-            </div>
-            <div className="flex items-center gap-1.5 px-2 py-0.5 bg-muted/50 rounded text-muted-foreground">
-              <Home className="w-3 h-3" />
-              <span>{homeName}</span>
-            </div>
+          <div className="flex shrink-0 items-center gap-1">
+            {/* role=switch announces on/off; the name says which rule. */}
+            <Switch
+              checked={rule.active}
+              disabled={isToggling}
+              onCheckedChange={() => void handleToggle()}
+              aria-label={rule.name}
+              title={rule.active ? t('common.active') : t('common.inactive')}
+            />
+            <DropdownMenu
+              aria-label={t('common.actions')}
+              trigger={
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="-mr-1 h-8 w-8"
+                  aria-label={t('common.actions')}
+                >
+                  <MoreVertical className="h-4 w-4" />
+                </Button>
+              }
+            >
+              {onEdit && (
+                <DropdownMenuItem onSelect={() => onEdit(rule.id)}>
+                  <Edit className="h-4 w-4" />
+                  {t('common.edit')}
+                </DropdownMenuItem>
+              )}
+              <DropdownMenuItem
+                variant="destructive"
+                onSelect={() => setShowDeleteDialog(true)}
+              >
+                <Trash2 className="h-4 w-4" />
+                {t('common.delete')}
+              </DropdownMenuItem>
+            </DropdownMenu>
           </div>
-        </CardFooter>
+        </div>
+
+        {/* Stats */}
+        <div className="flex flex-1 flex-wrap items-center gap-x-4 gap-y-1.5 px-4 pb-3 text-xs text-muted-foreground">
+          <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+            <GitBranch className="h-4 w-4 text-warning" aria-hidden="true" />
+            <span className="font-semibold text-foreground tabular-nums">
+              {rule._count.conditions}
+            </span>
+            {t('rules.card.conditions')}
+          </span>
+          <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+            <Zap className="h-4 w-4 text-info" aria-hidden="true" />
+            <span className="font-semibold text-foreground tabular-nums">
+              {rule._count.results}
+            </span>
+            {t('rules.card.actions')}
+          </span>
+          {windowTime && (
+            <span
+              className="inline-flex min-w-0 items-center gap-1.5"
+              title={windowDaysLabel || t('rules.form.window.everyDay')}
+            >
+              <CalendarClock
+                className="h-4 w-4 shrink-0 text-chart-1"
+                aria-hidden="true"
+              />
+              <span className="truncate">
+                {windowDaysLabel
+                  ? `${windowDaysLabel} · ${windowTime}`
+                  : windowTime}
+              </span>
+            </span>
+          )}
+        </div>
+
+        <div className="flex items-center justify-between gap-3 border-t border-border/30 px-4 py-2.5 text-xs text-muted-foreground">
+          <span className="shrink-0 whitespace-nowrap">
+            {rule.timestamp ? formatDate(rule.timestamp) : '—'}
+          </span>
+          <span
+            className="inline-flex min-w-0 items-center gap-1.5 rounded bg-muted/50 px-2 py-0.5"
+            title={homeName}
+          >
+            <Home className="h-3 w-3 shrink-0" aria-hidden="true" />
+            <span className="truncate">{homeName}</span>
+          </span>
+        </div>
       </Card>
 
       {/* Delete Confirmation Dialog */}

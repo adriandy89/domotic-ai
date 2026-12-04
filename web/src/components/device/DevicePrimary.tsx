@@ -2,9 +2,10 @@ import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { Device } from '../../store/useDevicesStore';
 import { getKeyReadings, getPrimaryToggle } from '../../lib/device-primary';
+import { HEADLINE_READINGS } from '../../lib/device-card-layout';
 import { cn } from '../../lib/utils';
 import { BinaryToggle } from './BinaryToggle';
-import { TONE_TEXT, formatReading } from './readings';
+import { TONE_PILL, TONE_TEXT, formatReading } from './readings';
 
 interface DevicePrimaryProps {
   device: Device;
@@ -16,8 +17,8 @@ interface DevicePrimaryProps {
 
 /**
  * The headline of a device: its on/off switch and/or its key readings (the
- * first one large, the next ones as small chips). Renders nothing when the
- * device has neither.
+ * first one stands out — a number in large type, a state as a tinted pill —
+ * the next ones as small chips). Renders nothing when the device has neither.
  */
 export function DevicePrimary({
   device,
@@ -28,21 +29,31 @@ export function DevicePrimary({
   const { t } = useTranslation();
   const toggle = useMemo(() => getPrimaryToggle(device, data), [device, data]);
   const readings = useMemo(
-    () => getKeyReadings(device, data, 3).map((r) => formatReading(t, r)),
+    () =>
+      getKeyReadings(device, data, HEADLINE_READINGS).map((r) =>
+        formatReading(t, r),
+      ),
     [device, data, t],
   );
   if (!toggle && readings.length === 0) return null;
 
   const [first, ...rest] = readings;
   const name = device.name || device.unique_id;
+  // A number reads best large; a state ("Open", "Dry") as a pill.
+  const firstIsNumber = first?.kind === 'numeric';
 
   return (
-    <div className={cn('space-y-3', className)}>
+    <div className={cn('space-y-2.5', className)}>
       {toggle && (
-        <div className="flex items-center justify-between gap-3 rounded-lg bg-muted/40 px-3 py-2">
+        <div
+          className={cn(
+            'flex items-center justify-between gap-3 rounded-lg px-3 py-2 transition-colors',
+            toggle.isOn ? 'bg-primary/10' : 'bg-muted/40',
+          )}
+        >
           <span
             className={cn(
-              'text-sm font-semibold',
+              'truncate text-sm font-semibold',
               toggle.isOn ? 'text-primary' : 'text-muted-foreground',
             )}
           >
@@ -64,29 +75,43 @@ export function DevicePrimary({
       )}
 
       {first && (
-        <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-2">
-          <div className="flex items-center gap-2" title={first.name}>
-            <first.Icon
-              className={cn('h-5 w-5 shrink-0', TONE_TEXT[first.tone])}
-              aria-hidden="true"
-            />
-            <span className="sr-only">{first.name}:</span>
-            <span
+        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+          {firstIsNumber ? (
+            <div className="flex min-w-0 items-center gap-1.5" title={first.name}>
+              <first.Icon
+                className={cn('h-4 w-4 shrink-0', TONE_TEXT[first.tone])}
+                aria-hidden="true"
+              />
+              <span className="sr-only">{first.name}:</span>
+              <span
+                className={cn(
+                  'font-display text-xl font-semibold leading-none tabular-nums whitespace-nowrap',
+                  TONE_TEXT[first.tone],
+                )}
+              >
+                {first.text}
+              </span>
+            </div>
+          ) : (
+            <div
               className={cn(
-                'font-display text-2xl font-semibold leading-none tabular-nums',
-                TONE_TEXT[first.tone],
+                'inline-flex min-w-0 items-center gap-1.5 rounded-md px-2 py-1 text-sm font-semibold',
+                TONE_PILL[first.tone],
               )}
+              title={first.name}
             >
-              {first.text}
-            </span>
-          </div>
+              <first.Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span className="sr-only">{first.name}:</span>
+              <span className="truncate">{first.text}</span>
+            </div>
+          )}
           {rest.length > 0 && (
             <ul className="flex flex-wrap items-center gap-1.5">
               {rest.map((r) => (
                 <li
                   key={r.name}
                   title={r.name}
-                  className="inline-flex items-center gap-1 rounded-full bg-muted/50 px-2 py-0.5 text-xs font-medium text-muted-foreground"
+                  className="inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-muted/50 px-2 py-0.5 text-xs font-medium text-muted-foreground"
                 >
                   <r.Icon
                     className={cn(

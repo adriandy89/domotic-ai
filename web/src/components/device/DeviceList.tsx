@@ -6,7 +6,7 @@ import {
   getDeviceIcon,
 } from '../../lib/device-capabilities';
 import { deviceCategory } from '../../lib/device-filter';
-import { formatRelativeTime } from '../../lib/format';
+import { formatDate, formatRelativeTimeShort } from '../../lib/format';
 import { cn } from '../../lib/utils';
 import type { Device, DeviceData } from '../../store/useDevicesStore';
 import type { Home } from '../../store/useHomesStore';
@@ -152,9 +152,12 @@ export function DeviceList({
                     <span className="text-muted-foreground">—</span>
                   )}
                 </td>
-                <td className="hidden whitespace-nowrap px-3 py-2 text-xs text-muted-foreground lg:table-cell">
+                <td
+                  className="hidden whitespace-nowrap px-3 py-2 text-xs text-muted-foreground lg:table-cell"
+                  title={lastSeen ? formatDate(lastSeen) : undefined}
+                >
                   {lastSeen
-                    ? formatRelativeTime(lastSeen)
+                    ? formatRelativeTimeShort(lastSeen)
                     : t('devices.card.never')}
                 </td>
                 <td className="px-2 py-2 text-right">

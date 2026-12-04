@@ -9,6 +9,7 @@ import { formatDistanceToNow } from 'date-fns';
 import type { Locale } from 'date-fns';
 import { enUS, es, fr } from 'date-fns/locale';
 import i18n from '../i18n';
+import { shortRelativeTime } from './relative-time';
 
 const DATE_FNS_LOCALES: Record<string, Locale> = { en: enUS, es, fr };
 
@@ -111,6 +112,16 @@ export function formatRelativeTime(
     locale: dateFnsLocale(),
     addSuffix: true,
   });
+}
+
+/**
+ * Compact relative time for tight spots (device cards, table cells):
+ * "hace 16 h" where `formatRelativeTime` says "hace alrededor de 16 horas".
+ */
+export function formatRelativeTimeShort(
+  date: Date | string | number | null | undefined,
+): string {
+  return shortRelativeTime(date, currentLng());
 }
 
 export function formatDelta(

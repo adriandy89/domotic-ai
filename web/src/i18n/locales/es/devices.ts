@@ -4,8 +4,10 @@ export const devices: DevicesNS = {
   title: 'Dispositivos',
   subtitle_one: '{{count}} dispositivo en {{homes}} hogares',
   subtitle_other: '{{count}} dispositivos en {{homes}} hogares',
-  online: '{{count}} en línea',
-  offline: '{{count}} sin conexión',
+  online_one: '{{count}} hogar en línea',
+  online_other: '{{count}} hogares en línea',
+  offline_one: '{{count}} hogar sin conexión',
+  offline_other: '{{count}} hogares sin conexión',
   empty: {
     title: 'No se encontraron dispositivos',
     description:
