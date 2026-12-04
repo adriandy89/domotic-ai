@@ -116,13 +116,14 @@ export class TelegramService implements OnModuleInit {
   }
 
   async verifyAndLinkAccount(chatId: string, code: string): Promise<boolean> {
-    // A 6-digit code is guessable without a cap on attempts.
+    // A 6-digit code is guessable without a cap on attempts. The counter
+    // answers -1 when Redis fails: no lookup then (fail closed).
     const attempts = await this.cacheService.incrWithExpire(
       `telegram:verify:${chatId}:attempts`,
       CODE_TTL_SECONDS,
     );
     const userId =
-      attempts <= MAX_VERIFY_ATTEMPTS && /^\d{6}$/.test(code)
+      attempts >= 1 && attempts <= MAX_VERIFY_ATTEMPTS && /^\d{6}$/.test(code)
         ? await this.cacheService.get<string>(`telegram:code:${code}:user`)
         : null;
 
@@ -335,6 +336,16 @@ export class TelegramService implements OnModuleInit {
   }
 
   private async handleMessage(message: any) {
+    // Only one-to-one chats: a linked group would let all its members talk to
+    // the AI as the user (and open their locks if a MANAGER). Each Telegram
+    // account also gets its own attempt counter, unlike groups made at will.
+    // Alerts sent to a group linked before still go out.
+    const chatType = (message as { chat?: { type?: string } } | undefined)?.chat
+      ?.type;
+    if (chatType !== 'private') {
+      this.logger.debug(`Ignoring a ${chatType} chat message`);
+      return;
+    }
     const chatId = message.chat.id;
     const text = message.text;
 

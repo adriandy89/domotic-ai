@@ -94,6 +94,16 @@ describe('TelegramService codes', () => {
     expect(db.user.update).not.toHaveBeenCalled();
   });
 
+  it('does not look a code up when the attempt counter fails (Redis down)', async () => {
+    const { service, cache, db } = makeService();
+    (cache.incrWithExpire as jest.Mock).mockResolvedValue(-1);
+    await expect(service.verifyAndLinkAccount('chat1', '123456')).resolves.toBe(
+      false,
+    );
+    expect(cache.get).not.toHaveBeenCalled();
+    expect(db.user.update).not.toHaveBeenCalled();
+  });
+
   it('links the chat with a valid code', async () => {
     const { service, db } = makeService();
     await expect(service.verifyAndLinkAccount('chat1', '123456')).resolves.toBe(
@@ -117,5 +127,35 @@ describe('TelegramService webhook', () => {
     await expect(
       service.processWebhookUpdate({ message: {} }, secret),
     ).resolves.toMatchObject({ success: false });
+  });
+});
+
+describe('TelegramService messages', () => {
+  const update = (type: string, text: string) => ({
+    message: { chat: { id: 42, type }, text },
+  });
+
+  it.each(['group', 'supergroup', 'channel', undefined])(
+    'never links a %s chat',
+    async (type) => {
+      const { service, db, cache } = makeService();
+      await service.processWebhookUpdate(
+        update(type as string, '/verify 123456'),
+        's3cret',
+      );
+      expect(cache.get).not.toHaveBeenCalled();
+      expect(db.user.update).not.toHaveBeenCalled();
+    },
+  );
+
+  it('links from a private chat', async () => {
+    const { service, db } = makeService();
+    await service.processWebhookUpdate(
+      update('private', '/verify 123456'),
+      's3cret',
+    );
+    expect(db.user.update).toHaveBeenCalledWith(
+      expect.objectContaining({ data: { telegram_chat_id: '42' } }),
+    );
   });
 });
