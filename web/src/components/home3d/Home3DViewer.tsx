@@ -8,6 +8,7 @@ import {
   useState,
 } from 'react';
 import { useTranslation } from 'react-i18next';
+import { SidePanelLayout } from '../layout/SidePanelLayout';
 import { useMediaQuery } from '../../hooks/useMediaQuery';
 import { sendDeviceCommand } from '../../lib/device-commands';
 import { devicePermissions } from '../../lib/device-permissions';
@@ -663,49 +664,53 @@ export default function Home3DViewer({
   if (preview) return scene;
 
   return (
-    <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_20rem] xl:grid-cols-[minmax(0,1fr)_24rem]">
+    <SidePanelLayout
+      reveal={editing ? `edit:${mode}` : (detailsId ?? selectedRoomId)}
+      panel={
+        <>
+          {editing && session ? (
+            <EditorPanel
+              homeId={home.id}
+              mode={mode}
+              session={session}
+              level={level}
+              devices={homeDevices}
+              onLevel={(id) => {
+                setLevelChoice(id);
+                setPopoverId(null);
+              }}
+            />
+          ) : detailsDevice ? (
+            <PlanDetailsPanel
+              device={detailsDevice}
+              deviceData={devicesData[detailsDevice.id]}
+              onClose={() => setDetailsId(null)}
+              onCommand={handleCommand}
+            />
+          ) : selectedRoomId ? (
+            <RoomCard
+              doc={doc}
+              roomId={selectedRoomId}
+              devices={devices}
+              devicesData={devicesData}
+              onCommand={handleCommand}
+              onLocate={locate}
+              onClose={() => setSelectedRoomId(null)}
+            />
+          ) : (
+            <RoomDeviceList
+              doc={doc}
+              devices={homeDevices}
+              devicesData={devicesData}
+              selectedId={popoverId}
+              onLocate={locate}
+              onCommand={handleCommand}
+            />
+          )}
+        </>
+      }
+    >
       {scene}
-      <aside className="h-fit rounded-xl border border-border bg-card/40 p-3 lg:sticky lg:top-4 lg:max-h-[calc(100dvh-8rem)] lg:overflow-y-auto">
-        {editing && session ? (
-          <EditorPanel
-            homeId={home.id}
-            mode={mode}
-            session={session}
-            level={level}
-            devices={homeDevices}
-            onLevel={(id) => {
-              setLevelChoice(id);
-              setPopoverId(null);
-            }}
-          />
-        ) : detailsDevice ? (
-          <PlanDetailsPanel
-            device={detailsDevice}
-            deviceData={devicesData[detailsDevice.id]}
-            onClose={() => setDetailsId(null)}
-            onCommand={handleCommand}
-          />
-        ) : selectedRoomId ? (
-          <RoomCard
-            doc={doc}
-            roomId={selectedRoomId}
-            devices={devices}
-            devicesData={devicesData}
-            onCommand={handleCommand}
-            onLocate={locate}
-            onClose={() => setSelectedRoomId(null)}
-          />
-        ) : (
-          <RoomDeviceList
-            doc={doc}
-            devices={homeDevices}
-            devicesData={devicesData}
-            selectedId={popoverId}
-            onLocate={locate}
-            onCommand={handleCommand}
-          />
-        )}
-      </aside>
-    </div>
+    </SidePanelLayout>
   );
 }

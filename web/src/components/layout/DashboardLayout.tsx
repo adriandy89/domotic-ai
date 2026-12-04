@@ -18,6 +18,7 @@ import { cn } from '../../lib/utils';
 import { useActivityStore } from '../../store/useActivityStore';
 import { useAuthStore } from '../../store/useAuthStore';
 import { useLayoutEditorStore } from '../../store/useLayoutEditorStore';
+import { usePageChromeStore } from '../../store/usePageChromeStore';
 import AIChatbox from '../ai/AIChatbox';
 import { ErrorBoundary } from '../ErrorBoundary';
 import { Avatar } from '../ui/avatar';
@@ -55,6 +56,8 @@ export default function DashboardLayout() {
   const [isCollapsed, setIsCollapsed] = useState(readCollapsed);
   const { addEvent } = useActivityStore();
   const editorOnScreen = useLayoutEditorStore((s) => s.onScreen !== null);
+  // A page in full screen (the home's plan or 3D) shows alone.
+  const immersive = usePageChromeStore((s) => s.immersive);
 
   useEffect(() => {
     try {
@@ -116,49 +119,51 @@ export default function DashboardLayout() {
       </a>
 
       {/* Sidebar (desktop) */}
-      <aside
-        aria-label={t('nav.mainNavigation')}
-        className={cn(
-          'hidden shrink-0 flex-col border-r border-border bg-sidebar/80 text-sidebar-foreground backdrop-blur-xl transition-[width] duration-300 md:flex',
-          isCollapsed ? 'w-[76px]' : 'w-64',
-        )}
-      >
-        <div
+      {!immersive && (
+        <aside
+          aria-label={t('nav.mainNavigation')}
           className={cn(
-            'flex h-16 items-center gap-2 border-b border-border/60 px-4',
-            isCollapsed && 'justify-center px-2',
+            'hidden shrink-0 flex-col border-r border-border bg-sidebar/80 text-sidebar-foreground backdrop-blur-xl transition-[width] duration-300 md:flex',
+            isCollapsed ? 'w-[76px]' : 'w-64',
           )}
         >
-          {!isCollapsed && <BrandLink />}
-          <Tooltip
-            content={isCollapsed ? t('nav.expand') : t('nav.collapse')}
-            side="right"
+          <div
+            className={cn(
+              'flex h-16 items-center gap-2 border-b border-border/60 px-4',
+              isCollapsed && 'justify-center px-2',
+            )}
           >
-            <Button
-              variant="ghost"
-              size="icon"
-              onClick={() => setIsCollapsed((c) => !c)}
-              aria-label={isCollapsed ? t('nav.expand') : t('nav.collapse')}
-              aria-expanded={!isCollapsed}
-              className={cn('h-9 w-9', !isCollapsed && 'ml-auto')}
+            {!isCollapsed && <BrandLink />}
+            <Tooltip
+              content={isCollapsed ? t('nav.expand') : t('nav.collapse')}
+              side="right"
             >
-              {isCollapsed ? (
-                <ChevronsRight className="h-5 w-5" />
-              ) : (
-                <ChevronsLeft className="h-5 w-5" />
-              )}
-            </Button>
-          </Tooltip>
-        </div>
+              <Button
+                variant="ghost"
+                size="icon"
+                onClick={() => setIsCollapsed((c) => !c)}
+                aria-label={isCollapsed ? t('nav.expand') : t('nav.collapse')}
+                aria-expanded={!isCollapsed}
+                className={cn('h-9 w-9', !isCollapsed && 'ml-auto')}
+              >
+                {isCollapsed ? (
+                  <ChevronsRight className="h-5 w-5" />
+                ) : (
+                  <ChevronsLeft className="h-5 w-5" />
+                )}
+              </Button>
+            </Tooltip>
+          </div>
 
-        <nav className="custom-scrollbar flex-1 overflow-y-auto px-3 py-4">
-          <NavGroups collapsed={isCollapsed} pathname={location.pathname} />
-        </nav>
+          <nav className="custom-scrollbar flex-1 overflow-y-auto px-3 py-4">
+            <NavGroups collapsed={isCollapsed} pathname={location.pathname} />
+          </nav>
 
-        <div className="border-t border-border/60 p-3">
-          <UserBlock collapsed={isCollapsed} />
-        </div>
-      </aside>
+          <div className="border-t border-border/60 p-3">
+            <UserBlock collapsed={isCollapsed} />
+          </div>
+        </aside>
+      )}
 
       {/* Drawer (mobile): Radix dialog = focus trap, Escape and backdrop close. */}
       <DialogPrimitive.Root
@@ -213,30 +218,40 @@ export default function DashboardLayout() {
         className="relative flex-1 overflow-auto focus:outline-none"
       >
         {/* Mobile header */}
-        <div className="sticky top-0 z-40 flex h-14 items-center justify-between border-b border-border bg-background/80 px-3 backdrop-blur-xl md:hidden">
-          <div className="flex items-center gap-2">
-            <Button
-              variant="ghost"
-              size="icon"
-              onClick={openDrawer}
-              aria-label={t('nav.openMenu')}
-              aria-expanded={isMobileMenuOpen}
-            >
-              <Menu className="h-6 w-6" />
-            </Button>
-            <BrandLink />
+        {!immersive && (
+          <div className="sticky top-0 z-40 flex h-14 items-center justify-between border-b border-border bg-background/80 px-3 backdrop-blur-xl md:hidden">
+            <div className="flex items-center gap-2">
+              <Button
+                variant="ghost"
+                size="icon"
+                onClick={openDrawer}
+                aria-label={t('nav.openMenu')}
+                aria-expanded={isMobileMenuOpen}
+              >
+                <Menu className="h-6 w-6" />
+              </Button>
+              <BrandLink />
+            </div>
+            <ThemeToggle />
           </div>
-          <ThemeToggle />
-        </div>
+        )}
 
-        <div className="mx-auto max-w-[1600px] p-4 pb-28 sm:p-6 md:p-8 md:pb-8">
+        <div
+          className={
+            immersive
+              ? 'p-3 sm:p-4'
+              : 'mx-auto max-w-[1600px] p-4 pb-28 sm:p-6 md:p-8 md:pb-8'
+          }
+        >
           <ErrorBoundary resetKey={location.pathname}>
             <Outlet />
           </ErrorBoundary>
         </div>
       </main>
 
-      <MobileTabBar pathname={location.pathname} onMore={openDrawer} />
+      {!immersive && (
+        <MobileTabBar pathname={location.pathname} onMore={openDrawer} />
+      )}
 
       {/* The 3D editor has its own design assistant: one at a time. */}
       {!editorOnScreen && <AIChatbox />}

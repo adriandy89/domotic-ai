@@ -2,6 +2,7 @@ import { ArrowLeft, Box, Map as MapIcon } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { Home3DTab } from '../components/home3d/Home3DTab';
+import { PageFullscreenButton } from '../components/layout/PageFullscreenButton';
 import { PlanTab } from '../components/map/PlanTab';
 import { Button } from '../components/ui/button';
 import { EmptyState } from '../components/ui/empty-state';
@@ -75,13 +76,16 @@ export default function HomeMapPage() {
         >
           <ArrowLeft className="h-5 w-5" />
         </Button>
-        <div className="min-w-0">
+        <div className="min-w-0 flex-1">
           <h1 className="truncate font-display text-2xl font-bold tracking-tight text-foreground md:text-3xl">
             {home.name}
           </h1>
           {home.description && (
             <p className="text-sm text-muted-foreground">{home.description}</p>
           )}
+        </div>
+        <div className="mt-0.5 shrink-0">
+          <PageFullscreenButton />
         </div>
       </div>
 

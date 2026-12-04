@@ -3,6 +3,14 @@ import type { MapNS } from '../en/map';
 export const map: MapNS = {
   notFound: 'Maison introuvable',
   backToHomes: 'Retour aux Maisons',
+  panel: {
+    collapse: 'Masquer le panneau latéral',
+    expand: 'Afficher le panneau latéral',
+  },
+  fullscreen: {
+    enter: 'Plein écran',
+    exit: 'Quitter le plein écran',
+  },
   tabs: {
     label: 'Vues de la maison',
     plan: 'Plan',

@@ -1,6 +1,7 @@
 import { Box } from 'lucide-react';
 import { useId, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { SidePanelLayout } from '../layout/SidePanelLayout';
 import { sendDeviceCommand } from '../../lib/device-commands';
 import { devicePermissions } from '../../lib/device-permissions';
 import { planShapes } from '../../lib/home3d/plan-shapes';
@@ -112,7 +113,30 @@ export function DerivedPlan({ home, doc, onOpen3D }: DerivedPlanProps) {
   const detailsDevice = detailsId ? devicesById[detailsId] : undefined;
 
   return (
-    <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_20rem] xl:grid-cols-[minmax(0,1fr)_24rem]">
+    <SidePanelLayout
+      reveal={detailsId}
+      panel={
+        <>
+          {detailsDevice ? (
+            <PlanDetailsPanel
+              device={detailsDevice}
+              deviceData={devicesData[detailsDevice.id]}
+              onClose={() => setDetailsId(null)}
+              onCommand={handleCommand}
+            />
+          ) : (
+            <RoomDeviceList
+              doc={doc}
+              devices={homeDevices}
+              devicesData={devicesData}
+              selectedId={popoverId}
+              onLocate={locate}
+              onCommand={handleCommand}
+            />
+          )}
+        </>
+      }
+    >
       <section
         aria-label={t('map.derived.label')}
         className="min-w-0 space-y-2"
@@ -287,25 +311,6 @@ export function DerivedPlan({ home, doc, onOpen3D }: DerivedPlanProps) {
         </div>
         <p className="text-xs text-muted-foreground">{t('map.derived.hint')}</p>
       </section>
-      <aside className="h-fit rounded-xl border border-border bg-card/40 p-3 lg:sticky lg:top-4 lg:max-h-[calc(100dvh-8rem)] lg:overflow-y-auto">
-        {detailsDevice ? (
-          <PlanDetailsPanel
-            device={detailsDevice}
-            deviceData={devicesData[detailsDevice.id]}
-            onClose={() => setDetailsId(null)}
-            onCommand={handleCommand}
-          />
-        ) : (
-          <RoomDeviceList
-            doc={doc}
-            devices={homeDevices}
-            devicesData={devicesData}
-            selectedId={popoverId}
-            onLocate={locate}
-            onCommand={handleCommand}
-          />
-        )}
-      </aside>
-    </div>
+    </SidePanelLayout>
   );
 }

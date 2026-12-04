@@ -1,6 +1,14 @@
 export const map = {
   notFound: 'Home not found',
   backToHomes: 'Go back to Homes',
+  panel: {
+    collapse: 'Hide the side panel',
+    expand: 'Show the side panel',
+  },
+  fullscreen: {
+    enter: 'Full screen',
+    exit: 'Exit full screen',
+  },
   tabs: {
     label: 'Home views',
     plan: 'Floor plan',
