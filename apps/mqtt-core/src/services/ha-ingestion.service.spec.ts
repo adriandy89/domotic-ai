@@ -169,6 +169,53 @@ describe('HaIngestionService — discovery confined to its home', () => {
     );
   });
 
+  it('never indexes a state topic of another home (it cannot displace that home)', async () => {
+    const { service, db } = makeService({ edgeEnabled: false, existingAttributes: staleAttrs });
+    const homeOf = (id: string) => ({ id, organization_id: 'org-1', edge_enabled: false });
+    const victimTopic = 'home/id/home-2/wifi/door/contact/state';
+
+    // Home 2 declares its door contact.
+    db.home.findUnique.mockResolvedValueOnce(homeOf('h2'));
+    db.device.findUnique.mockResolvedValueOnce({ id: 'dev-b', attributes: staleAttrs, home_id: 'h2' });
+    const door = {
+      dev: { ids: ['door'], name: 'Door' },
+      '~': 'home/id/home-2/wifi/door',
+      cmps: { contact: { p: 'binary_sensor', uniq_id: 'door_contact', stat_t: '~/contact/state' } },
+    };
+    await service.handleHaDiscovery('home-2', ['device', 'door', 'config'], Buffer.from(JSON.stringify(door)));
+
+    // Home 1 (another organization's credential would do too) claims that topic.
+    db.home.findUnique.mockResolvedValueOnce(homeOf('h1'));
+    await service.handleHaDiscovery(
+      'home-1',
+      REST,
+      Buffer.from(JSON.stringify(withPower({ stat_t: victimTopic }))),
+    );
+
+    db.device.findUnique.mockClear();
+    await service.handleHaState(victimTopic, 'home-2', Buffer.from('ON'));
+    expect(db.device.findUnique).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { id: 'dev-b' } }),
+    );
+  });
+
+  it('refuses a message that moves the stored command topics out of the home once merged', async () => {
+    const stored = {
+      source: 'hadiscovery',
+      protocol: 'wifi',
+      config: TV_DISCOVERY,
+    };
+    const { service, db } = makeService({ edgeEnabled: false, existingAttributes: stored });
+    // No command topic of its own, but its `~` overlays the stored root.
+    const sneaky = {
+      dev: { ids: ['tv1'], name: 'TV de Dormitorio' },
+      '~': 'home/id/home-2/zigbee/Front Door',
+      cmps: { temp: { p: 'sensor', uniq_id: 'tv1_temp', stat_t: 'home/id/home-1/wifi/tv1/temp' } },
+    };
+    await service.handleHaDiscovery('home-1', REST, Buffer.from(JSON.stringify(sneaky)));
+    expect(db.device.update).not.toHaveBeenCalled();
+  });
+
   it('never feeds a device of another home from aggregate state', async () => {
     const { service, db } = makeService({ edgeEnabled: false, existingAttributes: staleAttrs });
     (service as any).homeRegistry.resolveHomeOrgId = jest.fn().mockResolvedValue('org-1');

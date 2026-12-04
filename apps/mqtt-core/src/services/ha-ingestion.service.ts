@@ -14,7 +14,7 @@ import { Prisma } from 'generated/prisma/client';
 import { DeviceRegistryService } from './device-registry.service';
 import { EdgeBundlePublisherService } from './edge-bundle-publisher.service';
 import { HomeRegistryService } from './home-registry.service';
-import { haCommandTopicsOutsideHome } from './home-topic';
+import { haCommandTopicsOutsideHome, isHomeTopic } from './home-topic';
 import { SensorIngestionService } from './sensor-ingestion.service';
 
 /**
@@ -163,10 +163,25 @@ export class HaIngestionService {
       return;
     }
 
-    const mergeWith = (attrs: unknown) =>
-      adapter.mergeDiscovery
+    // The stored config is a merge of every entity's discovery message: a
+    // `~` or root command_topic from one message may land under another's
+    // entities, so the merged result is confined to the home again.
+    const mergeWith = (attrs: unknown): { attributes: unknown } | null => {
+      const merged = adapter.mergeDiscovery
         ? adapter.mergeDiscovery(attrs, discovered)
         : discovered.attributes;
+      const mergedOutside = haCommandTopicsOutsideHome(
+        (merged as HaDeviceAttributes | undefined)?.config,
+        homeUniqueId,
+      );
+      if (mergedOutside.length > 0) {
+        this.logger.warn(
+          `HA discovery ignored: merged command topics outside home ${homeUniqueId} — uniqueId=${discovered.uniqueId} topics=${mergedOutside.join(', ')}`,
+        );
+        return null;
+      }
+      return { attributes: merged };
+    };
 
     let deviceId: string;
     let finalAttributes: unknown;
@@ -174,7 +189,9 @@ export class HaIngestionService {
     // bundle republish so identical retained re-deliveries don't churn it.
     let attributesChanged = false;
     if (existing) {
-      finalAttributes = mergeWith(existing.attributes);
+      const merged = mergeWith(existing.attributes);
+      if (!merged) return;
+      finalAttributes = merged.attributes;
       attributesChanged =
         JSON.stringify(existing.attributes) !== JSON.stringify(finalAttributes);
       await this.dbService.device.update({
@@ -226,7 +243,9 @@ export class HaIngestionService {
           select: { id: true, attributes: true, home_id: true },
         });
         if (!now || (now.home_id && now.home_id !== home.id)) return;
-        finalAttributes = mergeWith(now.attributes);
+        const merged = mergeWith(now.attributes);
+        if (!merged) return;
+        finalAttributes = merged.attributes;
         attributesChanged =
           JSON.stringify(now.attributes) !== JSON.stringify(finalAttributes);
         await this.dbService.device.update({
@@ -280,6 +299,12 @@ export class HaIngestionService {
 
     for (const entity of entities) {
       if (!entity.stateTopic) continue;
+      // State only arrives on this home's own topics (handleHaState matches
+      // the home): a topic of another home could never resolve here and would
+      // only displace that home's entry.
+      if (!isHomeTopic(entity.stateTopic, homeUniqueId)) continue;
+      const current = this.haStateIndex.get(entity.stateTopic);
+      if (current && current.homeUniqueId !== homeUniqueId) continue;
       if (ownerCount.get(entity.stateTopic) === 1) {
         this.haStateIndex.set(entity.stateTopic, {
           homeUniqueId,

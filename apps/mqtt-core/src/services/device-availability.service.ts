@@ -60,12 +60,26 @@ export class DeviceAvailabilityService {
         id: true,
         online: true,
         attributes: true,
-        home: { select: { id: true, users: { select: { user_id: true } } } },
+        home: {
+          select: {
+            id: true,
+            unique_id: true,
+            users: { select: { user_id: true } },
+          },
+        },
       },
     });
     // Availability can arrive before the device is registered (retained ordering);
     // a later state/discovery message creates it and future updates apply.
     if (!device?.home) return;
+    // A device's availability only ever comes from its own home: another home
+    // of the organization must not mark it offline (Alexa then refuses it).
+    if (device.home.unique_id !== homeUniqueId) {
+      this.logger.warn(
+        `Availability ignored: ${deviceUniqueId} belongs to another home than ${homeUniqueId}`,
+      );
+      return;
+    }
 
     const online = this.interpretAvailability(raw, device.attributes);
     if (online === undefined) {
