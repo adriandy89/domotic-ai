@@ -7,3 +7,6 @@ export * from './ops';
 export * from './edit';
 export * from './placement';
 export * from './templates';
+export * from './solver';
+export * from './program';
+export * from './assist';
