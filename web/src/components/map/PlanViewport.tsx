@@ -35,6 +35,8 @@ interface PlanViewportProps {
   /** Shown instead of the image when the home has none. */
   empty?: React.ReactNode;
   children: React.ReactNode;
+  /** Extra classes for the plan box (its size where it must fit). */
+  className?: string;
 }
 
 type Gesture =
@@ -74,6 +76,7 @@ export const PlanViewport = React.forwardRef<HTMLDivElement, PlanViewportProps>(
       isBusy,
       empty,
       children,
+      className,
     },
     forwardedRef,
   ) {
@@ -348,6 +351,7 @@ export const PlanViewport = React.forwardRef<HTMLDivElement, PlanViewportProps>(
           touch,
           placing && 'cursor-crosshair',
           !placing && view.scale > 1 && 'cursor-grab active:cursor-grabbing',
+          className,
         )}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}

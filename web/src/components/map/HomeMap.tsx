@@ -440,7 +440,10 @@ export function HomeMap({ home }: HomeMapProps) {
         reveal={detailsId ?? (editing ? 'edit' : null)}
         panel={sidePanel}
       >
-        <section aria-label={t('map.plan.label')} className="min-w-0 space-y-2">
+        <section
+          aria-label={t('map.plan.label')}
+          className="flex min-w-0 flex-col gap-2 lg:min-h-0"
+        >
           <div
             role="group"
             aria-label={t('map.toolbar.label')}
@@ -531,130 +534,135 @@ export function HomeMap({ home }: HomeMapProps) {
             </div>
           </div>
 
-          <div ref={planAreaRef}>
-            <PlanViewport
-              ref={viewportRef}
-              imageUrl={home.image}
-              imageAlt={t('map.plan.imageAlt', { name: home.name })}
-              view={view}
-              onViewChange={setView}
-              onSizeChange={setSize}
-              editing={editing}
-              placing={!!placing}
-              onBackgroundTap={onBackgroundTap}
-              onAddAt={(pos, client) => setAddAt({ pos, client })}
-              onDropDevice={(id, pos) => {
-                // The drag payload can come from anywhere (another tab, another
-                // home): only this home's unplaced devices may land here.
-                if (!unplaced.some((d) => d.id === id)) return;
-                actions.placeDevice(id, pos);
-                setSelectedId(id);
-              }}
-              isBusy={() => drag.current !== null}
-              empty={
-                <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 p-4 text-center text-sm text-muted-foreground">
-                  <ImageIcon className="h-8 w-8" aria-hidden="true" />
-                  <p>{t('map.plan.noImage')}</p>
-                  {canChangeImage && (
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => setShowImageSelector(true)}
-                    >
-                      {t('map.plan.chooseImage')}
-                    </Button>
-                  )}
-                </div>
-              }
-            >
-              {placed.map((device) => {
-                const data = devicesData[device.id]?.data ?? {};
-                const state = markerState(device, data);
-                const text = markerText(t, device, state);
-                const dragging = dragPos?.id === device.id;
-                const pos = dragging
-                  ? dragPos.pos
-                  : { x: device.x ?? 0, y: device.y ?? 0 };
-                const selected = selectedId === device.id;
-                const marker = (
-                  <DeviceMarker
-                    ref={(el) => {
-                      if (el) markerRefs.current.set(device.id, el);
-                      else markerRefs.current.delete(device.id);
-                    }}
-                    device={device}
-                    state={state}
-                    label={text.label}
-                    chip={text.chip}
-                    showName={showNames}
-                    selected={selected}
-                    editing={editing}
-                    dragging={dragging}
-                    ping={pingOf(ping, device.id)}
-                    aria-describedby={editing ? hintId : undefined}
-                    onFocus={(e) => {
-                      if (editing) setSelectedId(device.id);
-                      revealMarker(device, e.currentTarget);
-                    }}
-                    {...(editing && {
-                      onPointerDown: (e) => onMarkerPointerDown(device.id, e),
-                      onPointerMove: onMarkerPointerMove,
-                      onPointerUp: onMarkerPointerUp,
-                      onPointerCancel: onMarkerPointerCancel,
-                      onKeyDown: (e) => onMarkerKeyDown(device, e),
-                    })}
-                  />
-                );
-                return (
-                  <div
-                    key={device.id}
-                    data-marker
-                    className="absolute"
-                    style={{
-                      left: `${pos.x}%`,
-                      top: `${pos.y}%`,
-                      zIndex: selected || dragging ? 30 : 10,
-                      // The icon centre sits on the stored point; markers keep
-                      // their size whatever the zoom.
-                      transform: `translate(-50%, -${MARKER_ANCHOR}px) scale(${1 / view.scale})`,
-                      transformOrigin: `50% ${MARKER_ANCHOR}px`,
-                    }}
-                  >
-                    {editing ? (
-                      marker
-                    ) : (
-                      <Popover
-                        open={popoverId === device.id}
-                        onOpenChange={(open) => {
-                          setPopoverId(open ? device.id : null);
-                          if (open) setSelectedId(device.id);
-                        }}
+          <div ref={planAreaRef} className="flex flex-col lg:min-h-0 lg:flex-1">
+            {/* From lg up, the largest 5:3 plan that fits the space left,
+                centred. */}
+            <div className="lg:flex lg:min-h-[20rem] lg:flex-1 lg:items-center-safe lg:justify-center-safe lg:[container-type:size]">
+              <PlanViewport
+                ref={viewportRef}
+                className="lg:w-[min(100cqw,calc(100cqh*5/3))] lg:shrink-0"
+                imageUrl={home.image}
+                imageAlt={t('map.plan.imageAlt', { name: home.name })}
+                view={view}
+                onViewChange={setView}
+                onSizeChange={setSize}
+                editing={editing}
+                placing={!!placing}
+                onBackgroundTap={onBackgroundTap}
+                onAddAt={(pos, client) => setAddAt({ pos, client })}
+                onDropDevice={(id, pos) => {
+                  // The drag payload can come from anywhere (another tab, another
+                  // home): only this home's unplaced devices may land here.
+                  if (!unplaced.some((d) => d.id === id)) return;
+                  actions.placeDevice(id, pos);
+                  setSelectedId(id);
+                }}
+                isBusy={() => drag.current !== null}
+                empty={
+                  <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 p-4 text-center text-sm text-muted-foreground">
+                    <ImageIcon className="h-8 w-8" aria-hidden="true" />
+                    <p>{t('map.plan.noImage')}</p>
+                    {canChangeImage && (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => setShowImageSelector(true)}
                       >
-                        <PopoverTrigger asChild>{marker}</PopoverTrigger>
-                        <PopoverContent
-                          side="top"
-                          className="w-64 p-3"
-                          aria-labelledby={popoverTitleId}
-                        >
-                          <MarkerQuickActions
-                            device={device}
-                            data={data}
-                            status={text.status}
-                            titleId={popoverTitleId}
-                            onCommand={handleCommand}
-                            onDetails={() => {
-                              detailsReturn.opened(device.id, false);
-                              setPopoverId(null);
-                              setDetailsId(device.id);
-                            }}
-                          />
-                        </PopoverContent>
-                      </Popover>
+                        {t('map.plan.chooseImage')}
+                      </Button>
                     )}
                   </div>
-                );
-              })}
-            </PlanViewport>
+                }
+              >
+                {placed.map((device) => {
+                  const data = devicesData[device.id]?.data ?? {};
+                  const state = markerState(device, data);
+                  const text = markerText(t, device, state);
+                  const dragging = dragPos?.id === device.id;
+                  const pos = dragging
+                    ? dragPos.pos
+                    : { x: device.x ?? 0, y: device.y ?? 0 };
+                  const selected = selectedId === device.id;
+                  const marker = (
+                    <DeviceMarker
+                      ref={(el) => {
+                        if (el) markerRefs.current.set(device.id, el);
+                        else markerRefs.current.delete(device.id);
+                      }}
+                      device={device}
+                      state={state}
+                      label={text.label}
+                      chip={text.chip}
+                      showName={showNames}
+                      selected={selected}
+                      editing={editing}
+                      dragging={dragging}
+                      ping={pingOf(ping, device.id)}
+                      aria-describedby={editing ? hintId : undefined}
+                      onFocus={(e) => {
+                        if (editing) setSelectedId(device.id);
+                        revealMarker(device, e.currentTarget);
+                      }}
+                      {...(editing && {
+                        onPointerDown: (e) => onMarkerPointerDown(device.id, e),
+                        onPointerMove: onMarkerPointerMove,
+                        onPointerUp: onMarkerPointerUp,
+                        onPointerCancel: onMarkerPointerCancel,
+                        onKeyDown: (e) => onMarkerKeyDown(device, e),
+                      })}
+                    />
+                  );
+                  return (
+                    <div
+                      key={device.id}
+                      data-marker
+                      className="absolute"
+                      style={{
+                        left: `${pos.x}%`,
+                        top: `${pos.y}%`,
+                        zIndex: selected || dragging ? 30 : 10,
+                        // The icon centre sits on the stored point; markers keep
+                        // their size whatever the zoom.
+                        transform: `translate(-50%, -${MARKER_ANCHOR}px) scale(${1 / view.scale})`,
+                        transformOrigin: `50% ${MARKER_ANCHOR}px`,
+                      }}
+                    >
+                      {editing ? (
+                        marker
+                      ) : (
+                        <Popover
+                          open={popoverId === device.id}
+                          onOpenChange={(open) => {
+                            setPopoverId(open ? device.id : null);
+                            if (open) setSelectedId(device.id);
+                          }}
+                        >
+                          <PopoverTrigger asChild>{marker}</PopoverTrigger>
+                          <PopoverContent
+                            side="top"
+                            className="w-64 p-3"
+                            aria-labelledby={popoverTitleId}
+                          >
+                            <MarkerQuickActions
+                              device={device}
+                              data={data}
+                              status={text.status}
+                              titleId={popoverTitleId}
+                              onCommand={handleCommand}
+                              onDetails={() => {
+                                detailsReturn.opened(device.id, false);
+                                setPopoverId(null);
+                                setDetailsId(device.id);
+                              }}
+                            />
+                          </PopoverContent>
+                        </Popover>
+                      )}
+                    </div>
+                  );
+                })}
+              </PlanViewport>
+            </div>
             {/* Under the plan, not above it: the plan must not move under
               the finger that is about to place the device. */}
             {placing && (

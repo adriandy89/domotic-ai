@@ -26,6 +26,7 @@ import {
   wallBoxes,
   type SceneBox,
 } from '../../lib/home3d/scene-boxes';
+import { cn } from '../../lib/utils';
 import { useAssistantStore } from '../../store/useAssistantStore';
 import { useAuthStore } from '../../store/useAuthStore';
 import { useDevicesStore, type Device } from '../../store/useDevicesStore';
@@ -442,8 +443,11 @@ export default function Home3DViewer({
   const selection = session?.selection ?? null;
   const showChips = !preview && (mode === 'view' || mode === 'devices');
 
+  // From lg up the canvas takes the height left under its toolbars (the
+  // camera re-frames on resize). A template preview keeps its proportions.
+  const fill = !preview;
   const scene = (
-    <div className="min-w-0 space-y-2">
+    <div className={cn('flex min-w-0 flex-col gap-2', fill && 'lg:min-h-0')}>
       {session && (
         <EditorModeBar
           mode={mode}
@@ -498,7 +502,10 @@ export default function Home3DViewer({
         aria-describedby={hintId}
         onKeyDown={onKeyDown}
         style={{ cursor: tools.cursor }}
-        className="relative aspect-[4/3] w-full touch-none overflow-hidden rounded-xl border border-border bg-muted/40 outline-none focus-visible:ring-2 focus-visible:ring-ring sm:aspect-[5/3]"
+        className={cn(
+          'relative aspect-[4/3] w-full touch-none overflow-hidden rounded-xl border border-border bg-muted/40 outline-none focus-visible:ring-2 focus-visible:ring-ring sm:aspect-[5/3]',
+          fill && 'lg:aspect-auto lg:min-h-[20rem] lg:flex-1',
+        )}
       >
         <Canvas
           orthographic

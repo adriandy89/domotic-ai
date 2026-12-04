@@ -1,5 +1,5 @@
 import { Box } from 'lucide-react';
-import { useId, useMemo, useRef, useState } from 'react';
+import { useId, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { useTranslation } from 'react-i18next';
 import { SidePanelLayout } from '../layout/SidePanelLayout';
 import { sendDeviceCommand } from '../../lib/device-commands';
@@ -158,7 +158,7 @@ export function DerivedPlan({ home, doc, onOpen3D }: DerivedPlanProps) {
     >
       <section
         aria-label={t('map.derived.label')}
-        className="min-w-0 space-y-2"
+        className="flex min-w-0 flex-col gap-2 lg:min-h-0"
       >
         <div className="flex flex-wrap items-center gap-2">
           {levels.length > 1 && (
@@ -184,11 +184,17 @@ export function DerivedPlan({ home, doc, onOpen3D }: DerivedPlanProps) {
           </Button>
         </div>
         {/* Never narrower than 36rem: a phone scrolls the plan sideways
-            instead of piling the markers on top of each other. */}
-        <div className="overflow-x-auto rounded-xl">
+            instead of piling the markers on top of each other. From lg up,
+            the largest plan that fits the space left, centred. */}
+        <div className="overflow-x-auto rounded-xl lg:flex lg:min-h-[20rem] lg:flex-1 lg:items-center-safe lg:justify-center-safe lg:overflow-auto lg:[container-type:size]">
           <div
-            className="relative w-full min-w-[36rem] overflow-hidden rounded-xl border border-border bg-muted/40"
-            style={{ aspectRatio: `${vb.width} / ${vb.height}` }}
+            className="relative w-full min-w-[36rem] overflow-hidden rounded-xl border border-border bg-muted/40 lg:w-[min(100cqw,calc(100cqh*var(--plan-ratio)))] lg:shrink-0"
+            style={
+              {
+                aspectRatio: `${vb.width} / ${vb.height}`,
+                '--plan-ratio': vb.width / vb.height,
+              } as CSSProperties
+            }
           >
             <svg
               viewBox={`${vb.x} ${vb.y} ${vb.width} ${vb.height}`}
