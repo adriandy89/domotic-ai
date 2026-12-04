@@ -64,6 +64,8 @@ jobs:
           cache: pnpm
           cache-dependency-path: web/pnpm-lock.yaml
       - run: pnpm install --frozen-lockfile
+      - name: Vendored home-layout in sync with libs/
+        run: bash scripts/check-home-layout-drift.sh
       - name: Typecheck
         run: pnpm exec tsc -b
       - name: Tests

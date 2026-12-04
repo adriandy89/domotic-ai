@@ -8,12 +8,6 @@ export const map: MapNS = {
     plan: 'Plan',
     threeD: '3D',
   },
-  threeD: {
-    title: 'La vue 3D arrive bientôt',
-    description:
-      'Un modèle 3D de la maison et de ses appareils sera affiché ici. En attendant, le plan montre où se trouve chaque chose.',
-    toPlan: 'Ouvrir le plan',
-  },
   plan: {
     label: 'Plan',
     imageAlt: 'Plan de {{name}}',

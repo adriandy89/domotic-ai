@@ -43,7 +43,6 @@ import { useDevicesStore, type Device } from '../../store/useDevicesStore';
 import type { Home } from '../../store/useHomesStore';
 import { useHomesStore } from '../../store/useHomesStore';
 import DeviceImage from '../device/DeviceImage';
-import { DevicePrimary } from '../device/DevicePrimary';
 import { Button } from '../ui/button';
 import {
   Popover,
@@ -52,6 +51,7 @@ import {
   PopoverTrigger,
 } from '../ui/popover';
 import { DeviceMarker } from './DeviceMarker';
+import { MarkerQuickActions, type Command } from './MarkerQuickActions';
 import { HomeImageSelector } from './HomeImageSelector';
 import { markerText } from './marker-text';
 import { PlanDetailsPanel, PlanDeviceList } from './PlanSidePanel';
@@ -71,54 +71,6 @@ function readShowNames(): boolean {
   } catch {
     return false;
   }
-}
-
-type Command = (deviceId: string, command: Record<string, unknown>) => void;
-
-/** A marker's popover: its main control, then a way to the full details. */
-function MarkerQuickActions({
-  device,
-  data,
-  status,
-  titleId,
-  onCommand,
-  onDetails,
-}: {
-  device: Device;
-  data: Record<string, unknown>;
-  status: string;
-  titleId: string;
-  onCommand?: Command;
-  onDetails: () => void;
-}) {
-  const { t } = useTranslation();
-  return (
-    <div className="space-y-3">
-      <div className="min-w-0">
-        <p id={titleId} className="truncate font-semibold text-foreground">
-          {device.name || device.unique_id}
-        </p>
-        {status && <p className="text-xs text-muted-foreground">{status}</p>}
-      </div>
-      <DevicePrimary
-        device={device}
-        data={data}
-        onChange={
-          onCommand
-            ? (property, value) => onCommand(device.id, { [property]: value })
-            : undefined
-        }
-      />
-      <Button
-        variant="outline"
-        size="sm"
-        className="w-full"
-        onClick={onDetails}
-      >
-        {t('map.marker.details')}
-      </Button>
-    </div>
-  );
 }
 
 interface HomeMapProps {

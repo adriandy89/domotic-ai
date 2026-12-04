@@ -6,12 +6,6 @@ export const map = {
     plan: 'Floor plan',
     threeD: '3D',
   },
-  threeD: {
-    title: '3D view coming soon',
-    description:
-      'A 3D model of the home with its devices will live here. Meanwhile, the floor plan shows where everything is.',
-    toPlan: 'Open the floor plan',
-  },
   plan: {
     label: 'Floor plan',
     imageAlt: 'Floor plan of {{name}}',

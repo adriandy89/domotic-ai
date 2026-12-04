@@ -1,0 +1,384 @@
+import { Canvas } from '@react-three/fiber';
+import { useCallback, useId, useMemo, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { useMediaQuery } from '../../hooks/useMediaQuery';
+import { sendDeviceCommand } from '../../lib/device-commands';
+import { devicePermissions } from '../../lib/device-permissions';
+import { rotateAzimuth, type Vec3 } from '../../lib/home3d/camera';
+import { readWallMode, type WallMode } from '../../lib/home3d/cutaway';
+import { liveEffects } from '../../lib/home3d/live-effects';
+import { mixHex } from '../../lib/home3d/colors';
+import { placementToWorld } from '../../lib/home3d/scene-boxes';
+import { useAuthStore } from '../../store/useAuthStore';
+import { useDevicesStore, type Device } from '../../store/useDevicesStore';
+import type { Home } from '../../store/useHomesStore';
+import { polygonBounds } from '../../vendor/home-layout';
+import type { HomeLayoutDoc } from '../../vendor/home-layout';
+import type { Command } from '../map/MarkerQuickActions';
+import { PlanDetailsPanel } from '../map/PlanSidePanel';
+import { DeviceChips } from './DeviceChips';
+import { RoomCard } from './RoomCard';
+import { RoomDeviceList } from './RoomDeviceList';
+import { BakedShadows } from './scene/BakedShadows';
+import {
+  CameraRig,
+  ZOOM_STEP,
+  type RigApi,
+  type RigFocus,
+} from './scene/CameraRig';
+import { ChipProjector } from './scene/ChipProjector';
+import { DeviceLights } from './scene/DeviceLights';
+import { LevelMeshes } from './scene/LevelMeshes';
+import { useStableSet } from './useStableSet';
+import { useThemePalette } from './useThemePalette';
+import { ViewerControls } from './ViewerControls';
+
+const WALLS_KEY = 'home3d-walls';
+
+function readStoredWallMode(): WallMode {
+  try {
+    return readWallMode(localStorage.getItem(WALLS_KEY));
+  } catch {
+    return 'cutaway';
+  }
+}
+
+export interface Home3DViewerProps {
+  home: Home;
+  doc: HomeLayoutDoc;
+  /** The template preview: look only, no devices to open, nothing saved. */
+  preview?: boolean;
+}
+
+/**
+ * The 3D "dollhouse" of a home: an isometric view of one level (those below
+ * faded), walls up, cut away or down, furniture and live devices. Beside it,
+ * the devices by room, a room's card or a device's details.
+ */
+export default function Home3DViewer({
+  home,
+  doc,
+  preview = false,
+}: Home3DViewerProps) {
+  const { t } = useTranslation();
+  const palette = useThemePalette();
+  const reducedMotion = useMediaQuery('(prefers-reduced-motion: reduce)');
+  const hintId = useId();
+  const rig = useRef<RigApi>(null);
+  const chipRefs = useRef(new Map<string, HTMLElement>());
+
+  const devicesById = useDevicesStore((s) => s.devices);
+  const deviceIds = useDevicesStore((s) => s.devicesByHome[home.id]);
+  const devicesData = useDevicesStore((s) => s.devicesData);
+  const role = useAuthStore((s) => s.user?.role);
+  const { canControl } = devicePermissions(role);
+  const handleCommand = useMemo<Command | undefined>(
+    () =>
+      canControl
+        ? (deviceId, command) => void sendDeviceCommand(t, deviceId, command)
+        : undefined,
+    [canControl, t],
+  );
+  // Only this home's devices: a placement of anything else draws nothing.
+  const homeDevices = useMemo(
+    () =>
+      (deviceIds ?? [])
+        .map((id) => devicesById[id])
+        .filter((d): d is Device => Boolean(d)),
+    [deviceIds, devicesById],
+  );
+  const devices = useMemo(
+    () => Object.fromEntries(homeDevices.map((d) => [d.id, d])),
+    [homeDevices],
+  );
+
+  const levels = useMemo(
+    () => [...doc.levels].sort((a, b) => a.elevation - b.elevation),
+    [doc.levels],
+  );
+  const [levelChoice, setLevelChoice] = useState<string | null>(null);
+  const level = levels.find((l) => l.id === levelChoice) ?? levels[0];
+  const [azimuth, setAzimuth] = useState(0);
+  const [wallMode, setWallModeState] = useState<WallMode>(() =>
+    preview ? 'cutaway' : readStoredWallMode(),
+  );
+  const [selectedRoomId, setSelectedRoomId] = useState<string | null>(null);
+  const [popoverId, setPopoverId] = useState<string | null>(null);
+  const [detailsId, setDetailsId] = useState<string | null>(null);
+  // A device to bring to the middle, once its level is shown and framed.
+  const [focus, setFocus] = useState<RigFocus | null>(null);
+
+  const setWallMode = (mode: WallMode) => {
+    setWallModeState(mode);
+    if (preview) return;
+    try {
+      localStorage.setItem(WALLS_KEY, mode);
+    } catch {
+      // Storage unavailable: the choice lasts for this visit.
+    }
+  };
+
+  const shown = useMemo(
+    () => levels.filter((l) => l.elevation <= (level?.elevation ?? 0)),
+    [levels, level],
+  );
+
+  // What the camera frames: the rooms of the shown levels.
+  const box = useMemo<{ min: Vec3; max: Vec3 }>(() => {
+    const ids = new Set(shown.map((l) => l.id));
+    const points = doc.rooms
+      .filter((r) => ids.has(r.levelId))
+      .flatMap((r) => r.polygon);
+    const b = points.length
+      ? polygonBounds(points)
+      : { minX: -2, maxX: 2, minZ: -2, maxZ: 2 };
+    const floor = level?.elevation ?? 0;
+    return {
+      min: [b.minX, floor, b.minZ],
+      max: [b.maxX, floor + (level?.height ?? 2.6), b.maxZ],
+    };
+  }, [doc.rooms, shown, level]);
+  const center: [number, number] = [
+    (box.min[0] + box.max[0]) / 2,
+    (box.min[2] + box.max[2]) / 2,
+  ];
+
+  // The shadow plane covers the whole home on every level: its size never
+  // changes with the level, so its render targets are made once.
+  const shadowArea = useMemo(() => {
+    const points = doc.rooms.flatMap((r) => r.polygon);
+    const b = points.length
+      ? polygonBounds(points)
+      : { minX: -2, maxX: 2, minZ: -2, maxZ: 2 };
+    return {
+      x: (b.minX + b.maxX) / 2,
+      z: (b.minZ + b.maxZ) / 2,
+      scale: Math.max(b.maxX - b.minX, b.maxZ - b.minZ) * 1.3 + 2,
+    };
+  }, [doc.rooms]);
+
+  // In world coordinates: a placement's height is above its own floor.
+  const placements = useMemo(
+    () =>
+      level
+        ? doc.devices
+            .filter((p) => p.levelId === level.id && devices[p.deviceId])
+            .map((p) => placementToWorld(p, level.elevation))
+        : [],
+    [doc.devices, level, devices],
+  );
+  const fx = useMemo(
+    () =>
+      level
+        ? liveEffects(doc, level.id, devices, devicesData)
+        : {
+            openDoors: new Set<string>(),
+            alertRooms: new Set<string>(),
+            motionRooms: new Set<string>(),
+          },
+    [doc, level, devices, devicesData],
+  );
+  // Every reading makes new sets: keep the old ones while nothing changed,
+  // so the meshes (and the baked shadows) are not rebuilt.
+  const openDoors = useStableSet(fx.openDoors);
+  const alertRooms = useStableSet(fx.alertRooms);
+  const motionRooms = useStableSet(fx.motionRooms);
+  const openDoorsKey = [...openDoors].sort().join(',');
+
+  // The view moved: a popover would point at where its device was.
+  const onMove = useCallback(() => setPopoverId(null), []);
+
+  const locate = (deviceId: string) => {
+    const p = doc.devices.find((d) => d.deviceId === deviceId);
+    if (!p) return;
+    setDetailsId(null);
+    if (p.levelId !== level?.id) setLevelChoice(p.levelId);
+    // The rig centres it after re-framing the new level, then reports back.
+    setFocus({ deviceId, x: p.position[0], z: p.position[2] });
+  };
+
+  // Centred: open its popover once the chips have followed (next frame).
+  const onFocused = useCallback((f: RigFocus) => {
+    setFocus(null);
+    requestAnimationFrame(() => setPopoverId(f.deviceId));
+  }, []);
+
+  const onKeyDown = (e: React.KeyboardEvent) => {
+    if (e.target !== e.currentTarget) return; // Not while on a chip.
+    if (e.altKey || e.ctrlKey || e.metaKey) return;
+    const api = rig.current;
+    const actions: Record<string, () => void> = {
+      q: () => setAzimuth((a) => rotateAzimuth(a, -1)),
+      e: () => setAzimuth((a) => rotateAzimuth(a, 1)),
+      '+': () => api?.zoomBy(ZOOM_STEP),
+      '=': () => api?.zoomBy(ZOOM_STEP),
+      '-': () => api?.zoomBy(1 / ZOOM_STEP),
+      '0': () => api?.fit(),
+      ArrowLeft: () => api?.pan(-1, 0),
+      ArrowRight: () => api?.pan(1, 0),
+      ArrowUp: () => api?.pan(0, 1),
+      ArrowDown: () => api?.pan(0, -1),
+    };
+    const action = actions[e.key.length === 1 ? e.key.toLowerCase() : e.key];
+    if (!action) return;
+    e.preventDefault();
+    action();
+  };
+
+  if (!level) return null;
+
+  const detailsDevice = detailsId ? devices[detailsId] : undefined;
+  // Motion shows as a soft accent on the floor (no animation: it would
+  // keep the GPU busy for as long as someone is in the room).
+  const motionTint = mixHex(palette.accent, palette.background, 0.4);
+
+  const scene = (
+    <div className="min-w-0 space-y-2">
+      <ViewerControls
+        onRotate={(step) => setAzimuth((a) => rotateAzimuth(a, step))}
+        onZoom={(dir) =>
+          rig.current?.zoomBy(dir > 0 ? ZOOM_STEP : 1 / ZOOM_STEP)
+        }
+        onFit={() => rig.current?.fit()}
+        wallMode={wallMode}
+        onWallMode={setWallMode}
+        levels={levels}
+        levelId={level.id}
+        onLevel={(id) => {
+          setLevelChoice(id);
+          setSelectedRoomId(null);
+          setPopoverId(null);
+        }}
+      />
+      <div
+        role="application"
+        tabIndex={0}
+        aria-label={t('home3d.canvasLabel', { name: home.name })}
+        aria-describedby={hintId}
+        onKeyDown={onKeyDown}
+        className="relative aspect-[4/3] w-full touch-none overflow-hidden rounded-xl border border-border bg-muted/40 outline-none focus-visible:ring-2 focus-visible:ring-ring sm:aspect-[5/3]"
+      >
+        <Canvas
+          orthographic
+          frameloop="demand"
+          dpr={[1, 1.5]}
+          camera={{ position: [40, 40, 40], zoom: 20, near: 0.1, far: 400 }}
+        >
+          <hemisphereLight
+            args={[palette.sky, palette.ground, palette.dark ? 1.7 : 2]}
+          />
+          <directionalLight
+            position={[center[0] + 8, level.elevation + 18, center[1] + 12]}
+            intensity={palette.dark ? 1.1 : 1.5}
+          />
+          <CameraRig
+            apiRef={rig}
+            azimuth={azimuth}
+            box={box}
+            reducedMotion={reducedMotion}
+            onMove={onMove}
+            focus={focus}
+            onFocused={onFocused}
+          />
+          {shown.map((l) => (
+            <LevelMeshes
+              key={l.id}
+              doc={doc}
+              level={l}
+              wallMode={wallMode}
+              azimuth={azimuth}
+              palette={palette}
+              dim={l.id !== level.id}
+              selectedRoomId={selectedRoomId}
+              onRoomClick={
+                preview
+                  ? undefined
+                  : (id) => {
+                      setSelectedRoomId(id);
+                      setDetailsId(null);
+                    }
+              }
+              openDoors={l.id === level.id ? openDoors : undefined}
+              alertRooms={l.id === level.id ? alertRooms : undefined}
+              tintRooms={l.id === level.id ? motionRooms : undefined}
+              tint={motionTint}
+            />
+          ))}
+          <DeviceLights
+            placements={placements}
+            devices={devices}
+            devicesData={devicesData}
+            dark={palette.dark}
+          />
+          {!preview && (
+            <ChipProjector chips={chipRefs} placements={placements} />
+          )}
+          <BakedShadows
+            x={shadowArea.x}
+            y={level.elevation + 0.005}
+            z={shadowArea.z}
+            scale={shadowArea.scale}
+            opacity={palette.dark ? 0.55 : 0.4}
+            bake={`${level.id}|${wallMode}|${azimuth}|${openDoorsKey}`}
+            layout={doc}
+          />
+        </Canvas>
+        {!preview && (
+          <DeviceChips
+            placements={placements}
+            devices={devices}
+            devicesData={devicesData}
+            chipRefs={chipRefs}
+            popoverId={popoverId}
+            onPopover={setPopoverId}
+            onCommand={handleCommand}
+            onDetails={(id) => {
+              setSelectedRoomId(null);
+              setDetailsId(id);
+            }}
+          />
+        )}
+      </div>
+      <p id={hintId} className="text-xs text-muted-foreground">
+        {t('home3d.hint')}
+      </p>
+    </div>
+  );
+
+  if (preview) return scene;
+
+  return (
+    <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_20rem] xl:grid-cols-[minmax(0,1fr)_24rem]">
+      {scene}
+      <aside className="h-fit rounded-xl border border-border bg-card/40 p-3 lg:sticky lg:top-4 lg:max-h-[calc(100dvh-8rem)] lg:overflow-y-auto">
+        {detailsDevice ? (
+          <PlanDetailsPanel
+            device={detailsDevice}
+            deviceData={devicesData[detailsDevice.id]}
+            onClose={() => setDetailsId(null)}
+            onCommand={handleCommand}
+          />
+        ) : selectedRoomId ? (
+          <RoomCard
+            doc={doc}
+            roomId={selectedRoomId}
+            devices={devices}
+            devicesData={devicesData}
+            onCommand={handleCommand}
+            onLocate={locate}
+            onClose={() => setSelectedRoomId(null)}
+          />
+        ) : (
+          <RoomDeviceList
+            doc={doc}
+            devices={homeDevices}
+            devicesData={devicesData}
+            selectedId={popoverId}
+            onLocate={locate}
+            onCommand={handleCommand}
+          />
+        )}
+      </aside>
+    </div>
+  );
+}

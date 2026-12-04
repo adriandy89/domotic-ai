@@ -20,3 +20,12 @@ export function mayManageAutomations(role: unknown): boolean {
 export function mayControlDevices(role: unknown): boolean {
   return role === 'USER' || role === 'MANAGER' || role === 'ADMIN';
 }
+
+/**
+ * Change a home's 3D layout (rooms, walls, furniture, device placement) on
+ * every channel: REST and the design assistant. Like the 2D plan, it needs
+ * MANAGER; viewing it only needs to belong to the home.
+ */
+export function mayEditLayout(role: unknown): boolean {
+  return role === 'MANAGER' || role === 'ADMIN';
+}

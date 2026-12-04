@@ -28,6 +28,7 @@ model Organization {
   users       User[]
   devices     Device[]
   ai_usage    AiUsage[]
+  home_layouts HomeLayout[]
   alexa_oauth_client AlexaOAuthClient?
 
   @@map("organizations")
@@ -78,6 +79,7 @@ model Home {
   schedules            Schedule[]
   edge_executions      EdgeExecution[]
   appliance_monitors   ApplianceMonitor[]
+  layout               HomeLayout?
 
   @@index([name], map: "idx_home_name")
   @@index([unique_id], map: "idx_home_uniqueid")
@@ -86,6 +88,28 @@ model Home {
   @@index([connected], map: "idx_home_connected")
   @@index([organization_id, disabled], map: "idx_home_organization_disabled")
   @@map("homes")
+}
+
+/// The 3D layout of a home (levels, rooms, walls, furniture, device placement),
+/// one per home. `data` is a HomeLayoutDoc validated by libs/home-layout before
+/// every write; `version` is the optimistic-concurrency counter (PUT with a
+/// stale baseVersion → 409). Spec: docs/superpowers/specs/2026-12-04-home-3d-design.md
+model HomeLayout {
+  id              String       @id(map: "pk_home_layout_id") @default(uuid())
+  home_id         String       @unique(map: "uq_home_layout_home")
+  home            Home         @relation(fields: [home_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_home_layout_home")
+  organization_id String
+  organization    Organization @relation(fields: [organization_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_home_layout_organization")
+  schema_version  Int          @default(1)
+  version         Int          @default(1)
+  data            Json         @db.JsonB
+  /// The user who saved this version (no FK: kept if the user is deleted).
+  updated_by      String?
+  created_at      DateTime     @default(now()) @db.Timestamptz(6)
+  updated_at      DateTime     @updatedAt @db.Timestamptz(6)
+
+  @@index([organization_id], map: "idx_home_layout_organization")
+  @@map("home_layouts")
 }
 
 model User {

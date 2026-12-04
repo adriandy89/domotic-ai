@@ -104,12 +104,13 @@ docker-down: ## Para y elimina los contenedores de prueba (sin volúmenes)
 .PHONY: docker-env docker-build docker-up docker-ps docker-logs docker-down
 
 # Verificación rápida (bucle de desarrollo)
-verify: ## typecheck backend + web, tests backend + web, vendor drift del edge
+verify: ## typecheck backend + web, tests backend + web, vendor drift (edge + home-layout)
 	pnpm exec tsc --noEmit -p tsconfig.json
 	pnpm test --silent
 	pnpm -C web exec tsc --noEmit -p tsconfig.app.json
 	pnpm -C web test --silent
 	cd stack-client/edge/rules-engine && bash scripts/check-vendor-drift.sh
+	bash web/scripts/check-home-layout-drift.sh
 
 # Verificación completa (= lo que ejecuta .github/workflows/ci.yml)
 verify-full: verify ## + build de las 7 apps, build web, typecheck/tests de stack-client

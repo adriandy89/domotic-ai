@@ -12,6 +12,7 @@ import { AuthModule } from './auth';
 import { DeviceModule } from './device';
 import { EdgeModule } from './edge/edge.module';
 import { HomeModule } from './home';
+import { HomeLayoutModule } from './home-layout/home-layout.module';
 import { XiaozhiIntegrationModule } from './integrations/xiaozhi/xiaozhi.module';
 import { McpModule } from './mcp/mcp.module';
 import { NotificationModule } from './notification';
@@ -42,6 +43,7 @@ import { UserModule } from './user';
     SSEModule,
     AuthModule,
     HomeModule,
+    HomeLayoutModule,
     UserModule,
     DeviceModule,
     RuleModule,

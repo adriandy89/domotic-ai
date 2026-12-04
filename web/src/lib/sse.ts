@@ -39,6 +39,12 @@ export interface UserAttributesUpdatedPayload {
   userId: string;
 }
 
+/** A home's 3D layout was saved; the view reloads it if it holds an older one. */
+export interface HomeLayoutUpdatedPayload {
+  homeId: string;
+  version: number;
+}
+
 export interface PingPayload {
   timestamp: number;
 }
@@ -49,6 +55,7 @@ type SSEEventHandler = {
   'device.availability': (payload: DeviceAvailabilityPayload) => void;
   'user.sensor-notification': (payload: UserSensorNotificationPayload) => void;
   'user.attributes.updated': (payload: UserAttributesUpdatedPayload) => void;
+  'home.layout.updated': (payload: HomeLayoutUpdatedPayload) => void;
   ping: (payload: PingPayload) => void;
 };
 
@@ -135,6 +142,11 @@ class SSEService {
           this.handleUserNotification(
             message.payload as UserSensorNotificationPayload,
           );
+          break;
+
+        case 'home.layout.updated':
+          // Handled by the 3D view while it is open (lazy chunk), through
+          // `sseService.on`; nothing to do otherwise.
           break;
 
         case 'user.attributes.updated':
