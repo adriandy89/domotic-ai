@@ -62,6 +62,7 @@ export const map = {
     placeLabel: 'Place {{name}} on the plan',
     removeLabel: 'Remove {{name}} from the plan',
     locate: 'Show {{name}} on the plan',
+    details: 'Show the details of {{name}}',
   },
   marker: {
     lowBattery: 'low battery',

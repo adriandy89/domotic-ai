@@ -2,6 +2,7 @@ import { useId, type RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
 import { lensText, type LensMark } from '../../lib/home3d/lenses';
 import { markerState } from '../../lib/map-markers';
+import { pingOf, type MarkerPing } from '../../lib/marker-ping';
 import type { Device } from '../../store/useDevicesStore';
 import type { DevicePlacement } from '../../vendor/home-layout';
 import { DeviceMarker } from '../map/DeviceMarker';
@@ -30,6 +31,8 @@ interface DeviceChipsProps {
   selectedId?: string | null;
   /** The active lens's mark of each device (LQI, an open door…). */
   lensMarks?: ReadonlyMap<string, LensMark>;
+  /** A device shown from the side list: its chip rings. */
+  ping?: MarkerPing | null;
 }
 
 /**
@@ -49,6 +52,7 @@ export function DeviceChips({
   onSelect,
   selectedId,
   lensMarks,
+  ping = null,
 }: DeviceChipsProps) {
   const { t, i18n } = useTranslation();
   const titleId = useId();
@@ -88,6 +92,7 @@ export function DeviceChips({
                   selected={selectedId === device.id}
                   aria-pressed={selectedId === device.id}
                   editing={false}
+                  ping={pingOf(ping, device.id)}
                   onClick={() => onSelect(device.id)}
                 />
               ) : (
@@ -104,6 +109,7 @@ export function DeviceChips({
                       showName={false}
                       selected={open}
                       editing={false}
+                      ping={pingOf(ping, device.id)}
                     />
                   </PopoverTrigger>
                   <PopoverContent

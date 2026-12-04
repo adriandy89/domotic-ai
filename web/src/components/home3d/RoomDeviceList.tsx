@@ -7,6 +7,7 @@ import type { Device } from '../../store/useDevicesStore';
 import type { HomeLayoutDoc } from '../../vendor/home-layout';
 import DeviceImage from '../device/DeviceImage';
 import { DeviceQuickValue } from '../device/DeviceQuickValue';
+import { DetailsButton } from '../map/DetailsButton';
 import type { Command } from '../map/MarkerQuickActions';
 
 type DevicesData = Record<
@@ -14,13 +15,17 @@ type DevicesData = Record<
   { data: Record<string, unknown> } | undefined
 >;
 
-/** One device: picture, name (to find it in 3D) and its quick value. */
+/**
+ * One device: picture, name (to find it in 3D), its quick value and a
+ * button to its details.
+ */
 export function DeviceRow({
   device,
   data,
   selected,
   onLocate,
   onCommand,
+  onDetails,
 }: {
   device: Device;
   data: Record<string, unknown>;
@@ -28,6 +33,7 @@ export function DeviceRow({
   /** Absent for a device not placed in 3D. */
   onLocate?: (deviceId: string) => void;
   onCommand?: Command;
+  onDetails?: (deviceId: string) => void;
 }) {
   const { t } = useTranslation();
   const name = device.name || device.unique_id;
@@ -67,6 +73,9 @@ export function DeviceRow({
           className="mt-0.5 text-xs"
         />
       </div>
+      {onDetails && (
+        <DetailsButton id={device.id} name={name} onDetails={onDetails} />
+      )}
     </li>
   );
 }
@@ -78,6 +87,8 @@ interface RoomDeviceListProps {
   selectedId: string | null;
   onLocate: (deviceId: string) => void;
   onCommand?: Command;
+  /** Opens a device's details in place of the list. */
+  onDetails?: (deviceId: string) => void;
 }
 
 /**
@@ -91,6 +102,7 @@ export function RoomDeviceList({
   selectedId,
   onLocate,
   onCommand,
+  onDetails,
 }: RoomDeviceListProps) {
   const { t } = useTranslation();
   const byId = useMemo(() => new Map(devices.map((d) => [d.id, d])), [devices]);
@@ -127,6 +139,7 @@ export function RoomDeviceList({
               selected={selectedId === id}
               onLocate={placed ? onLocate : undefined}
               onCommand={onCommand}
+              onDetails={onDetails}
             />
           );
         })}

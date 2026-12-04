@@ -68,3 +68,38 @@ collapses to icons.
   - the panel open and folded in the three views;
   - the page in full screen, light and dark, at 390 px.
 - **`make verify`** green; no new ESLint problems.
+
+## Addendum: from the device list to the plan (2026-12-04)
+
+Asked by the user the same day, with screenshots of the image plan: picking
+a device in the list should play "una pequeña animación en el mapa" when the
+device is placed, and each row should have an icon at its right that opens
+the device's details straight from the list.
+
+- **Rings:** picking a placed device in the list makes two rings spread from
+  its marker, about 2 s, in the three views:
+  - image plan;
+  - plan drawn from 3D;
+  - 3D, once the camera has centred it.
+
+  The rings sit behind the marker's badge. With reduced motion they only
+  fade, without moving.
+- **Details button:** every row ends with a `›` button that opens the
+  device's details in the panel. Placed or not, and also in the 3D room card.
+  Its label is "Ver los detalles de {name}" and its tooltip says "Detalles".
+  If the device is on the plan, its marker rings too.
+- **Focus:** closing details opened from a row puts focus back on that row's
+  `›`. Opened from a marker, focus goes back to the marker as before.
+  - **Image plan:** the list stays mounted behind the details, so its search
+    is still there.
+  - **3D:** details opened from a room card go back to the card.
+- **Acceptance:**
+  - a unit test of the ping counter (`web/src/lib/marker-ping.test.ts`);
+  - a harness check of the three views:
+    - rings appear and are gone after 3 s;
+    - focus comes back to the row, by mouse and keyboard;
+    - the search is kept;
+    - from a marker, focus goes back to the marker;
+    - the 3D room card round trip;
+    - reduced motion uses `locate-fade`;
+  - `make verify` green; ESLint still at 126 problems.

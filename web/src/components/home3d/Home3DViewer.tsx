@@ -40,6 +40,7 @@ import { centroid, polygonBounds } from '../../vendor/home-layout';
 import type { HomeLayoutDoc } from '../../vendor/home-layout';
 import type { Command } from '../map/MarkerQuickActions';
 import { PlanDetailsPanel } from '../map/PlanSidePanel';
+import { useDetailsReturn, useMarkerPing } from '../map/useDeviceListLinks';
 import { DeviceChips } from './DeviceChips';
 import { LensLegend, LensRoomLabels } from './LensOverlay';
 import { ReplayBar } from './ReplayBar';
@@ -214,6 +215,9 @@ export default function Home3DViewer({
   const [selectedRoomId, setSelectedRoomId] = useState<string | null>(null);
   const [popoverId, setPopoverId] = useState<string | null>(null);
   const [detailsId, setDetailsId] = useState<string | null>(null);
+  const panelRef = useRef<HTMLElement>(null);
+  const { ping, firePing } = useMarkerPing();
+  const detailsReturn = useDetailsReturn(panelRef);
   // A device to bring to the middle, once its level is shown and framed.
   const [focus, setFocus] = useState<RigFocus | null>(null);
   // What the home is coloured by: only while viewing (editing shows the
@@ -384,11 +388,27 @@ export default function Home3DViewer({
     setFocus({ deviceId, x: p.position[0], z: p.position[2] });
   };
 
-  // Centred: open its popover once the chips have followed (next frame).
-  const onFocused = useCallback((f: RigFocus) => {
-    setFocus(null);
-    requestAnimationFrame(() => setPopoverId(f.deviceId));
-  }, []);
+  // Centred: its chip rings and opens its popover once the chips have
+  // followed (next frame).
+  const onFocused = useCallback(
+    (f: RigFocus) => {
+      setFocus(null);
+      firePing(f.deviceId);
+      requestAnimationFrame(() => setPopoverId(f.deviceId));
+    },
+    [firePing],
+  );
+
+  /**
+   * A list's › (the home's or a room's): the details in the panel; closing
+   * them goes back to that list. A chip in view rings.
+   */
+  const openDetailsFromList = (deviceId: string) => {
+    detailsReturn.opened(deviceId, true);
+    setPopoverId(null);
+    setDetailsId(deviceId);
+    firePing(deviceId);
+  };
 
   const onKeyDown = (e: React.KeyboardEvent) => {
     if (e.target !== e.currentTarget) return; // Not while on a chip.
@@ -633,8 +653,10 @@ export default function Home3DViewer({
             chipRefs={chipRefs}
             popoverId={popoverId}
             onPopover={setPopoverId}
+            ping={ping}
             onCommand={handleCommand}
             onDetails={(id) => {
+              detailsReturn.opened(id, false);
               setSelectedRoomId(null);
               setDetailsId(id);
             }}
@@ -665,6 +687,7 @@ export default function Home3DViewer({
 
   return (
     <SidePanelLayout
+      panelRef={panelRef}
       reveal={editing ? `edit:${mode}` : (detailsId ?? selectedRoomId)}
       panel={
         <>
@@ -684,7 +707,10 @@ export default function Home3DViewer({
             <PlanDetailsPanel
               device={detailsDevice}
               deviceData={devicesData[detailsDevice.id]}
-              onClose={() => setDetailsId(null)}
+              onClose={() => {
+                setDetailsId(null);
+                detailsReturn.closed(detailsDevice.id);
+              }}
               onCommand={handleCommand}
             />
           ) : selectedRoomId ? (
@@ -695,6 +721,7 @@ export default function Home3DViewer({
               devicesData={devicesData}
               onCommand={handleCommand}
               onLocate={locate}
+              onDetails={openDetailsFromList}
               onClose={() => setSelectedRoomId(null)}
             />
           ) : (
@@ -705,6 +732,7 @@ export default function Home3DViewer({
               selectedId={popoverId}
               onLocate={locate}
               onCommand={handleCommand}
+              onDetails={openDetailsFromList}
             />
           )}
         </>
