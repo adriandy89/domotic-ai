@@ -119,11 +119,21 @@ describe('serializeEdgeBundle', () => {
     expect(arg.select.rules.select.conditions.select.trigger).toBe(true);
   });
 
-  it('only queries active + run_offline rules and schedules', async () => {
+  it('only queries active + run_offline rules and schedules of active home members', async () => {
     const db = makeDb(homeFixture());
     await serializeEdgeBundle(db, 'home-1');
     const arg = db.home.findUnique.mock.calls[0][0];
-    expect(arg.select.rules.where).toEqual({ active: true, run_offline: true });
-    expect(arg.select.schedules.where).toEqual({ active: true, run_offline: true });
+    const where = {
+      active: true,
+      run_offline: true,
+      user: {
+        is_active: true,
+        organization: { is_active: true },
+        OR: [{ expiration_time: null }, { expiration_time: { gt: expect.any(Date) } }],
+        homes: { some: { home: { unique_id: 'home-1' } } },
+      },
+    };
+    expect(arg.select.rules.where).toEqual(where);
+    expect(arg.select.schedules.where).toEqual(where);
   });
 });

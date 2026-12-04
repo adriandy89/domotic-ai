@@ -15,7 +15,8 @@ import {
  * serializer used by BOTH the retained-MQTT publisher (mqtt-core) and the HTTP
  * pull endpoint (api), so the edge always gets an identical, signable payload.
  *
- * Only `run_offline` + `active` rules/schedules are included, and only COMMAND
+ * Only `run_offline` + `active` rules/schedules of an active member of the home
+ * are included, and only COMMAND
  * results — notifications are never sent offline. Device metadata
  * (unique_id/protocol/attributes) is resolved here because the edge has no Postgres.
  */
@@ -23,6 +24,15 @@ export async function serializeEdgeBundle(
   db: DbService,
   homeUniqueId: string,
 ): Promise<EdgeBundle | null> {
+  // Automations act as their author: only those of an active member of the
+  // home go offline (as the central engine, rules-engine author-scope). An
+  // expiry later than now is not seen offline until the next bundle.
+  const authorScope = {
+    is_active: true,
+    organization: { is_active: true },
+    OR: [{ expiration_time: null }, { expiration_time: { gt: new Date() } }],
+    homes: { some: { home: { unique_id: homeUniqueId } } },
+  };
   const home = await db.home.findUnique({
     where: { unique_id: homeUniqueId },
     select: {
@@ -38,7 +48,7 @@ export async function serializeEdgeBundle(
         },
       },
       rules: {
-        where: { active: true, run_offline: true },
+        where: { active: true, run_offline: true, user: authorScope },
         select: {
           id: true,
           name: true,
@@ -77,7 +87,7 @@ export async function serializeEdgeBundle(
         },
       },
       schedules: {
-        where: { active: true, run_offline: true },
+        where: { active: true, run_offline: true, user: authorScope },
         select: {
           id: true,
           name: true,

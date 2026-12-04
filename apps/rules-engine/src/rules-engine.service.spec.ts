@@ -30,7 +30,7 @@ function liveRule(overrides: Record<string, unknown> = {}) {
     window_start: null,
     window_end: null,
     home: { id: 'h1', timezone: 'UTC' },
-    user: { is_active: true, homes: [{ home_id: 'h1' }] },
+    user: { is_active: true, expiration_time: null, organization: { is_active: true }, homes: [{ home_id: 'h1' }] },
     results: [
       {
         id: 'res1',
@@ -119,6 +119,8 @@ function rule(overrides: Record<string, any> = {}) {
       phone: null,
       email: 'owner@example.com',
       is_active: true,
+      expiration_time: null,
+      organization: { is_active: true },
       homes: [{ home_id: 'h1' }],
     },
     conditions: [
@@ -828,11 +830,23 @@ describe('RulesEngineService — automations stop with their author', () => {
   });
 
   it.each([
-    ['disabled', { is_active: false, homes: [{ home_id: 'h1' }] }],
-    ['removed from the home', { is_active: true, homes: [] }],
+    ['disabled', { is_active: false, expiration_time: null, organization: { is_active: true }, homes: [{ home_id: 'h1' }] }],
+    ['removed from the home', { is_active: true, expiration_time: null, organization: { is_active: true }, homes: [] }],
   ])('does not fire a delayed rule whose author was %s', async (_, user) => {
     const { service, db, nats } = makeService();
     db.rule.findFirst.mockResolvedValue(liveRule({ user }));
+    await service.executeDelayedRule(job);
+    expect(nats.emit).not.toHaveBeenCalled();
+  });
+
+  it('does not fire a delayed rule moved to another home meanwhile', async () => {
+    const { service, db, nats } = makeService();
+    db.rule.findFirst.mockResolvedValue(
+      liveRule({
+        home: { id: 'h2', timezone: 'UTC' },
+        user: { is_active: true, expiration_time: null, organization: { is_active: true }, homes: [{ home_id: 'h2' }] },
+      }),
+    );
     await service.executeDelayedRule(job);
     expect(nats.emit).not.toHaveBeenCalled();
   });

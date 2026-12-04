@@ -43,6 +43,8 @@ describe('SchedulesService.executeSchedule', () => {
   it('runs for an active member of the home', async () => {
     const { service, nats } = makeService({
       is_active: true,
+      expiration_time: null,
+      organization: { is_active: true },
       homes: [{ home_id: 'h1' }],
     });
     await service.executeSchedule('s1');
@@ -50,8 +52,24 @@ describe('SchedulesService.executeSchedule', () => {
   });
 
   it.each([
-    ['disabled', { is_active: false, homes: [{ home_id: 'h1' }] }],
-    ['removed from the home', { is_active: true, homes: [] }],
+    [
+      'disabled',
+      {
+        is_active: false,
+        expiration_time: null,
+        organization: { is_active: true },
+        homes: [{ home_id: 'h1' }],
+      },
+    ],
+    [
+      'removed from the home',
+      {
+        is_active: true,
+        expiration_time: null,
+        organization: { is_active: true },
+        homes: [],
+      },
+    ],
   ])('does nothing when its author was %s', async (_, user) => {
     const { service, nats } = makeService(user);
     await service.executeSchedule('s1');

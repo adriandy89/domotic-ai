@@ -479,9 +479,14 @@ export class RulesEngineService {
         },
       },
     });
-    if (!ruleWindow || !authorMayRun(ruleWindow.home?.id, ruleWindow.user)) {
+    if (
+      !ruleWindow ||
+      // Moved to another home meanwhile: its conditions were met in the old one.
+      ruleWindow.home?.id !== jobData.homeId ||
+      !authorMayRun(ruleWindow.home?.id, ruleWindow.user)
+    ) {
       this.logger.log(
-        `Delayed rule ${jobData.ruleId} no longer runs (deleted, inactive or author out of the home); skipping`,
+        `Delayed rule ${jobData.ruleId} no longer runs (deleted, inactive, moved, or author out of the home); skipping`,
       );
       return;
     }
@@ -533,7 +538,7 @@ export class RulesEngineService {
       deviceId: null,
       conditionsMet: true,
       executed: true,
-      resultsCount: jobData.results?.length ?? 0,
+      resultsCount: ruleWindow.results.length,
     });
   }
 

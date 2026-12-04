@@ -3,6 +3,7 @@ import { CacheService } from '@app/cache';
 import { DbService } from '@app/db';
 import {
   CreateUserDto,
+  EDGE_PATTERNS,
   LinksUUIDsDto,
   OrgAiConfigDto,
   SessionUser,
@@ -291,7 +292,15 @@ export class UserService {
       //     }
       //   });
       // }
-      // await this.refreshUserRulesSchedules([id]);
+      if (
+        userDTO.is_active !== undefined &&
+        userDTO.is_active !== previous.is_active
+      ) {
+        await this.republishEdgeBundles({
+          organization_id,
+          id: { in: previous.homes.map((h) => h.home_id) },
+        });
+      }
       return { ok: true, data: updated };
     } catch (error: any) {
       if (error.code === 'P2025') throw new Error('not found');
@@ -341,7 +350,11 @@ export class UserService {
       // }
       // const redisKeyAllUsersIds = `h-users-ids`;
       // await this.cacheService.sRem(redisKeyAllUsersIds, id.toString());
-      // await this.refreshUserRulesSchedules([id]);
+      // Their rules and schedules went with them (cascade).
+      await this.republishEdgeBundles({
+        organization_id,
+        id: { in: user.homes.map((h) => h.home_id) },
+      });
       return { ok: true, data: deleted };
     } catch (error: any) {
       throw new Error(error);
@@ -430,7 +443,10 @@ export class UserService {
           is_active: false,
         },
       });
-      // await this.refreshUserRulesSchedules(ids);
+      await this.republishEdgeBundles({
+        organization_id: user.organization_id,
+        users: { some: { user_id: { in: ids } } },
+      });
       return { ok: true };
     } catch (error: any) {
       throw new Error(error);
@@ -483,7 +499,10 @@ export class UserService {
           is_active: true,
         },
       });
-      // await this.refreshUserRulesSchedules(ids);
+      await this.republishEdgeBundles({
+        organization_id,
+        users: { some: { user_id: { in: ids } } },
+      });
       return { ok: true };
     } catch (error: any) {
       throw new Error(error);
@@ -631,10 +650,39 @@ export class UserService {
           });
         }),
       );
-      // await this.refreshUserRulesSchedules(data.uuids);
+      await this.republishEdgeBundles({
+        organization_id,
+        id: { in: [...data.toUpdate, ...data.toDelete] },
+      });
       return { ok: true };
     } catch (error: any) {
       throw new Error(error);
+    }
+  }
+
+  /**
+   * The offline bundle only carries automations of active members (see the
+   * edge-bundle serializer), and the edge pulls it only at start-up: when a
+   * user's access changes, the homes it touches get a fresh bundle so the
+   * Orange Pi stops running what that user can no longer run.
+   */
+  private async republishEdgeBundles(where: Prisma.HomeWhereInput) {
+    try {
+      const homes = await this.dbService.home.findMany({
+        where: { ...where, edge_enabled: true },
+        select: { unique_id: true },
+      });
+      await Promise.all(
+        homes.map((h) =>
+          this.natsClient.emit(EDGE_PATTERNS.PUBLISH_BUNDLE, {
+            homeUniqueId: h.unique_id,
+          }),
+        ),
+      );
+    } catch (err) {
+      this.logger.warn(
+        `Edge bundle republish failed: ${(err as Error).message}`,
+      );
     }
   }
 

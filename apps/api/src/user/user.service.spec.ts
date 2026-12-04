@@ -17,10 +17,38 @@ function makeService() {
       }),
       update: jest.fn().mockResolvedValue({}),
     },
+    user: {
+      count: jest.fn(({ where }: { where: { id: { in: string[] } } }) =>
+        Promise.resolve(where.id.in.length),
+      ),
+      findMany: jest
+        .fn()
+        .mockResolvedValue([{ id: 'u2', is_org_admin: false }]),
+      findUnique: jest.fn().mockResolvedValue({
+        id: 'u2',
+        is_active: true,
+        is_org_admin: false,
+        role: 'MANAGER',
+        homes: [{ home_id: 'h1' }],
+      }),
+      updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+      update: jest.fn().mockResolvedValue({ id: 'u2' }),
+      delete: jest.fn().mockResolvedValue({ id: 'u2' }),
+    },
+    home: {
+      count: jest.fn(({ where }: { where: { id: { in: string[] } } }) =>
+        Promise.resolve(where.id.in.length),
+      ),
+      findMany: jest.fn().mockResolvedValue([{ unique_id: 'home-a' }]),
+    },
+    userHome: {
+      createMany: jest.fn().mockResolvedValue({ count: 1 }),
+      deleteMany: jest.fn().mockResolvedValue({ count: 1 }),
+    },
   };
   const nats = { emit: jest.fn().mockResolvedValue(undefined) };
   const service = new UserService(db as any, {} as any, nats as any);
-  return { service, db };
+  return { service, db, nats };
 }
 
 const savedAi = (db: ReturnType<typeof makeService>['db']) =>
@@ -53,5 +81,75 @@ describe('UserService AI config', () => {
       'org1',
     );
     expect(savedAi(db).apiKey).toBe('sk-new-key-9999');
+  });
+});
+
+describe('UserService edge bundle on access changes', () => {
+  const admin = { id: 'u1', organization_id: 'org1' } as any;
+  const republished = (nats: ReturnType<typeof makeService>['nats']) =>
+    nats.emit.mock.calls.filter(
+      ([pattern]) => pattern === 'edge.bundle.publish',
+    );
+
+  it('republishes the homes of disabled users, only edge homes of the org', async () => {
+    const { service, db, nats } = makeService();
+    await service.disableMany(['u2'], admin);
+    expect(db.home.findMany).toHaveBeenCalledWith({
+      where: {
+        organization_id: 'org1',
+        users: { some: { user_id: { in: ['u2'] } } },
+        edge_enabled: true,
+      },
+      select: { unique_id: true },
+    });
+    expect(republished(nats)).toEqual([
+      ['edge.bundle.publish', { homeUniqueId: 'home-a' }],
+    ]);
+  });
+
+  it('republishes when users are re-enabled', async () => {
+    const { service, nats } = makeService();
+    await service.enableMany(['u2'], 'org1');
+    expect(republished(nats)).toHaveLength(1);
+  });
+
+  it('republishes the homes linked or unlinked', async () => {
+    const { service, db, nats } = makeService();
+    await service.linksHomesUsers(
+      { uuids: ['u2'], toUpdate: ['h1'], toDelete: ['h2'] } as any,
+      'org1',
+    );
+    expect(db.home.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          organization_id: 'org1',
+          id: { in: ['h1', 'h2'] },
+          edge_enabled: true,
+        },
+      }),
+    );
+    expect(republished(nats)).toHaveLength(1);
+  });
+
+  it('republishes the homes of a user deactivated by update, not on other edits', async () => {
+    const { service, nats } = makeService();
+    await service.update('u2', { name: 'Ana' } as any, admin);
+    expect(republished(nats)).toHaveLength(0);
+    await service.update('u2', { is_active: false } as any, admin);
+    expect(republished(nats)).toHaveLength(1);
+  });
+
+  it('republishes the homes of a deleted user (their automations are gone)', async () => {
+    const { service, nats } = makeService();
+    await service.delete('u2', admin);
+    expect(republished(nats)).toHaveLength(1);
+  });
+
+  it('does not fail the change when the republish fails', async () => {
+    const { service, db } = makeService();
+    db.home.findMany.mockRejectedValue(new Error('db down'));
+    await expect(service.disableMany(['u2'], admin)).resolves.toEqual({
+      ok: true,
+    });
   });
 });
