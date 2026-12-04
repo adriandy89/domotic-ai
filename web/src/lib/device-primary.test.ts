@@ -120,6 +120,66 @@ describe('getPrimaryToggle', () => {
     expect(getPrimaryToggle(outdoor, {})?.property).toBe('outdoor_light');
   });
 
+  describe("judges a generic relay by the device's own words", () => {
+    const relay = {
+      type: 'switch',
+      name: 'switch',
+      property: '',
+      label: 'Switch',
+      access: 7,
+      features: [bin('state', 'ON', 'OFF', 7)],
+    };
+
+    it.each([
+      ['its name', { name: 'Puerta garaje' }],
+      ['its name (en)', { name: 'Water valve' }],
+      ['its description', { name: 'Relé 1', description: 'Abre el portón' }],
+      ['its category', { name: 'Relé 1', category: 'gate' }],
+    ])('refuses a zigbee relay named by %s', (_, extra) => {
+      const device = zigbeeDevice('d1', [relay], extra);
+      expect(getPrimaryToggle(device, { state: 'OFF' })).toBeNull();
+    });
+
+    it('refuses a relay whose model is a garage opener', () => {
+      const device = zigbeeDevice('d1', [bin('state', 'ON', 'OFF', 7)]);
+      const definition = device.attributes.definition!;
+      device.attributes.definition = {
+        ...definition,
+        description: 'Garage door opener',
+      };
+      expect(getPrimaryToggle(device, {})).toBeNull();
+    });
+
+    it('refuses an HA switch on a device named for a gate', () => {
+      const device = haDevice(
+        'd2',
+        { relay: { p: 'switch' } },
+        {
+          name: 'Portail entrée',
+        },
+      );
+      expect(getPrimaryToggle(device, {})).toBeNull();
+    });
+
+    it('keeps the toggle of a light, whatever the room is called', () => {
+      const zigbee = zigbeeDevice('d1', [light()], { name: 'Luz garaje' });
+      expect(getPrimaryToggle(zigbee, {})?.property).toBe('state');
+      const ha = haDevice(
+        'd2',
+        { lamp: { p: 'light' } },
+        {
+          name: 'Garage light',
+        },
+      );
+      expect(getPrimaryToggle(ha, {})?.property).toBe('lamp');
+    });
+
+    it('keeps the toggle of an ordinary plug', () => {
+      const device = zigbeeDevice('d1', [relay], { name: 'Enchufe salón' });
+      expect(getPrimaryToggle(device, {})?.property).toBe('state');
+    });
+  });
+
   it('never offers the state of a zigbee lock, whatever its values', () => {
     const device = zigbeeDevice('d1', [
       {

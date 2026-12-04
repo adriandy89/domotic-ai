@@ -157,19 +157,10 @@ const plainText = (text: string) =>
     .normalize('NFD')
     .replace(/\p{Diacritic}/gu, '');
 
-/**
- * A lock, alarm, siren, door, gate or valve, judged by its payloads and
- * names. A heuristic: a generic relay wired to a gate cannot be told apart.
- */
-function isSafetyActuator(expose: DeviceExpose): boolean {
-  const payloads = [expose.value_on, expose.value_off].map((v) =>
-    String(v ?? '').toUpperCase(),
-  );
-  if (payloads.some((p) => LOCK_VALUES.has(p))) return true;
+/** Whether free text names a lock, alarm, siren, door, gate or valve. */
+function namesSafetyActuator(parts: unknown[]): boolean {
   const text = plainText(
-    [expose.name, expose.property, expose.label]
-      .map((v) => String(v ?? ''))
-      .join(' '),
+    parts.map((v) => (typeof v === 'string' ? v : '')).join(' '),
   );
   return (
     SAFETY_TERMS.some((term) => text.includes(term)) ||
@@ -178,29 +169,64 @@ function isSafetyActuator(expose: DeviceExpose): boolean {
 }
 
 /**
+ * A lock, alarm, siren, door, gate or valve, judged by its payloads and
+ * names. A heuristic: see `deviceNamesSafety` for generic relays.
+ */
+function isSafetyActuator(expose: DeviceExpose): boolean {
+  const payloads = [expose.value_on, expose.value_off].map((v) =>
+    String(v ?? '').toUpperCase(),
+  );
+  if (payloads.some((p) => LOCK_VALUES.has(p))) return true;
+  return namesSafetyActuator([expose.name, expose.property, expose.label]);
+}
+
+/**
+ * A generic relay exposes a plain `state`: only the words the user (or the
+ * model's definition) gave the device tell that it drives a gate or valve.
+ */
+function deviceNamesSafety(device: Device): boolean {
+  return namesSafetyActuator([
+    device.name,
+    device.description,
+    device.category,
+    device.attributes?.definition?.description,
+  ]);
+}
+
+/**
  * The one switch a quick control can flip, or null. Zigbee only offers the
  * `state` of a light/switch/fan; HA-discovery switches are named freely, so
  * any settable binary of a switch/light/fan component counts there. Locks,
- * alarms, sirens, doors and gates are never offered (fail closed), nor a
- * state read under a wrapper property (it would be written elsewhere). When
- * more than one candidate is left (multi-gang) the choice is ambiguous: null.
+ * alarms, sirens, doors, gates and valves are never offered (fail closed),
+ * nor a relay (anything but a light) on a device named or described as one,
+ * nor a state read under a wrapper property (it would be written elsewhere).
+ * When more than one candidate is left (multi-gang) the choice is
+ * ambiguous: null.
  */
 export function getPrimaryToggle(
   device: Device,
   data: Record<string, unknown>,
 ): PrimaryToggle | null {
   const ha = isHaDevice(device);
+  const namedForSafety = deviceNamesSafety(device);
   const candidates = leaves(getDeviceExposes(device), data).filter(
-    ({ expose, wrapper, nested }) =>
-      expose.type === 'binary' &&
-      (expose.access & FeatureAccessMode.SET) !== 0 &&
-      expose.category !== 'diagnostic' &&
-      !nested &&
-      (ha
-        ? TOGGLE_KINDS.has(haPlatformOf(device, expose.property) ?? '')
-        : expose.name === 'state' &&
-          (wrapper === undefined || TOGGLE_KINDS.has(wrapper))) &&
-      !isSafetyActuator(expose),
+    ({ expose, wrapper, nested }) => {
+      if (
+        expose.type !== 'binary' ||
+        (expose.access & FeatureAccessMode.SET) === 0 ||
+        expose.category === 'diagnostic' ||
+        nested ||
+        isSafetyActuator(expose)
+      )
+        return false;
+      const kind = ha ? haPlatformOf(device, expose.property) : wrapper;
+      if (ha ? !TOGGLE_KINDS.has(kind ?? '') : expose.name !== 'state')
+        return false;
+      if (!ha && wrapper !== undefined && !TOGGLE_KINDS.has(wrapper))
+        return false;
+      // A light never drives a gate: "Garage light" keeps its toggle.
+      return kind === 'light' || !namedForSafety;
+    },
   );
   if (candidates.length !== 1) return null;
   const { expose, value } = candidates[0];

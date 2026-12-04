@@ -82,7 +82,8 @@ function PlanThumbnail({
               />
             );
           })}
-      <div className="absolute right-2 top-2">
+      {/* Opaque backing: the tinted badge alone is unreadable on a photo. */}
+      <div className="absolute right-2 top-2 rounded-full bg-background">
         <Badge
           variant={home.connected ? 'success' : 'destructive'}
           className="flex items-center gap-1 shadow-sm"

@@ -27,7 +27,9 @@ import {
   MIN_ZOOM,
   centerOn,
   clientToPercent,
+  isInView,
   nudgePosition,
+  withGrabOffset,
   zoomAt,
   type PlanView,
   type Point,
@@ -59,6 +61,8 @@ const SHOW_NAMES_KEY = 'plan-show-names';
 /** Distance (px) from a marker's top to its icon centre: the anchor. */
 const MARKER_ANCHOR = 22;
 const ZOOM_STEP = 1.4;
+/** How far (px) inside the edge a focused marker must show. */
+const REVEAL_MARGIN = 24;
 
 function readShowNames(): boolean {
   try {
@@ -173,13 +177,25 @@ export function HomeMap({ home }: HomeMapProps) {
     pointerId: number;
     start: Point;
     moved: boolean;
+    /** Pointer minus marker point (%), where the marker was grabbed. */
+    grab: Point;
   } | null>(null);
+  const placeCenterRef = useRef<HTMLButtonElement>(null);
+  const planAreaRef = useRef<HTMLDivElement>(null);
+  // Focus to move once React has rendered the element (a new marker…).
+  const focusAfterRender = useRef<(() => void) | null>(null);
   const hintId = useId();
   const addTitleId = useId();
   const popoverTitleId = useId();
 
   const placing = placingId ? devicesById[placingId] : undefined;
   const detailsDevice = detailsId ? devicesById[detailsId] : undefined;
+
+  useEffect(() => {
+    const focus = focusAfterRender.current;
+    focusAfterRender.current = null;
+    focus?.();
+  });
 
   useEffect(() => {
     try {
@@ -193,7 +209,9 @@ export function HomeMap({ home }: HomeMapProps) {
   useEffect(() => {
     if (!placingId) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setPlacingId(null);
+      if (e.key !== 'Escape') return;
+      setPlacingId(null);
+      focusAfterRender.current = () => editButtonRef.current?.focus();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -229,7 +247,49 @@ export function HomeMap({ home }: HomeMapProps) {
     setPopoverId(null);
     setDetailsId(null);
     setPlacingId(id);
-    viewportRef.current?.scrollIntoView({ block: 'nearest' });
+    // Keyboard users go on from the banner ("Place in the centre"); the
+    // plan and the banner under it come into view together.
+    focusAfterRender.current = () => {
+      planAreaRef.current?.scrollIntoView({ block: 'nearest' });
+      placeCenterRef.current?.focus({ preventScroll: true });
+    };
+  };
+
+  function cancelPlacing() {
+    setPlacingId(null);
+    focusAfterRender.current = () => editButtonRef.current?.focus();
+  }
+
+  /** Place the device being placed, then hand it to the arrow keys. */
+  const placeAt = (pos: Point) => {
+    if (!placingId) return;
+    const id = placingId;
+    actions.placeDevice(id, pos);
+    setSelectedId(id);
+    setPlacingId(null);
+    focusAfterRender.current = () =>
+      markerRefs.current.get(id)?.focus({ preventScroll: true });
+  };
+
+  const placeAtCenter = () => {
+    const rect = viewportRef.current?.getBoundingClientRect();
+    const pos =
+      rect &&
+      clientToPercent(
+        { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 },
+        rect,
+        view,
+      );
+    if (pos) placeAt(pos);
+  };
+
+  /** A marker focused from the keyboard is panned into view when zoomed. */
+  const revealMarker = (device: Device, el: HTMLElement) => {
+    if (view.scale <= 1 || size.width === 0) return;
+    if (!el.matches(':focus-visible')) return;
+    const pos = { x: device.x ?? 0, y: device.y ?? 0 };
+    if (!isInView(pos, size, view, REVEAL_MARGIN))
+      setView(centerOn(view, pos, size));
   };
 
   const removeFromPlan = (id: string) => {
@@ -254,9 +314,7 @@ export function HomeMap({ home }: HomeMapProps) {
 
   const onBackgroundTap = (pos: Point) => {
     if (placingId) {
-      actions.placeDevice(placingId, pos);
-      setSelectedId(placingId);
-      setPlacingId(null);
+      placeAt(pos);
       return;
     }
     setSelectedId(null);
@@ -269,12 +327,18 @@ export function HomeMap({ home }: HomeMapProps) {
     e: React.PointerEvent<HTMLButtonElement>,
   ) => {
     if (e.pointerType === 'mouse' && e.button !== 0) return;
+    // One marker at a time: a second finger must not take over the drag.
+    if (drag.current) return;
+    const device = devicesById[id];
+    const at = toPercent({ x: e.clientX, y: e.clientY });
+    if (!device || !at) return;
     e.currentTarget.setPointerCapture(e.pointerId);
     drag.current = {
       id,
       pointerId: e.pointerId,
       start: { x: e.clientX, y: e.clientY },
       moved: false,
+      grab: { x: at.x - (device.x ?? 0), y: at.y - (device.y ?? 0) },
     };
     setSelectedId(id);
   };
@@ -289,7 +353,7 @@ export function HomeMap({ home }: HomeMapProps) {
       return;
     d.moved = true;
     const pos = toPercent({ x: e.clientX, y: e.clientY });
-    if (pos) setDragPos({ id: d.id, pos });
+    if (pos) setDragPos({ id: d.id, pos: withGrabOffset(pos, d.grab) });
   };
 
   const onMarkerPointerUp = (e: React.PointerEvent<HTMLButtonElement>) => {
@@ -298,7 +362,7 @@ export function HomeMap({ home }: HomeMapProps) {
     drag.current = null;
     if (d.moved) {
       const pos = toPercent({ x: e.clientX, y: e.clientY });
-      if (pos) actions.moveDevice(d.id, pos);
+      if (pos) actions.moveDevice(d.id, withGrabOffset(pos, d.grab));
     }
     setDragPos(null);
   };
@@ -439,7 +503,7 @@ export function HomeMap({ home }: HomeMapProps) {
           </div>
         </div>
 
-        <div className="relative">
+        <div ref={planAreaRef}>
           <PlanViewport
             ref={viewportRef}
             imageUrl={home.image}
@@ -452,9 +516,13 @@ export function HomeMap({ home }: HomeMapProps) {
             onBackgroundTap={onBackgroundTap}
             onAddAt={(pos, client) => setAddAt({ pos, client })}
             onDropDevice={(id, pos) => {
+              // The drag payload can come from anywhere (another tab, another
+              // home): only this home's unplaced devices may land here.
+              if (!unplaced.some((d) => d.id === id)) return;
               actions.placeDevice(id, pos);
               setSelectedId(id);
             }}
+            isBusy={() => drag.current !== null}
             empty={
               <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 p-4 text-center text-sm text-muted-foreground">
                 <ImageIcon className="h-8 w-8" aria-hidden="true" />
@@ -495,13 +563,16 @@ export function HomeMap({ home }: HomeMapProps) {
                   editing={editing}
                   dragging={dragging}
                   aria-describedby={editing ? hintId : undefined}
+                  onFocus={(e) => {
+                    if (editing) setSelectedId(device.id);
+                    revealMarker(device, e.currentTarget);
+                  }}
                   {...(editing && {
                     onPointerDown: (e) => onMarkerPointerDown(device.id, e),
                     onPointerMove: onMarkerPointerMove,
                     onPointerUp: onMarkerPointerUp,
                     onPointerCancel: onMarkerPointerCancel,
                     onKeyDown: (e) => onMarkerKeyDown(device, e),
-                    onFocus: () => setSelectedId(device.id),
                   })}
                 />
               );
@@ -554,27 +625,31 @@ export function HomeMap({ home }: HomeMapProps) {
               );
             })}
           </PlanViewport>
-          {/* Over the plan, not above it: the plan must not move under the
-            finger that is about to place the device. */}
+          {/* Under the plan, not above it: the plan must not move under
+              the finger that is about to place the device. */}
           {placing && (
             <div
               role="status"
-              className="pointer-events-none absolute inset-x-2 top-2 z-40 flex items-center justify-between gap-2 rounded-lg border border-primary/40 bg-popover/95 px-3 py-2 text-sm text-foreground shadow-md"
+              className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-primary/40 bg-primary/10 px-3 py-2 text-sm text-foreground"
             >
               <span>
                 {t('map.hint.placing', {
                   name: placing.name || placing.unique_id,
                 })}
               </span>
-              {/* Taps on the text reach the plan below; only Cancel is live. */}
-              <Button
-                variant="ghost"
-                size="sm"
-                className="pointer-events-auto"
-                onClick={() => setPlacingId(null)}
-              >
-                {t('map.cancel')}
-              </Button>
+              <div className="flex shrink-0 gap-1">
+                <Button
+                  ref={placeCenterRef}
+                  variant="outline"
+                  size="sm"
+                  onClick={placeAtCenter}
+                >
+                  {t('map.placeCenter')}
+                </Button>
+                <Button variant="ghost" size="sm" onClick={cancelPlacing}>
+                  {t('map.cancel')}
+                </Button>
+              </div>
             </div>
           )}
         </div>
@@ -592,12 +667,18 @@ export function HomeMap({ home }: HomeMapProps) {
           <PlanDetailsPanel
             device={detailsDevice}
             deviceData={devicesData[detailsDevice.id]}
-            onClose={() => setDetailsId(null)}
+            onClose={() => {
+              const id = detailsDevice.id;
+              setDetailsId(null);
+              // Back to the marker it was opened from.
+              markerRefs.current.get(id)?.focus({ preventScroll: true });
+            }}
             onRemove={
               canEditPlan
                 ? (id) => {
                     removeFromPlan(id);
                     setDetailsId(null);
+                    editButtonRef.current?.focus();
                   }
                 : undefined
             }

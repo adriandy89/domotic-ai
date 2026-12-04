@@ -29,6 +29,9 @@ const PREDEFINED_IMAGES = Array.from(
   (_, i) => `/homes/home-${i + 1}.jpg`,
 );
 
+/** The API's limit for `image` (`@Length(1, 500)`). */
+const MAX_IMAGE_URL_LENGTH = 500;
+
 /** Own images must be web URLs; anything else is refused. */
 const isWebUrl = (value: string) => {
   try {
@@ -189,7 +192,7 @@ export function HomeImageSelector({
               inputMode="url"
               placeholder={t('map.image.customPlaceholder')}
               value={customImageUrl}
-              maxLength={512}
+              maxLength={MAX_IMAGE_URL_LENGTH}
               onChange={(e) => {
                 setCustomImageUrl(e.target.value);
                 setPreviewFailed(false);

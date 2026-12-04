@@ -4,8 +4,10 @@ import {
   centerOn,
   clampView,
   clientToPercent,
+  isInView,
   nudgePosition,
   percentToViewport,
+  withGrabOffset,
   zoomAt,
 } from './map-geometry';
 
@@ -138,5 +140,41 @@ describe('centerOn', () => {
     expect(centerOn(IDENTITY_VIEW, { x: 10, y: 90 }, size)).toEqual(
       IDENTITY_VIEW,
     );
+  });
+});
+
+describe('withGrabOffset', () => {
+  it('keeps the point where the marker was grabbed under the pointer', () => {
+    expect(withGrabOffset({ x: 42, y: 61.5 }, { x: 2, y: 11.5 })).toEqual({
+      x: 40,
+      y: 50,
+    });
+  });
+
+  it('stays on the plan', () => {
+    expect(withGrabOffset({ x: 1, y: 99 }, { x: 3, y: -4 })).toEqual({
+      x: 0,
+      y: 100,
+    });
+  });
+});
+
+describe('isInView', () => {
+  const zoomed = { scale: 2, tx: -250, ty: -150 }; // showing the middle
+
+  it('tells whether a position shows in the viewport', () => {
+    expect(isInView({ x: 50, y: 50 }, size, zoomed)).toBe(true);
+    expect(isInView({ x: 90, y: 50 }, size, zoomed)).toBe(false);
+    expect(isInView({ x: 10, y: 10 }, size, zoomed)).toBe(false);
+  });
+
+  it('can ask for a margin inside the edges', () => {
+    // x 74% sits 240px from the left, 10px from the right edge.
+    expect(isInView({ x: 74, y: 50 }, size, zoomed)).toBe(true);
+    expect(isInView({ x: 74, y: 50 }, size, zoomed, 24)).toBe(false);
+  });
+
+  it('shows everything on an unzoomed plan', () => {
+    expect(isInView({ x: 100, y: 0 }, size, IDENTITY_VIEW)).toBe(true);
   });
 });

@@ -209,8 +209,8 @@ Done notes:
 - Pure, tested modules hold the logic:
   - `lib/map-geometry` — pointer to % through zoom and pan, clamping, zoom
     around a point, centring, arrow-key nudges;
-  - `lib/optimistic` — per-device optimistic updates where only the newest
-    change may roll back;
+  - `lib/placement-saver` — optimistic saves, undo and nudge bursts (see
+    below);
   - `lib/map-markers` — marker state and the placed/unplaced split;
   - `homeSummary` in `lib/dashboard-summary`;
   - `lib/plan-permissions`.
@@ -218,22 +218,34 @@ Done notes:
   Zoom is a CSS transform on the content, so saved positions do not move.
 - `PlanViewport` (Pointer Events):
   - tap, pan once zoomed, pinch (also when a finger starts on a marker);
-  - wheel zoom (the wheel always zooms over the plan);
+  - wheel zoom (at a zoom limit the wheel scrolls the page);
   - long-press or right-click to add, and drop from the side list.
 
   In view mode an unzoomed plan lets the page scroll (`touch-pan-y`).
-- Changes are saved by `usePlanActions`:
-  - each change shows at once and rolls back with a toast if the API refuses
-    it;
+  The viewport is `overflow-clip`: a hidden overflow still scrolled when a
+  marker took focus, which skewed pointer → %.
+- Changes are saved by `lib/placement-saver` (wrapped by `usePlanActions`):
+  - each change shows at once;
+  - if the API refuses the newest change to a device, the device goes back
+    to what the server holds, never to an older unsaved change;
+  - an older save's answer never overwrites a newer or waiting change;
   - a burst of arrow-key nudges is one save and one undo step;
-  - pending nudges are flushed when the page is left.
+  - undo, "Done" and leaving the page first send the nudges still waiting;
+  - failed changes leave the undo history;
+  - a failed undo can be tried again.
 - Role gating mirrors the API:
   - "Edit plan", "Place" and "Remove" are shown to MANAGER/ADMIN
     (`PUT /devices/position`);
   - "Change plan" is shown to ADMIN only (`PUT /homes/:id`);
   - unknown roles get a read-only plan.
-- The place-mode banner floats over the plan, so the plan does not shift
-  under the finger. Taps on its text reach the plan.
+- The place-mode banner sits under the plan, so the plan does not shift under
+  the finger. "Place in the centre" places from the keyboard; the new marker
+  then takes focus for the arrow keys.
+- Dragging keeps the point where the marker was grabbed. Only one marker
+  drags at a time, and the plan ignores other fingers meanwhile.
+- A marker focused from the keyboard is panned into view when zoomed.
+- Focus returns to the marker when the details panel closes, and to the
+  device's "Place" button after "Remove" in the list.
 - After a touch long-press, Chrome sends a tap that moved focus away and
   closed the add menu. A touch `pointerdown` on the plan background is
   cancelled in edit mode.
@@ -243,7 +255,20 @@ Done notes:
   - the list has search only, with no category or alert filters;
   - no separate `HomeViewTabs`: `HomeMapPage` holds the tabs, and the shared
     layer is `usePlanActions`, `PlanSidePanel` and the map helpers.
+- Security review fixes:
+  - A drop is accepted only for this home's unplaced devices. Ids are looked
+    up as own keys and encoded in the URL.
+  - Quick toggles: a relay (anything but a light) on a device whose name,
+    description, category or model description reads as a lock, alarm,
+    siren, door, gate or valve is no longer offered. The full card's switch
+    is unchanged.
+  - The custom image URL is capped at 500 characters, like the API.
 - Open (not in this round):
+  - `web/nginx.conf` sends no `X-Frame-Options` / `frame-ancestors`, so the
+    SPA can be framed (clickjacking a quick toggle). This is pre-existing,
+    and it is a deployment decision: check nothing embeds the app first.
+  - The API does not validate `home.image` (any string up to 500
+    characters, pre-existing). The client allows http(s) URLs only.
   - `PUT /devices/position/:id` checks the organisation and role but not home
     membership (pre-existing, the same as the command endpoint).
   - Quick commands from the marker popover are not hidden from USER/GUEST.

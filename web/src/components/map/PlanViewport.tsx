@@ -30,6 +30,8 @@ interface PlanViewportProps {
   onAddAt: (pos: Point, client: Point) => void;
   /** A device dropped from the side list. */
   onDropDevice: (id: string, pos: Point) => void;
+  /** True while a marker is being dragged: other pointers are ignored. */
+  isBusy?: () => boolean;
   /** Shown instead of the image when the home has none. */
   empty?: React.ReactNode;
   children: React.ReactNode;
@@ -69,6 +71,7 @@ export const PlanViewport = React.forwardRef<HTMLDivElement, PlanViewportProps>(
       onBackgroundTap,
       onAddAt,
       onDropDevice,
+      isBusy,
       empty,
       children,
     },
@@ -140,21 +143,23 @@ export const PlanViewport = React.forwardRef<HTMLDivElement, PlanViewportProps>(
     }, []);
 
     // Wheel zoom around the pointer (native listener: React's is passive).
+    // At a zoom limit the wheel scrolls the page as usual.
     React.useEffect(() => {
       const el = ref.current;
       if (!el) return;
       const onWheel = (e: WheelEvent) => {
-        e.preventDefault();
         const r = el.getBoundingClientRect();
         const { view: v, onViewChange: setView } = latest.current;
-        setView(
-          zoomAt(
-            v,
-            Math.exp(-e.deltaY * 0.002),
-            { x: e.clientX - r.left, y: e.clientY - r.top },
-            { width: r.width, height: r.height },
-          ),
+        const next = zoomAt(
+          v,
+          Math.exp(-e.deltaY * 0.002),
+          { x: e.clientX - r.left, y: e.clientY - r.top },
+          { width: r.width, height: r.height },
         );
+        if (next.scale === v.scale && next.tx === v.tx && next.ty === v.ty)
+          return;
+        e.preventDefault();
+        setView(next);
       };
       el.addEventListener('wheel', onWheel, { passive: false });
       return () => el.removeEventListener('wheel', onWheel);
@@ -162,8 +167,19 @@ export const PlanViewport = React.forwardRef<HTMLDivElement, PlanViewportProps>(
 
     React.useEffect(() => cancelLongPress, []);
 
+    const startPinch = () => {
+      const [a, b] = [...pointers.current.values()];
+      gesture.current = {
+        kind: 'pinch',
+        mid: toLocal(midpoint(a, b)),
+        dist: distance(a, b),
+        startView: view,
+      };
+    };
+
     const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
       if (e.pointerType === 'mouse' && e.button !== 0) return;
+      if (isBusy?.()) return;
       // Markers and buttons handle their own input. A finger on one may
       // still start a pinch (view mode: in edit mode it drags the marker).
       const interactive = isInteractive(e.target);
@@ -194,13 +210,7 @@ export const PlanViewport = React.forwardRef<HTMLDivElement, PlanViewportProps>(
         }
       } else if (pointers.current.size === 2) {
         cancelLongPress();
-        const [a, b] = [...pointers.current.values()];
-        gesture.current = {
-          kind: 'pinch',
-          mid: toLocal(midpoint(a, b)),
-          dist: distance(a, b),
-          startView: view,
-        };
+        startPinch();
         // Both fingers now belong to the plan: lifting one off a marker
         // must not also "click" it.
         for (const id of pointers.current.keys()) {
@@ -284,6 +294,9 @@ export const PlanViewport = React.forwardRef<HTMLDivElement, PlanViewportProps>(
       }
       if (pointers.current.size === 0) {
         gesture.current = null;
+      } else if (g?.kind === 'pinch' && pointers.current.size >= 2) {
+        // A third finger lifted: pinch on with the two that are left.
+        startPinch();
       } else if (g?.kind === 'pinch') {
         // One finger left: carry on as a pan from where it is.
         const [rest] = [...pointers.current.values()];
@@ -329,7 +342,9 @@ export const PlanViewport = React.forwardRef<HTMLDivElement, PlanViewportProps>(
       <div
         ref={setRef}
         className={cn(
-          'relative aspect-[5/3] w-full select-none overflow-hidden rounded-xl border border-border bg-muted/30',
+          // overflow-clip, not -hidden: a hidden overflow still scrolls when
+          // a marker near the edge takes focus, and then pointer → % is off.
+          'relative aspect-[5/3] w-full select-none overflow-clip rounded-xl border border-border bg-muted/30',
           touch,
           placing && 'cursor-crosshair',
           !placing && view.scale > 1 && 'cursor-grab active:cursor-grabbing',

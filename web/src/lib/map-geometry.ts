@@ -99,6 +99,33 @@ export function zoomAt(
   );
 }
 
+/** Whether a stored % position shows in the viewport, `margin` px inside. */
+export function isInView(
+  pos: Point,
+  size: Size,
+  view: PlanView,
+  margin = 0,
+): boolean {
+  const p = percentToViewport(pos, size, view);
+  return (
+    p.x >= margin &&
+    p.y >= margin &&
+    p.x <= size.width - margin &&
+    p.y <= size.height - margin
+  );
+}
+
+/**
+ * Where a dragged marker goes: the pointer (%) less where it was grabbed,
+ * relative to the marker's point, so it doesn't jump to the pointer.
+ */
+export function withGrabOffset(pointer: Point, offset: Point): Point {
+  return {
+    x: round(clamp(pointer.x - offset.x, 0, 100)),
+    y: round(clamp(pointer.y - offset.y, 0, 100)),
+  };
+}
+
 /** Pan (same zoom) so a stored % position sits mid-viewport, in bounds. */
 export function centerOn(view: PlanView, pos: Point, size: Size): PlanView {
   return clampView(

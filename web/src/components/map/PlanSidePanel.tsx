@@ -48,6 +48,17 @@ export function PlanDeviceList({
   const { t } = useTranslation();
   const searchId = useId();
   const [query, setQuery] = useState('');
+  const listRef = useRef<HTMLDivElement>(null);
+  // A removed device moves to "Not placed": focus follows it there.
+  const focusPlaceOf = useRef<string | null>(null);
+  useEffect(() => {
+    const id = focusPlaceOf.current;
+    if (!id) return;
+    focusPlaceOf.current = null;
+    listRef.current
+      ?.querySelector<HTMLElement>(`[data-place-id="${CSS.escape(id)}"]`)
+      ?.focus();
+  });
   const { placed, unplaced } = useMemo(
     () =>
       splitPlacement(
@@ -108,7 +119,10 @@ export function PlanDeviceList({
                 size="icon"
                 className="h-8 w-8 shrink-0"
                 aria-label={t('map.list.removeLabel', { name })}
-                onClick={() => onRemove(device.id)}
+                onClick={() => {
+                  focusPlaceOf.current = device.id;
+                  onRemove(device.id);
+                }}
               >
                 <MapPinOff className="h-4 w-4" />
               </Button>
@@ -119,6 +133,7 @@ export function PlanDeviceList({
                 size="sm"
                 className="h-8 shrink-0 px-2 text-xs"
                 aria-label={t('map.list.placeLabel', { name })}
+                data-place-id={device.id}
                 onClick={() => onPlace(device.id)}
               >
                 <MapPin className="mr-1 h-3.5 w-3.5" aria-hidden="true" />
@@ -141,16 +156,18 @@ export function PlanDeviceList({
         <p className="px-2 py-2 text-xs text-muted-foreground">
           {query
             ? t('map.list.noMatches')
-            : onPlan
+            : devices.length === 0
               ? t('map.list.none')
-              : t('map.list.allPlaced')}
+              : onPlan
+                ? t('map.list.nonePlaced')
+                : t('map.list.allPlaced')}
         </p>
       )}
     </section>
   );
 
   return (
-    <div className="space-y-3">
+    <div ref={listRef} className="space-y-3">
       <h2 className="px-1 text-sm font-semibold text-foreground">
         {t('map.list.title')}
       </h2>
