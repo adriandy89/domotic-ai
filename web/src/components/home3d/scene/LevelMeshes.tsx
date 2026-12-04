@@ -35,6 +35,8 @@ export interface LevelMeshesProps {
   /** Rooms tinted with `tint` (someone moving in them). */
   tintRooms?: ReadonlySet<string>;
   tint?: string;
+  /** A lens's colour per room (heat, energy…): wins over the rest. */
+  roomColors?: ReadonlyMap<string, string>;
   /** The editor picks on this level: boxes and floors carry their keys. */
   pickable?: boolean;
   /** Pick keys (`wall:w1`…) drawn as selected, and as colliding. */
@@ -129,6 +131,7 @@ export function LevelMeshes({
   alertRooms,
   tintRooms,
   tint,
+  roomColors,
   pickable = false,
   selectedKeys,
   alertKeys,
@@ -230,7 +233,9 @@ export function LevelMeshes({
     <group>
       {rooms.map((room) => {
         let color = palette.floors[room.floor] ?? palette.floors.wood;
-        if (alertRooms?.has(room.id))
+        const lens = roomColors?.get(room.id);
+        if (lens) color = mixHex(color, lens, 0.7);
+        else if (alertRooms?.has(room.id))
           color = mixHex(color, palette.alert, 0.55);
         else if (room.id === selectedRoomId)
           color = mixHex(color, palette.accent, 0.35);

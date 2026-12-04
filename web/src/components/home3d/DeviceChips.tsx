@@ -1,5 +1,6 @@
 import { useId, type RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
+import { lensText, type LensMark } from '../../lib/home3d/lenses';
 import { markerState } from '../../lib/map-markers';
 import type { Device } from '../../store/useDevicesStore';
 import type { DevicePlacement } from '../../vendor/home-layout';
@@ -27,6 +28,8 @@ interface DeviceChipsProps {
    */
   onSelect?: (deviceId: string) => void;
   selectedId?: string | null;
+  /** The active lens's mark of each device (LQI, an open door…). */
+  lensMarks?: ReadonlyMap<string, LensMark>;
 }
 
 /**
@@ -45,6 +48,7 @@ export function DeviceChips({
   onDetails,
   onSelect,
   selectedId,
+  lensMarks,
 }: DeviceChipsProps) {
   const { t } = useTranslation();
   const titleId = useId();
@@ -57,6 +61,8 @@ export function DeviceChips({
         const state = markerState(device, data);
         const text = markerText(t, device, state);
         const open = popoverId === device.id;
+        const mark = lensMarks?.get(device.id);
+        const lens = mark ? lensText(t, mark) : null;
         return (
           <div
             key={device.id}
@@ -68,7 +74,10 @@ export function DeviceChips({
             // Hidden until the canvas has placed it.
             style={{ visibility: 'hidden', zIndex: open ? 30 : 10 }}
           >
-            <div style={{ transform: `translate(-50%, -${MARKER_ANCHOR}px)` }}>
+            <div
+              className="relative"
+              style={{ transform: `translate(-50%, -${MARKER_ANCHOR}px)` }}
+            >
               {onSelect ? (
                 <DeviceMarker
                   device={device}
@@ -115,6 +124,14 @@ export function DeviceChips({
                     />
                   </PopoverContent>
                 </Popover>
+              )}
+              {lens && mark && (
+                <span
+                  className="pointer-events-none absolute left-1/2 top-full mt-0.5 -translate-x-1/2 whitespace-nowrap rounded-full px-1.5 py-px text-[10px] font-semibold leading-4 text-white shadow-sm"
+                  style={{ background: mark.color }}
+                >
+                  {lens}
+                </span>
               )}
             </div>
           </div>

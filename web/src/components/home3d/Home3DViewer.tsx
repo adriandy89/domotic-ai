@@ -14,6 +14,7 @@ import { devicePermissions } from '../../lib/device-permissions';
 import { rotateAzimuth, type Vec3 } from '../../lib/home3d/camera';
 import { readWallMode, type WallMode } from '../../lib/home3d/cutaway';
 import { deviceKind } from '../../lib/home3d/device-kind';
+import { lensView, type Lens } from '../../lib/home3d/lenses';
 import { liveEffects } from '../../lib/home3d/live-effects';
 import { mixHex } from '../../lib/home3d/colors';
 import { diffDocs } from '../../lib/home3d/ghost-diff';
@@ -32,11 +33,12 @@ import {
   useLayoutEditorStore,
   type EditorMode,
 } from '../../store/useLayoutEditorStore';
-import { polygonBounds } from '../../vendor/home-layout';
+import { centroid, polygonBounds } from '../../vendor/home-layout';
 import type { HomeLayoutDoc } from '../../vendor/home-layout';
 import type { Command } from '../map/MarkerQuickActions';
 import { PlanDetailsPanel } from '../map/PlanSidePanel';
 import { DeviceChips } from './DeviceChips';
+import { LensLegend, LensRoomLabels } from './LensOverlay';
 import { EditorModeBar } from './editor/EditorModeBar';
 import { EditorPanel } from './editor/EditorPanel';
 import { SaveBar } from './editor/SaveBar';
@@ -51,7 +53,7 @@ import {
   type RigApi,
   type RigFocus,
 } from './scene/CameraRig';
-import { ChipProjector } from './scene/ChipProjector';
+import { ChipProjector, type ChipAnchor } from './scene/ChipProjector';
 import { DeviceLights } from './scene/DeviceLights';
 import { FloorPointer } from './scene/FloorPointer';
 import { Ghosts } from './scene/Ghosts';
@@ -84,6 +86,9 @@ const EMPTY_BOUNDS = { minX: -4, maxX: 4, minZ: -4, maxZ: 4 };
 
 const NO_KEYS: ReadonlySet<string> = new Set();
 
+/** Lens room labels sit this far (m) over the floor. */
+const LABEL_LIFT = 0.3;
+
 /**
  * The 3D "dollhouse" of a home: an isometric view of one level (those below
  * faded), walls up, cut away or down, furniture and live devices. Beside it,
@@ -101,6 +106,7 @@ export default function Home3DViewer({
   const hintId = useId();
   const rig = useRef<RigApi>(null);
   const chipRefs = useRef(new Map<string, HTMLElement>());
+  const lensLabelRefs = useRef(new Map<string, HTMLElement>());
   const labelRef = useRef<HTMLDivElement>(null);
 
   const session = useLayoutEditorStore((s) =>
@@ -178,6 +184,10 @@ export default function Home3DViewer({
   const [detailsId, setDetailsId] = useState<string | null>(null);
   // A device to bring to the middle, once its level is shown and framed.
   const [focus, setFocus] = useState<RigFocus | null>(null);
+  // What the home is coloured by: only while viewing (editing shows the
+  // design itself).
+  const [lens, setLens] = useState<Lens>('off');
+  const activeLens: Lens = !preview && mode === 'view' ? lens : 'off';
 
   const setWallMode = (mode: WallMode) => {
     setWallModeState(mode);
@@ -289,6 +299,47 @@ export default function Home3DViewer({
   const motionRooms = useStableSet(fx.motionRooms);
   const openDoorsKey = [...openDoors].sort().join(',');
 
+  const lensed = useMemo(
+    () =>
+      lensView(
+        level ? activeLens : 'off',
+        doc,
+        level?.id ?? '',
+        devices,
+        devicesData,
+      ),
+    [activeLens, doc, level, devices, devicesData],
+  );
+  // A reading that changes no colour keeps the floors as they are.
+  const roomColorsKey = [...lensed.rooms]
+    .map(([id, m]) => `${id}\t${m.color}`)
+    .sort()
+    .join('\n');
+  const roomColors = useMemo<ReadonlyMap<string, string>>(
+    () =>
+      new Map(
+        roomColorsKey
+          ? roomColorsKey
+              .split('\n')
+              .map((line) => line.split('\t') as [string, string])
+          : [],
+      ),
+    [roomColorsKey],
+  );
+  const chipAnchors = useMemo<ChipAnchor[]>(
+    () => placements.map((p) => ({ id: p.deviceId, position: p.position })),
+    [placements],
+  );
+  const labelAnchors = useMemo<ChipAnchor[]>(() => {
+    if (!level || roomColors.size === 0) return [];
+    return doc.rooms
+      .filter((r) => r.levelId === level.id && roomColors.has(r.id))
+      .map((r) => {
+        const [x, z] = centroid(r.polygon);
+        return { id: r.id, position: [x, level.elevation, z] as const };
+      });
+  }, [doc.rooms, level, roomColors]);
+
   // The view moved: a popover would point at where its device was.
   const onMove = useCallback(() => setPopoverId(null), []);
 
@@ -371,6 +422,8 @@ export default function Home3DViewer({
           setSelectedRoomId(null);
           setPopoverId(null);
         }}
+        lens={lens}
+        onLens={preview || editing ? undefined : setLens}
       />
       <div
         role="application"
@@ -484,6 +537,7 @@ export default function Home3DViewer({
                     : motionRooms
               }
               tint={motionTint}
+              roomColors={l.id === level.id ? roomColors : undefined}
             />
           ))}
           <DeviceLights
@@ -493,7 +547,14 @@ export default function Home3DViewer({
             dark={palette.dark}
           />
           {showChips && (
-            <ChipProjector chips={chipRefs} placements={placements} />
+            <ChipProjector chips={chipRefs} anchors={chipAnchors} />
+          )}
+          {labelAnchors.length > 0 && (
+            <ChipProjector
+              chips={lensLabelRefs}
+              anchors={labelAnchors}
+              lift={LABEL_LIFT}
+            />
           )}
           <BakedShadows
             x={shadowArea.x}
@@ -515,6 +576,9 @@ export default function Home3DViewer({
         >
           {tools.label}
         </div>
+        {activeLens !== 'off' && (
+          <LensRoomLabels view={lensed} labelRefs={lensLabelRefs} />
+        )}
         {showChips && (
           <DeviceChips
             placements={placements}
@@ -536,8 +600,10 @@ export default function Home3DViewer({
                     selection?.kind === 'device' ? selection.id : null,
                 }
               : {})}
+            lensMarks={activeLens !== 'off' ? lensed.devices : undefined}
           />
         )}
+        <LensLegend lens={activeLens} view={lensed} />
       </div>
       <p id={hintId} className="text-xs text-muted-foreground">
         {assisting

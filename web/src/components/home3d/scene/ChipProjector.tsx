@@ -1,7 +1,6 @@
 import { useFrame, useThree } from '@react-three/fiber';
 import { useEffect, type RefObject } from 'react';
 import { Vector3 } from 'three';
-import type { DevicePlacement } from '../../../vendor/home-layout';
 
 const point = new Vector3();
 /** Chips this far (px) outside the canvas are hidden. */
@@ -10,28 +9,38 @@ const MARGIN = 40;
  * under them stay in sight. */
 const LIFT = 0.45;
 
+/** A point in the world a DOM element follows (a device, a room). */
+export interface ChipAnchor {
+  id: string;
+  position: readonly [number, number, number];
+}
+
 /**
  * Moves the DOM chips of the devices (drawn over the canvas, outside it)
  * onto their 3D positions after every frame: the chips stay real buttons
- * in the page, with its context, focus and popovers.
+ * in the page, with its context, focus and popovers. The lens labels of the
+ * rooms follow their floors the same way.
  */
 export function ChipProjector({
   chips,
-  placements,
+  anchors,
+  lift = LIFT,
 }: {
   chips: RefObject<Map<string, HTMLElement>>;
-  placements: DevicePlacement[];
+  anchors: readonly ChipAnchor[];
+  /** Height (m) over the anchor. */
+  lift?: number;
 }) {
   const invalidate = useThree((s) => s.invalidate);
   // New chips need a frame to be placed.
-  useEffect(() => invalidate(), [placements, invalidate]);
+  useEffect(() => invalidate(), [anchors, invalidate]);
 
   useFrame(({ camera, size }) => {
-    for (const p of placements) {
-      const el = chips.current?.get(p.deviceId);
+    for (const a of anchors) {
+      const el = chips.current?.get(a.id);
       if (!el) continue;
       point
-        .set(p.position[0], p.position[1] + LIFT, p.position[2])
+        .set(a.position[0], a.position[1] + lift, a.position[2])
         .project(camera);
       const x = ((point.x + 1) / 2) * size.width;
       const y = ((1 - point.y) / 2) * size.height;

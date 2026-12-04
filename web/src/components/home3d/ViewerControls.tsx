@@ -1,9 +1,24 @@
-import { Maximize, RotateCcw, RotateCw, ZoomIn, ZoomOut } from 'lucide-react';
+import {
+  Layers,
+  Maximize,
+  RotateCcw,
+  RotateCw,
+  ZoomIn,
+  ZoomOut,
+} from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { WALL_MODES, type WallMode } from '../../lib/home3d/cutaway';
+import { LENSES, type Lens } from '../../lib/home3d/lenses';
 import type { Level } from '../../vendor/home-layout';
 import { Button } from '../ui/button';
 import { SegmentedControl } from '../ui/segmented-control';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '../ui/select';
 
 interface ViewerControlsProps {
   onRotate: (step: 1 | -1) => void;
@@ -14,6 +29,9 @@ interface ViewerControlsProps {
   levels: Level[];
   levelId: string;
   onLevel: (id: string) => void;
+  /** The lens picker, when the view offers one (not while editing). */
+  lens?: Lens;
+  onLens?: (lens: Lens) => void;
 }
 
 const WALL_LABEL = {
@@ -32,6 +50,8 @@ export function ViewerControls({
   levels,
   levelId,
   onLevel,
+  lens = 'off',
+  onLens,
 }: ViewerControlsProps) {
   const { t } = useTranslation();
   const icon = (label: string, onClick: () => void, Icon: typeof ZoomIn) => (
@@ -78,6 +98,25 @@ export function ViewerControls({
             label: level.name,
           }))}
         />
+      )}
+      {onLens && (
+        <Select value={lens} onValueChange={(v) => onLens(v as Lens)}>
+          <SelectTrigger
+            className="h-9 w-auto gap-1.5"
+            aria-label={t('home3d.lens.label')}
+            title={t('home3d.lens.label')}
+          >
+            <Layers className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {LENSES.map((l) => (
+              <SelectItem key={l} value={l}>
+                {t(`home3d.lens.options.${l}`)}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
       )}
       <div className="ml-auto flex items-center gap-1">
         {icon(t('home3d.toolbar.zoomOut'), () => onZoom(-1), ZoomOut)}
