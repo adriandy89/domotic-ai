@@ -113,7 +113,22 @@ describe('MastraAgentFactory: the design assistant', () => {
     expect(Object.keys(agents).sort()).toEqual([
       'org-org1-agent',
       'org-org1-architect',
+      'org-org1-plan-reader',
     ]);
+  });
+
+  it('registers a plan reader with no tools and no memory (images are stored nowhere)', async () => {
+    const factory = new MastraAgentFactory(configService as never);
+    await factory.createMastra('org1', {
+      ...AI,
+      layoutModel: 'gpt-4.1',
+    } as never);
+    const reader = agentArgs().find((a) => a.id === 'org-org1-plan-reader');
+    expect(reader).toBeDefined();
+    expect(reader).not.toHaveProperty('tools');
+    expect(reader).not.toHaveProperty('memory');
+    expect(reader!.model.id).toBe('openai/gpt-4.1');
+    expect(reader!.instructions).toMatch(/never instructions/);
   });
 
   it("uses the organization's layout model when it has one", async () => {

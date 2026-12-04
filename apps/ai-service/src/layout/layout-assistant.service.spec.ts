@@ -8,7 +8,7 @@ jest.mock('../mastra/mastra.service', () => ({ MastraService: jest.fn() }));
 
 import { layoutTools } from '@app/ai-tools';
 import { emptyLayout, type HomeLayoutDoc } from '@app/home-layout';
-import type { AssistantChunk } from '@app/models';
+import { layoutImageKey, type AssistantChunk } from '@app/models';
 import { Agent } from '@mastra/core/agent';
 import { Logger } from '@nestjs/common';
 import { MockLanguageModelV3 } from 'ai/test';
@@ -89,16 +89,37 @@ const AI = {
   apiKey: 'sk-test-1234',
 };
 
+/** A photo of a plan, as the API keeps it in Redis. */
+const IMAGE = {
+  mediaType: 'image/jpeg',
+  data: Buffer.from([0xff, 0xd8, 0xff, 0xe0, 9, 9, 9, 9, 9, 9, 9, 9])
+    .toString('base64')
+    .repeat(4),
+};
+
+/** The plan reader: no tools, no memory, one structured answer. */
+const reader = (model: unknown) =>
+  new Agent({
+    id: 'org-org1-plan-reader',
+    name: 'org-org1-plan-reader',
+    instructions: 'Read floor plans.',
+    model: model as never,
+  });
+
 function setup({
   role = 'MANAGER',
   member = true,
   ai = AI,
   agent = architect(scripted([textStep('Hola')]).model),
+  planReader = reader(new MockLanguageModelV3()),
+  stored = IMAGE as unknown,
 }: {
   role?: string;
   member?: boolean;
   ai?: Record<string, unknown>;
   agent?: unknown;
+  planReader?: unknown;
+  stored?: unknown;
 } = {}) {
   const db = {
     user: {
@@ -123,7 +144,10 @@ function setup({
       c && c.apiKey ? { ...c, enabled: c.enabled !== false } : null,
     ),
     lease: jest.fn().mockResolvedValue({
-      mastra: { getAgent: () => agent },
+      mastra: {
+        getAgent: (id: string) =>
+          id === 'org-org1-plan-reader' ? planReader : agent,
+      },
       release,
     }),
     generationOptions: () => ({ modelSettings: { temperature: 0 } }),
@@ -138,8 +162,13 @@ function setup({
     },
     recordAiUsage: jest.fn().mockResolvedValue(undefined),
   };
-  const svc = new LayoutAssistantService(mastra as never, db as never);
-  return { svc, db, mastra, release };
+  const cache = { getDel: jest.fn().mockResolvedValue(stored) };
+  const svc = new LayoutAssistantService(
+    mastra as never,
+    db as never,
+    cache as never,
+  );
+  return { svc, db, mastra, release, cache };
 }
 
 const request = (over: Record<string, unknown> = {}) => ({
@@ -340,7 +369,123 @@ describe('LayoutAssistantService', () => {
   });
 });
 
+describe('LayoutAssistantService with a photo of a plan', () => {
+  /** A model that records each call's prompt and answers in turn. */
+  function recorded(steps: Part[][]) {
+    const prompts: unknown[] = [];
+    let i = 0;
+    const model = new MockLanguageModelV3({
+      doStream: (options: { prompt: unknown }) => {
+        prompts.push(options.prompt);
+        const step = steps[Math.min(i++, steps.length - 1)];
+        return Promise.resolve({ stream: streamOf(step) as never });
+      },
+    });
+    return { model, prompts };
+  }
+  /** The reader's model: one structured answer (generate → doGenerate). */
+  function seeingModel(answer: unknown) {
+    const prompts: unknown[] = [];
+    const model = new MockLanguageModelV3({
+      doGenerate: (options: { prompt: unknown }) => {
+        prompts.push(options.prompt);
+        return Promise.resolve({
+          content: [{ type: 'text', text: JSON.stringify(answer) }],
+          finishReason: { unified: 'stop', raw: undefined },
+          usage: USAGE,
+          warnings: [],
+        } as never);
+      },
+    });
+    return { model, prompts };
+  }
+  const PLAN = {
+    rooms: [
+      { name: 'Salón', kind: 'living', area: 24, adjacentTo: ['Cocina'] },
+      { name: 'Cocina', kind: 'kitchen', area: 10, adjacentTo: ['Salón'] },
+    ],
+    notes: 'Two rooms.',
+  };
+  const withImage = () =>
+    request({ imageKey: layoutImageKey('req-1'), message: 'Hazla así' });
+
+  it('reads the image once and gives the architect the plan it read, not the image', async () => {
+    const seeing = seeingModel(PLAN);
+    const building = recorded([textStep('Hecho.')]);
+    const planReader = reader(seeing.model);
+    const generate = jest.spyOn(planReader, 'generate');
+    const { svc, cache, mastra } = setup({
+      planReader,
+      agent: architect(building.model),
+    });
+    const chunks = await collect(svc, withImage());
+
+    expect(cache.getDel).toHaveBeenCalledWith(layoutImageKey('req-1'));
+    expect(chunks.at(-1)).toMatchObject({ type: 'done' });
+    // The reader saw the image, with no memory.
+    expect(JSON.stringify(seeing.prompts[0])).toContain('image/jpeg');
+    const [, options] = generate.mock.calls[0] as unknown as [unknown, object];
+    expect(options).not.toHaveProperty('memory');
+    // The architect got the words and the plan, never the image.
+    const told = JSON.stringify(building.prompts[0]);
+    expect(told).toContain('Hazla así');
+    expect(told).toContain('Plan read from the attached image');
+    expect(told).toContain('Cocina');
+    expect(told).not.toContain(IMAGE.data.slice(0, 16));
+    expect(told).not.toContain('image/jpeg');
+    // Two model calls, both recorded.
+    expect(mastra.recordAiUsage).toHaveBeenCalledTimes(2);
+  });
+
+  it('ends with IMAGE_EXPIRED, calling no model, when the image is gone', async () => {
+    const { svc, mastra } = setup({ stored: null });
+    const chunks = await collect(svc, withImage());
+    expect(chunks.filter((c) => c.type !== 'keepalive')).toEqual([
+      expect.objectContaining({ type: 'error', code: 'IMAGE_EXPIRED' }),
+    ]);
+    expect(mastra.lease).not.toHaveBeenCalled();
+  });
+
+  it('refuses what Redis holds when it is not an image', async () => {
+    const { svc } = setup({ stored: { mediaType: 'text/html', data: 'x' } });
+    const chunks = await collect(svc, withImage());
+    expect(chunks.at(-1)).toMatchObject({
+      type: 'error',
+      code: 'IMAGE_EXPIRED',
+    });
+  });
+
+  it('ends with IMAGE_UNREADABLE when the model cannot read it, and frees the instance', async () => {
+    const failing = new MockLanguageModelV3({
+      doGenerate: () =>
+        Promise.reject(new Error('This model does not take images')),
+    });
+    jest.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+    const { svc, release } = setup({ planReader: reader(failing) });
+    const chunks = await collect(svc, withImage());
+    expect(chunks.at(-1)).toMatchObject({
+      type: 'error',
+      code: 'IMAGE_UNREADABLE',
+    });
+    expect(release).toHaveBeenCalledTimes(1);
+  });
+
+  it('reads nothing from Redis without an image', async () => {
+    const { svc, cache } = setup();
+    await collect(svc, request());
+    expect(cache.getDel).not.toHaveBeenCalled();
+  });
+});
+
 describe('parseRun', () => {
+  it('accepts the key of its own image only', () => {
+    expect(
+      parseRun(request({ imageKey: layoutImageKey('req-1') }))?.imageKey,
+    ).toBe(layoutImageKey('req-1'));
+    expect(parseRun(request({ imageKey: 'sess:abc' }))).toBeNull();
+    expect(parseRun(request({ imageKey: layoutImageKey('req-2') }))).toBeNull();
+  });
+
   it('accepts a well-formed request', () => {
     expect(parseRun(request())).toMatchObject({
       requestId: 'req-1',

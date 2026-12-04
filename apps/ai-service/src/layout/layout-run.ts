@@ -3,6 +3,7 @@ import {
   ASSISTANT_DEVICE_KINDS_MAX,
   ASSISTANT_ERRORS,
   ASSISTANT_LOCALES,
+  layoutImageKey,
   type AssistantChunk,
   type LayoutAssistantRun,
 } from '@app/models';
@@ -78,6 +79,10 @@ export function parseRun(raw: unknown): LayoutAssistantRun | null {
   ) {
     return null;
   }
+  // Only the key of this run's own image: never any other Redis key.
+  if (r.imageKey !== undefined && r.imageKey !== layoutImageKey(r.requestId)) {
+    return null;
+  }
   return {
     requestId: r.requestId,
     userId: r.userId,
@@ -88,6 +93,7 @@ export function parseRun(raw: unknown): LayoutAssistantRun | null {
     ...(r.levelId !== undefined ? { levelId: r.levelId } : {}),
     ...(r.locale !== undefined ? { locale: r.locale as string } : {}),
     deviceKinds: Object.fromEntries(entries) as Record<string, string>,
+    ...(r.imageKey !== undefined ? { imageKey: r.imageKey } : {}),
   };
 }
 

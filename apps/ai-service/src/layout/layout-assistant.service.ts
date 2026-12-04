@@ -1,19 +1,29 @@
 import { LayoutTurn, RC, loadHomeDevices } from '@app/ai-tools';
+import { CacheService } from '@app/cache';
 import { DbService } from '@app/db';
 import { validateLayout, type HomeLayoutDoc } from '@app/home-layout';
 import {
   ASSISTANT_ERRORS,
   isAccountUsable,
+  isAssistantImage,
   mayEditLayout,
   type AssistantChunk,
+  type AssistantImage,
   type AssistantStreamItem,
   type LayoutAssistantRun,
 } from '@app/models';
+import type { Mastra } from '@mastra/core';
 import { RequestContext } from '@mastra/core/request-context';
 import { Injectable, Logger } from '@nestjs/common';
 import { Observable } from 'rxjs';
 import { architectAgentId, architectThreadId } from '../mastra/architect';
 import { MastraService } from '../mastra/mastra.service';
+import {
+  IMAGE_PLAN_SCHEMA,
+  planReaderAgentId,
+  withImagePlan,
+  type ImagePlan,
+} from '../mastra/plan-reader';
 import {
   AssistantError,
   LAYOUT_MAX_STEPS,
@@ -23,6 +33,12 @@ import {
   parseRun,
   turnContext,
 } from './layout-run';
+
+/** Who and what a model call of the turn is recorded against. */
+type UsageOf = Pick<
+  Parameters<MastraService['recordAiUsage']>[0],
+  'organizationId' | 'userId' | 'conversationId' | 'provider' | 'model'
+>;
 
 /**
  * One turn of the 3D editor's design assistant. Everything is checked
@@ -38,6 +54,7 @@ export class LayoutAssistantService {
   constructor(
     private readonly mastra: MastraService,
     private readonly db: DbService,
+    private readonly cache: CacheService,
   ) {}
 
   /** How long a turn may take, and how often it says it is alive. */
@@ -132,6 +149,17 @@ export class LayoutAssistantService {
       );
     }
 
+    // The attached image, read once (it is deleted as it is read).
+    const image = run.imageKey
+      ? await this.cache.getDel<unknown>(run.imageKey)
+      : null;
+    if (run.imageKey && !isAssistantImage(image)) {
+      throw new AssistantError(
+        ASSISTANT_ERRORS.imageExpired,
+        'The image is no longer available: attach it again',
+      );
+    }
+
     const devices = await loadHomeDevices(
       this.db,
       organizationId,
@@ -149,9 +177,25 @@ export class LayoutAssistantService {
       provider: aiConfig.provider,
       model: aiConfig.layoutModel ?? aiConfig.model,
     };
-    const t0 = Date.now();
+    let t0 = Date.now();
     let toolCalls = 0;
     try {
+      let message = run.message;
+      if (isAssistantImage(image)) {
+        const plan = await this.readPlan(
+          mastra,
+          organizationId,
+          image,
+          run.message,
+          {
+            ...this.mastra.generationOptions(aiConfig),
+            abortSignal: AbortSignal.any([cancelled, timeout]),
+          },
+          usageOf,
+        );
+        message = withImagePlan(run.message, plan);
+        t0 = Date.now();
+      }
       const agent = mastra.getAgent(architectAgentId(organizationId));
       const requestContext = new RequestContext();
       requestContext.set(RC.userId, userId);
@@ -163,7 +207,7 @@ export class LayoutAssistantService {
       this.logger.log(
         `Design turn [user=${userId}] [home=${homeId}] "${run.message.slice(0, 100)}"`,
       );
-      const output = await agent.stream(run.message, {
+      const output = await agent.stream(message, {
         ...this.mastra.generationOptions(aiConfig),
         maxSteps: LAYOUT_MAX_STEPS,
         memory: {
@@ -221,6 +265,69 @@ export class LayoutAssistantService {
       throw error;
     } finally {
       release();
+    }
+  }
+
+  /**
+   * The plan reader looks at the image once (no tools, no memory: the image
+   * is stored nowhere) and lists the rooms. Its usage is recorded; a model
+   * that cannot read it ends the turn with IMAGE_UNREADABLE.
+   */
+  private async readPlan(
+    mastra: Mastra,
+    organizationId: string,
+    image: AssistantImage,
+    message: string,
+    options: ReturnType<MastraService['generationOptions']> & {
+      abortSignal: AbortSignal;
+    },
+    usageOf: UsageOf,
+  ): Promise<ImagePlan> {
+    const t0 = Date.now();
+    try {
+      const reader = mastra.getAgent(planReaderAgentId(organizationId));
+      const output = await reader.generate(
+        [
+          {
+            role: 'user',
+            content: [
+              { type: 'image', image: image.data, mediaType: image.mediaType },
+              {
+                type: 'text',
+                text: `The floor plan to read. The user says: ${JSON.stringify(message)}`,
+              },
+            ],
+          },
+        ],
+        { ...options, structuredOutput: { schema: IMAGE_PLAN_SCHEMA } },
+      );
+      const plan = IMAGE_PLAN_SCHEMA.parse(output.object);
+      await this.mastra.recordAiUsage({
+        ...usageOf,
+        usage: this.mastra.extractUsage({ usage: output.totalUsage }),
+        toolCalls: 0,
+        latencyMs: Date.now() - t0,
+      });
+      return plan;
+    } catch (error: unknown) {
+      await this.mastra.recordAiUsage({
+        ...usageOf,
+        usage: { promptTokens: 0, completionTokens: 0, totalTokens: 0 },
+        toolCalls: 0,
+        latencyMs: Date.now() - t0,
+        error:
+          error instanceof Error
+            ? error.message.slice(0, 500)
+            : 'Unknown error',
+      });
+      if (options.abortSignal.aborted) throw error;
+      this.logger.warn(
+        `Plan image unreadable: ${error instanceof Error ? error.message.slice(0, 200) : 'unknown'}`,
+      );
+      throw new AssistantError(
+        ASSISTANT_ERRORS.imageUnreadable,
+        'The image could not be read: the model may not support images',
+      );
     }
   }
 }

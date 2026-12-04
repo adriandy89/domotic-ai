@@ -37,6 +37,7 @@ import {
   ARCHITECT_WORKING_MEMORY,
   architectAgentId,
 } from './architect';
+import { PLAN_READER_INSTRUCTIONS, planReaderAgentId } from './plan-reader';
 import {
   AIProviderConfig,
   AIProviderConfigSchema,
@@ -189,10 +190,23 @@ export class MastraAgentFactory {
       }),
     });
 
+    // It reads a photo of a plan into rooms for the architect: no tools,
+    // no memory, so the image is never stored anywhere.
+    const planReader = new Agent({
+      id: planReaderAgentId(organizationId),
+      name: planReaderAgentId(organizationId),
+      instructions: PLAN_READER_INSTRUCTIONS,
+      model: this.buildModel({
+        ...config,
+        model: config.layoutModel ?? config.model,
+      }),
+    });
+
     const mastra = new Mastra({
       agents: {
         [`org-${organizationId}-agent`]: agent,
         [architectAgentId(organizationId)]: architect,
+        [planReaderAgentId(organizationId)]: planReader,
       },
       storage,
     });
