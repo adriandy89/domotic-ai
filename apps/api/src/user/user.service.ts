@@ -16,6 +16,7 @@ import { NatsClientService } from '@app/nats-client';
 import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import bcrypt from 'bcrypt';
 import { Prisma } from 'generated/prisma/client';
+import { maskSecret } from '../utils';
 
 @Injectable()
 export class UserService {
@@ -510,10 +511,14 @@ export class UserService {
       const currentAttributes = (org.attributes as Record<string, any>) || {};
       const previousAi = (currentAttributes.ai as Record<string, any>) || {};
 
-      // Preserve the previously stored apiKey when the client omits it
-      // (the edit dialog leaves the field empty to mean "keep the existing key").
+      // Preserve the previously stored apiKey when the client omits it (the
+      // edit dialog leaves the field empty to mean "keep the existing key") or
+      // sends back the masked form it was given.
       const merged: Record<string, any> = { ...aiConfig };
-      if (!merged.apiKey && previousAi.apiKey) {
+      if (
+        previousAi.apiKey &&
+        (!merged.apiKey || merged.apiKey === maskSecret(previousAi.apiKey))
+      ) {
         merged.apiKey = previousAi.apiKey;
       }
 
@@ -556,7 +561,15 @@ export class UserService {
       throw new Error('Organization not found');
     }
     const attributes = (org?.attributes as Record<string, any>) || {};
-    return { ai: attributes.ai || null };
+    const ai = attributes.ai as Record<string, any> | undefined;
+    if (!ai) return { ai: null };
+    // The provider key never goes back to the browser: only its last 4 chars.
+    return {
+      ai: {
+        ...ai,
+        apiKey: ai.apiKey ? maskSecret(String(ai.apiKey)) : undefined,
+      },
+    };
   }
 
   // ! User - Home

@@ -5,6 +5,7 @@ import { DbService } from '@app/db';
 import { ProviderTokenStatus } from '@app/models/pricing/dtos/provider-admin.dto';
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { maskSecret } from '../utils/mask-secret';
 
 /** Env var fallback per provider source when no DB token is saved. */
 const ENV_VAR_BY_SOURCE: Record<string, string> = {
@@ -135,6 +136,5 @@ export class ProviderCredentialsService implements OnModuleInit {
   }
 }
 
-export function maskToken(token: string): string {
-  return token.length <= 4 ? '••••' : `••••${token.slice(-4)}`;
-}
+/** Kept for existing callers; one implementation with the AI key mask. */
+export const maskToken = maskSecret;
