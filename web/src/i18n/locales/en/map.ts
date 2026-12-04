@@ -6,6 +6,17 @@ export const map = {
     plan: 'Floor plan',
     threeD: '3D',
   },
+  source: {
+    label: 'Plan source',
+    image: 'Image',
+    layout: 'From 3D',
+  },
+  derived: {
+    label: 'Floor plan drawn from the 3D layout',
+    imageAlt: 'Floor plan of {{name}}, {{level}}, drawn from its 3D layout',
+    edit3d: 'Edit in 3D',
+    hint: 'Drawn from the 3D layout: rooms, walls and devices are edited in the 3D tab.',
+  },
   plan: {
     label: 'Floor plan',
     imageAlt: 'Floor plan of {{name}}',

@@ -8,6 +8,17 @@ export const map: MapNS = {
     plan: 'Plan',
     threeD: '3D',
   },
+  source: {
+    label: 'Source du plan',
+    image: 'Image',
+    layout: 'Depuis la 3D',
+  },
+  derived: {
+    label: 'Plan dessiné à partir de la maquette 3D',
+    imageAlt: 'Plan de {{name}}, {{level}}, dessiné à partir de sa maquette 3D',
+    edit3d: 'Modifier en 3D',
+    hint: 'Dessiné à partir de la maquette 3D : pièces, murs et appareils se modifient dans l’onglet 3D.',
+  },
   plan: {
     label: 'Plan',
     imageAlt: 'Plan de {{name}}',

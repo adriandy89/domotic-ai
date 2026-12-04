@@ -2,7 +2,7 @@ import { ArrowLeft, Box, Map as MapIcon } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { Home3DTab } from '../components/home3d/Home3DTab';
-import { HomeMap } from '../components/map/HomeMap';
+import { PlanTab } from '../components/map/PlanTab';
 import { Button } from '../components/ui/button';
 import { EmptyState } from '../components/ui/empty-state';
 import { Skeleton } from '../components/ui/skeleton';
@@ -97,7 +97,7 @@ export default function HomeMapPage() {
           </TabsTrigger>
         </TabsList>
         <TabsContent value="plan" className="mt-4">
-          <HomeMap home={home} />
+          <PlanTab key={home.id} home={home} onOpen3D={() => setView('3d')} />
         </TabsContent>
         <TabsContent value="3d" className="mt-4">
           <Home3DTab home={home} onOpenPlan={() => setView('plan')} />
