@@ -316,7 +316,8 @@ export const settings: SettingsNS = {
     noProviders: 'No hay proveedores disponibles',
     configured: 'Configurado',
     notConfigured: 'Sin configurar',
-    onlyAdmins: 'Solo los administradores pueden gestionar los tokens de proveedores.',
+    onlyAdmins:
+      'Solo los administradores de la plataforma pueden gestionar los tokens de proveedores.',
   },
 
   providerRow: {

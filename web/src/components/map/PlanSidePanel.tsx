@@ -28,7 +28,7 @@ interface PlanDeviceListProps {
   /** Absent when the user may not edit the plan. */
   onPlace?: (id: string) => void;
   onRemove: (id: string) => void;
-  onCommand: Command;
+  onCommand?: Command;
 }
 
 /**
@@ -106,8 +106,11 @@ export function PlanDeviceList({
           <DeviceQuickValue
             device={device}
             data={devicesData[device.id]?.data ?? {}}
-            onChange={(property, value) =>
-              onCommand(device.id, { [property]: value })
+            onChange={
+              onCommand
+                ? (property, value) =>
+                    onCommand(device.id, { [property]: value })
+                : undefined
             }
             className="mt-0.5 text-xs"
           />
@@ -201,7 +204,7 @@ interface PlanDetailsPanelProps {
   onClose: () => void;
   /** Absent when the user may not edit the plan. */
   onRemove?: (id: string) => void;
-  onCommand: Command;
+  onCommand?: Command;
 }
 
 /** The full device card beside the plan, instead of a modal over it. */

@@ -12,7 +12,14 @@ const RAW = 'alexaat_test-token';
 const liveRow = () => ({
   expires_at: new Date(Date.now() + 60_000),
   client_id: 'c1',
-  user: { id: 'u1', role: 'USER', organization_id: 'org1', is_active: true },
+  user: {
+    id: 'u1',
+    role: 'USER',
+    organization_id: 'org1',
+    is_active: true,
+    expiration_time: null as Date | null,
+    organization: { is_active: true },
+  },
 });
 
 describe('AlexaTokenService', () => {
@@ -56,6 +63,24 @@ describe('AlexaTokenService', () => {
     db.alexaAccessToken.findUnique.mockResolvedValueOnce({
       ...liveRow(),
       user: { ...liveRow().user, is_active: false },
+    });
+    await expect(svc.authenticate(RAW)).resolves.toBeNull();
+  });
+
+  it('rejects users of an inactive organization or whose access expired', async () => {
+    db.alexaOAuthClient.findUnique.mockResolvedValue({
+      disabled: false,
+      organization_id: 'org1',
+    });
+    db.alexaAccessToken.findUnique.mockResolvedValueOnce({
+      ...liveRow(),
+      user: { ...liveRow().user, organization: { is_active: false } },
+    });
+    await expect(svc.authenticate(RAW)).resolves.toBeNull();
+
+    db.alexaAccessToken.findUnique.mockResolvedValueOnce({
+      ...liveRow(),
+      user: { ...liveRow().user, expiration_time: new Date(Date.now() - 1) },
     });
     await expect(svc.authenticate(RAW)).resolves.toBeNull();
   });

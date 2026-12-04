@@ -7,7 +7,9 @@ import {
   HttpStatus,
   Logger,
   Param,
+  ParseUUIDPipe,
   Post,
+  UnauthorizedException,
   UseGuards,
 } from '@nestjs/common';
 import { ApiParam } from '@nestjs/swagger';
@@ -15,6 +17,7 @@ import { Role } from 'generated/prisma/enums';
 import { AuthenticatedGuard } from '../auth';
 import { GetUserInfo, Permissions } from '../auth/decorators';
 import { PermissionsGuard } from '../auth/guards';
+import { MINUTE, NoRateLimit, RateLimit } from '../security/rate-limit';
 import { TelegramService } from './telegram.service';
 
 @Controller('telegram')
@@ -23,12 +26,19 @@ export class TelegramController {
 
   constructor(private readonly telegramService: TelegramService) {}
 
+  // Telegram's servers: not rate limited; a call without the secret is
+  // refused before any work is queued.
   @Post('webhook')
+  @NoRateLimit()
   @HttpCode(HttpStatus.OK)
   async handleWebhook(
     @Body() update: any,
     @Headers('x-telegram-bot-api-secret-token') secretToken: string,
   ) {
+    if (!this.telegramService.isWebhookAuthentic(secretToken)) {
+      this.logger.warn('Refused a Telegram webhook call without its secret');
+      throw new UnauthorizedException();
+    }
     this.logger.log('Received Telegram webhook update');
     try {
       setImmediate(async () => {
@@ -53,21 +63,18 @@ export class TelegramController {
   }
 
   @Post('user/:id/generate-code')
+  @RateLimit(5, 10 * MINUTE)
   @ApiParam({ name: 'id', type: String, required: true })
   @UseGuards(AuthenticatedGuard)
   @Permissions([Role.USER, Role.MANAGER])
   @UseGuards(PermissionsGuard)
   async generateTelegramVerificationCode(
-    @Param('id') id: string,
+    @Param('id', ParseUUIDPipe) id: string,
     @GetUserInfo() user: SessionUser,
   ) {
-    // Verify that the authenticated user is the same as the one requesting the code
-    // or has admin permissions
-    if (
-      user.id !== id &&
-      user.role !== Role.MANAGER &&
-      user.role !== Role.ADMIN
-    ) {
+    // Whoever sends the code to the bot receives this user's alerts and talks
+    // to the AI as them: only the user, or an ADMIN of their organization.
+    if (!(await this.telegramService.canGenerateCodeFor(user, id))) {
       return {
         success: false,
         error: 'You do not have permission to perform this action',

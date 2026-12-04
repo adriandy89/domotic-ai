@@ -11,8 +11,18 @@ import type { Request } from 'express';
 
 import { EventPattern, Payload } from '@nestjs/microservices';
 import { ApiTags } from '@nestjs/swagger';
-import { filter, interval, map, merge, Observable, Subject } from 'rxjs';
-import { AuthenticatedGuard, GetUserInfo } from '../auth';
+import {
+  filter,
+  interval,
+  map,
+  merge,
+  Observable,
+  Subject,
+  takeUntil,
+} from 'rxjs';
+import { AuthenticatedGuard, AuthService, GetUserInfo } from '../auth';
+import { NoRateLimit } from '../security/rate-limit';
+import { sessionRevoked$ } from './session-revoked';
 import type {
   IDeviceAvailability,
   IHomeConnectedEvent,
@@ -41,7 +51,7 @@ export class SSEController implements OnModuleDestroy {
 
   private readonly logger = new Logger(SSEController.name);
 
-  constructor() {
+  constructor(private readonly authService: AuthService) {
     this.ping$ = interval(15000).pipe(
       map(() => ({
         data: JSON.stringify({
@@ -64,7 +74,9 @@ export class SSEController implements OnModuleDestroy {
 
   // ? Unified SSE Stream --------------------------------------------------------------
 
+  // The live sensor data: never rate limited.
   @UseGuards(AuthenticatedGuard)
+  @NoRateLimit()
   @Sse('stream')
   stream(
     @GetUserInfo() user: SessionUser,
@@ -160,7 +172,12 @@ export class SSEController implements OnModuleDestroy {
       }),
     );
 
-    return merge(dataStream$, this.ping$);
+    // Re-checked with the ping: a disabled or deleted user loses the stream.
+    return merge(dataStream$, this.ping$).pipe(
+      takeUntil(
+        sessionRevoked$(() => this.authService.sessionAccess(user.id), 15000),
+      ),
+    );
   }
 
   // ? Event Handlers --------------------------------------------------------------

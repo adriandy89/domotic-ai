@@ -11,6 +11,7 @@ import {
 import { ApiTags } from '@nestjs/swagger';
 import { GetUserInfo } from '../auth/decorators';
 import { AuthenticatedGuard } from '../auth/guards';
+import { RateLimit } from '../security/rate-limit';
 import { CreateMcpTokenDto } from './dto/create-mcp-token.dto';
 import { McpTokenService } from './mcp-token.service';
 
@@ -26,6 +27,7 @@ export class McpTokenController {
   }
 
   @Post()
+  @RateLimit(10)
   create(@GetUserInfo() user: SessionUser, @Body() dto: CreateMcpTokenDto) {
     return this.svc.create(user.id, dto.name);
   }

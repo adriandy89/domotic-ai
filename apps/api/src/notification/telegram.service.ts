@@ -1,10 +1,16 @@
 import { CacheService } from '@app/cache';
+import { safeEqual } from '@app/crypto';
 import { DbService } from '@app/db';
 import { translate } from '@app/i18n';
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { AIChatRequest, AiService } from '../ai';
+import { randomInt } from 'node:crypto';
+import { AIChatRequest, AiDailyLimitError, AiService } from '../ai';
 const TelegramBot = require('node-telegram-bot-api');
+
+/** `/verify` attempts per chat in the code's lifetime (a code has 6 digits). */
+const MAX_VERIFY_ATTEMPTS = 5;
+const CODE_TTL_SECONDS = 600;
 
 @Injectable()
 export class TelegramService implements OnModuleInit {
@@ -74,8 +80,8 @@ export class TelegramService implements OnModuleInit {
   }
 
   async generateVerificationCode(userId: string): Promise<string> {
-    const code = Math.floor(100000 + Math.random() * 900000).toString();
-    const ttlSeconds = 600; // 10 minutes
+    const code = randomInt(100000, 1000000).toString();
+    const ttlSeconds = CODE_TTL_SECONDS;
 
     // Clean up existing code for this user if any
     const existingCodeKey = `telegram:user:${userId}:code`;
@@ -96,10 +102,30 @@ export class TelegramService implements OnModuleInit {
     return code;
   }
 
+  /** Whether this user may be linked by `requester` (themselves, or an ADMIN of their organization). */
+  async canGenerateCodeFor(
+    requester: { id: string; role: string; organization_id: string },
+    userId: string,
+  ): Promise<boolean> {
+    if (requester.id === userId) return true;
+    if (requester.role !== 'ADMIN' || !requester.organization_id) return false;
+    const found = await this.dbService.user.count({
+      where: { id: userId, organization_id: requester.organization_id },
+    });
+    return found === 1;
+  }
+
   async verifyAndLinkAccount(chatId: string, code: string): Promise<boolean> {
-    const userId = await this.cacheService.get<string>(
-      `telegram:code:${code}:user`,
+    // A 6-digit code is guessable without a cap on attempts. The counter
+    // answers -1 when Redis fails: no lookup then (fail closed).
+    const attempts = await this.cacheService.incrWithExpire(
+      `telegram:verify:${chatId}:attempts`,
+      CODE_TTL_SECONDS,
     );
+    const userId =
+      attempts >= 1 && attempts <= MAX_VERIFY_ATTEMPTS && /^\d{6}$/.test(code)
+        ? await this.cacheService.get<string>(`telegram:code:${code}:user`)
+        : null;
 
     if (!userId) {
       await this.bot.sendMessage(
@@ -280,21 +306,25 @@ export class TelegramService implements OnModuleInit {
       .trim();
   }
 
+  /**
+   * Whether a webhook call carries the secret Telegram was given. Without a
+   * configured TELEGRAM_WEBHOOK_SECRET no call is Telegram.
+   */
+  isWebhookAuthentic(secretToken: unknown): boolean {
+    if (!this.webhookSecret) return false;
+    if (typeof secretToken !== 'string' || !secretToken) return false;
+    return safeEqual(Buffer.from(secretToken), Buffer.from(this.webhookSecret));
+  }
+
   // Process webhook updates
   async processWebhookUpdate(update: any, secretToken: string) {
-    this.logger.debug('Processing webhook update:', JSON.stringify(update));
     try {
-      if (!this.webhookSecret || !secretToken) {
-        this.logger.warn(
-          'TELEGRAM_WEBHOOK_SECRET is not configured. Webhook not set.',
-        );
-        return { success: false, error: 'Webhook not set' };
-      }
-      // Validate secret token if configured
-      if (this.webhookSecret && secretToken !== this.webhookSecret) {
-        this.logger.warn('Invalid webhook secret token');
+      // Checked again here, whoever calls this.
+      if (!this.isWebhookAuthentic(secretToken)) {
+        this.logger.warn('Invalid or unconfigured webhook secret token');
         return { success: false, error: 'Invalid secret token' };
       }
+      this.logger.debug('Processing webhook update:', JSON.stringify(update));
 
       if (update.message) {
         await this.handleMessage(update.message);
@@ -308,6 +338,16 @@ export class TelegramService implements OnModuleInit {
   }
 
   private async handleMessage(message: any) {
+    // Only one-to-one chats: a linked group would let all its members talk to
+    // the AI as the user (and open their locks if a MANAGER). Each Telegram
+    // account also gets its own attempt counter, unlike groups made at will.
+    // Alerts sent to a group linked before still go out.
+    const chatType = (message as { chat?: { type?: string } } | undefined)?.chat
+      ?.type;
+    if (chatType !== 'private') {
+      this.logger.debug(`Ignoring a ${chatType} chat message`);
+      return;
+    }
     const chatId = message.chat.id;
     const text = message.text;
 
@@ -357,9 +397,20 @@ export class TelegramService implements OnModuleInit {
             `User ${user.id} sent message: "${text.substring(0, 50)}..."`,
           );
 
-          const response = await this.aiService.chat(request);
-
-          await this.cacheService.del(`ai:in_progress:${user.id}`);
+          let response: Awaited<ReturnType<AiService['chat']>>;
+          try {
+            response = await this.aiService.chat(request);
+          } catch (error) {
+            // Same daily AI messages as the web chat.
+            if (!(error instanceof AiDailyLimitError)) throw error;
+            await this.bot.sendMessage(
+              chatId,
+              translate('telegram.bot.aiDailyLimit', user.language),
+            );
+            return;
+          } finally {
+            await this.cacheService.del(`ai:in_progress:${user.id}`);
+          }
 
           await this.bot.sendMessage(
             chatId,

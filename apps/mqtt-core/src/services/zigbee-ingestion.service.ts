@@ -109,8 +109,16 @@ export class ZigbeeIngestionService {
                 unique_id: sanitized.unique_id,
               },
             },
-            select: { id: true },
+            select: { id: true, home_id: true },
           });
+
+          // Same id in another home of the organization: not this device.
+          if (deviceFound?.home_id && deviceFound.home_id !== foundHome.id) {
+            this.logger.warn(
+              `bridge/devices: ${sanitized.unique_id} belongs to another home than ${homeUniqueId}`,
+            );
+            return;
+          }
 
           if (deviceFound) {
             await this.dbService.device.update({
@@ -199,8 +207,20 @@ export class ZigbeeIngestionService {
         disabled: true,
         online: true,
         conditions: { select: { rule_id: true } },
+        home: { select: { unique_id: true } },
       },
     });
+    // A device of another home of the organization with the same id: this
+    // home's telemetry never feeds it (nor its rules).
+    if (
+      existingDevice?.home &&
+      existingDevice.home.unique_id !== homeUniqueId
+    ) {
+      this.logger.warn(
+        `Zigbee state ignored: ${deviceUniqueId} belongs to another home than ${homeUniqueId}`,
+      );
+      return;
+    }
 
     const device =
       existingDevice ??

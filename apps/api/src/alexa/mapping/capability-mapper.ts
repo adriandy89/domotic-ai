@@ -1,4 +1,5 @@
 import type { DeviceAction, DeviceReadableAttribute } from '@app/models';
+import { isLockAction } from '@app/models';
 import type { AlexaCapability } from './alexa.types';
 
 /**
@@ -194,12 +195,8 @@ function detectFeatures(
   return features;
 }
 
-export function isLockAction(action: DeviceAction): boolean {
-  return (
-    String(action.valueOn).toUpperCase() === 'LOCK' &&
-    String(action.valueOff).toUpperCase() === 'UNLOCK'
-  );
-}
+// Shared with the role check for critical actions (lock/siren).
+export { isLockAction };
 
 function isSetpointAction(action: DeviceAction): boolean {
   return (

@@ -10,6 +10,7 @@ import {
   acceptGrantErrorResponse,
   acceptGrantResponse,
   alexaResponse,
+  commandErrorType,
   discoverResponse,
   errorResponse,
   stateReport,
@@ -162,6 +163,7 @@ export class AlexaDirectiveService {
         natsClient: this.nats,
         organizationId: ctx.organizationId,
         userId: ctx.userId,
+        role: ctx.role,
         source: 'alexa',
       },
       device.id,
@@ -170,11 +172,7 @@ export class AlexaDirectiveService {
     if (!result.success) {
       return errorResponse(
         body,
-        result.code === 'RATE_LIMITED'
-          ? 'RATE_LIMIT_EXCEEDED'
-          : result.validationErrors
-            ? 'INVALID_VALUE'
-            : 'ENDPOINT_UNREACHABLE',
+        commandErrorType(result.code, Boolean(result.validationErrors)),
         result.error ?? 'Command failed',
       );
     }
@@ -240,6 +238,7 @@ export class AlexaDirectiveService {
         natsClient: this.nats,
         organizationId: ctx.organizationId,
         userId: ctx.userId,
+        role: ctx.role,
         source: 'alexa',
       },
       learned.device_id,
@@ -248,9 +247,7 @@ export class AlexaDirectiveService {
     if (!result.success) {
       return errorResponse(
         body,
-        result.code === 'RATE_LIMITED'
-          ? 'RATE_LIMIT_EXCEEDED'
-          : 'ENDPOINT_UNREACHABLE',
+        commandErrorType(result.code, false),
         result.error ?? 'IR command failed',
       );
     }

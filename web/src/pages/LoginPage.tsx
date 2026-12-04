@@ -9,10 +9,12 @@ import {
   CardHeader,
   CardTitle,
 } from '../components/ui/card';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
+import { loginErrorKey } from '../lib/login-error';
 
 export default function LoginPage() {
   const { t } = useTranslation();
+  const errorKey = loginErrorKey(useLocation().search);
   const handleLogin = (provider: string) => {
     // Redirect to backend auth endpoint
     // Assuming api is at localhost:3000/api/v1 (proxied or direct)
@@ -42,6 +44,14 @@ export default function LoginPage() {
         </CardDescription>
       </CardHeader>
       <CardContent className="grid gap-4">
+        {errorKey && (
+          <p
+            role="alert"
+            className="rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive"
+          >
+            {t(`auth.errors.${errorKey}`)}
+          </p>
+        )}
         <Button
           variant="outline"
           className="w-full gap-2 h-11 text-base hover:bg-[#24292F] hover:text-white border-border transition-all duration-300 text-foreground"

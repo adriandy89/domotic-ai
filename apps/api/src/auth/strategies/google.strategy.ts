@@ -16,6 +16,9 @@ export class GoogleStrategy extends PassportStrategy(Strategy, 'google') {
       clientSecret: configService.get<string>('GOOGLE_CLIENT_SECRET')!,
       callbackURL: configService.get<string>('GOOGLE_CALLBACK_URL')!,
       scope: ['email', 'profile'],
+      // Login CSRF: the callback must carry the state this session started.
+      state: true,
+      pkce: true,
     });
   }
 
@@ -32,6 +35,8 @@ export class GoogleStrategy extends PassportStrategy(Strategy, 'google') {
         provider: 'google',
         providerId: id,
         email: emails[0].value,
+        // Google's `email_verified` (true, or "true" in some payloads).
+        emailVerified: String(emails[0].verified) === 'true',
         firstName: name?.givenName || profile.displayName || '',
         lastName: name?.familyName || '',
         picture: photos?.[0]?.value,

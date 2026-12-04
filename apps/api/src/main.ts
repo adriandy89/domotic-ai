@@ -3,6 +3,7 @@ import { Logger, ValidationPipe } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
 import { MicroserviceOptions, Transport } from '@nestjs/microservices';
+import type { NestExpressApplication } from '@nestjs/platform-express';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { RedisStore } from 'connect-redis';
 import type { NextFunction, Request, Response } from 'express';
@@ -11,9 +12,10 @@ import passport from 'passport';
 import * as redis from 'redis';
 import { AppModule } from './app.module';
 import { isCrossSiteWriteAllowed } from './security/cross-site-guard';
+import { parseTrustProxy } from './security/rate-limit';
 
 async function bootstrap() {
-  const app = await NestFactory.create(AppModule);
+  const app = await NestFactory.create<NestExpressApplication>(AppModule);
   const logger = new Logger('bootstrap');
 
   // CORS: with credentials enabled, reflecting every origin lets any website
@@ -39,6 +41,8 @@ async function bootstrap() {
     credentials: true,
     methods: 'GET,HEAD,PUT,PATCH,POST,DELETE',
     allowedHeaders: 'Content-Type, Accept, Authorization',
+    // The web reads it to say how long to wait after a 429.
+    exposedHeaders: 'Retry-After',
   });
 
   // CSRF: CORS only hides responses — a cross-site <form method=POST> still
@@ -77,6 +81,18 @@ async function bootstrap() {
   app.setGlobalPrefix('api/v1');
 
   const configService = app.get(ConfigService);
+
+  // Client IP behind the reverse proxy (X-Forwarded-For), for the per-IP
+  // rate limits of anonymous requests (sign-in). Unset: those are off.
+  const trustProxy = parseTrustProxy(configService.get<string>('TRUST_PROXY'));
+  if (trustProxy === undefined) {
+    logger.warn(
+      'TRUST_PROXY is not set: anonymous requests (sign-in) are not rate limited by IP. Set it to the number of proxies in front of the API (e.g. 1), or to their IPs/subnets.',
+    );
+  } else {
+    app.set('trust proxy', trustProxy);
+  }
+
   const redisUrl =
     configService.get<string>('REDIS_URL') || 'redis://localhost:6379';
   const redisPassword =

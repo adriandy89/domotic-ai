@@ -110,6 +110,8 @@ const SUPPORTED_PROVIDERS: AiProvider[] = ['openai', 'google', 'openrouter'];
 
 function maskApiKey(key?: string): string {
   if (!key) return 'Not set';
+  // The API sends the stored key already masked (`••••42ab`).
+  if (key.startsWith('••••')) return key;
   if (key.length < 10) return '••••';
   return `${key.substring(0, 4)}…${key.substring(key.length - 4)}`;
 }
@@ -219,10 +221,8 @@ export default function AiConfigCard() {
       setLoading(true);
       setAiSaveError(null);
 
+      // An empty apiKey keeps the stored one (the API only ever sends it masked).
       const payload: AiConfig = { ...editingAiConfig };
-      if (!payload.apiKey && aiConfig?.apiKey) {
-        payload.apiKey = aiConfig.apiKey;
-      }
 
       await api.put('/users/org/attributes/ai', payload);
       await fetchAiConfig();

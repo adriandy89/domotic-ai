@@ -18,7 +18,8 @@ import {
 } from '../ui/card';
 
 interface FavoritesCardProps {
-  onCommand: (deviceId: string, command: Record<string, unknown>) => void;
+  /** Absent for a role that only views: the controls render disabled. */
+  onCommand?: (deviceId: string, command: Record<string, unknown>) => void;
   className?: string;
 }
 
@@ -100,8 +101,11 @@ export function FavoritesCard({ onCommand, className }: FavoritesCardProps) {
                     data={data}
                     showState
                     className="w-full justify-between"
-                    onChange={(property, value) =>
-                      onCommand(device.id, { [property]: value })
+                    onChange={
+                      onCommand
+                        ? (property, value) =>
+                            onCommand(device.id, { [property]: value })
+                        : undefined
                     }
                   />
                 </li>

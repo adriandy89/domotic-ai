@@ -79,7 +79,16 @@ function inactiveRule(overrides: Record<string, any> = {}) {
     name: 'No motion',
     all: true,
     created_at: ago(48 * 3600 * SECOND), // long ago
-    user: { id: 'u1', email: 'owner@example.com', language: 'es' },
+    user: {
+      id: 'u1',
+      email: 'owner@example.com',
+      language: 'es',
+      is_active: true,
+      role: 'MANAGER',
+      expiration_time: null,
+      organization: { is_active: true },
+      homes: [{ home_id: 'h1' }],
+    },
     home: { id: 'h1', name: 'Home', unique_id: 'home-unique' },
     conditions: [
       {
@@ -667,6 +676,24 @@ describe('WatchdogService episode isolation & resilience', () => {
       });
     await expect(service.scan()).resolves.toBeUndefined();
     expect(seen).toEqual(expect.arrayContaining(['bad', 'good']));
+  });
+
+  it('skips rules whose author is disabled or no longer in the home', async () => {
+    const { service, db } = makeService();
+    const base = inactiveRule();
+    db.rule.findMany.mockResolvedValue([
+      inactiveRule({ id: 'gone', user: { ...base.user, homes: [] } }),
+      inactiveRule({ id: 'off', user: { ...base.user, is_active: false } }),
+      inactiveRule({ id: 'ok' }),
+    ]);
+    const seen: string[] = [];
+    jest
+      .spyOn(service as any, 'evaluateRule')
+      .mockImplementation(async (...args: any[]) => {
+        seen.push(args[0].id);
+      });
+    await service.scan();
+    expect(seen).toEqual(['ok']);
   });
 });
 

@@ -12,6 +12,7 @@ import {
 import { ApiTags } from '@nestjs/swagger';
 import { GetUserInfo } from '../auth/decorators';
 import { AuthenticatedGuard } from '../auth/guards';
+import { RateLimit } from '../security/rate-limit';
 import {
   CreateAlexaClientDto,
   UpdateAlexaClientDto,
@@ -70,6 +71,7 @@ export class AlexaIntegrationController {
   }
 
   @Post('client/rotate-secret')
+  @RateLimit(10)
   rotateSecret(@GetUserInfo() user: SessionUser) {
     this.assertOrgAdmin(user);
     return this.clients.rotateSecret(user.organization_id);

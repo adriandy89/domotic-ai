@@ -17,4 +17,8 @@ export const chat: ChatNS = {
   close: 'Fermer le chat',
   error:
     "Désolé, une erreur s'est produite lors du traitement de votre message. Veuillez réessayer.",
+  dailyLimit:
+    "Vous avez utilisé tous les messages IA d'aujourd'hui. Vous pourrez écrire à nouveau après 00:00 UTC.",
+  tooFast:
+    'Vous envoyez des messages trop vite. Patientez un instant puis réessayez.',
 };

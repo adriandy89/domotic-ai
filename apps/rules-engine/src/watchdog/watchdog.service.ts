@@ -24,6 +24,7 @@ import {
   isActiveValue,
   parseForSeconds,
 } from '@app/rules-evaluator';
+import { AUTHOR_SELECT, AutomationAuthor, authorMayRun } from '../author-scope';
 
 type WatchdogRule = {
   id: string;
@@ -35,7 +36,11 @@ type WatchdogRule = {
   window_all_day: boolean;
   window_start: number | null;
   window_end: number | null;
-  user: { id: string; email: string; language: string | null };
+  user: {
+    id: string;
+    email: string;
+    language: string | null;
+  } & AutomationAuthor;
   home: { id: string; name: string; unique_id: string; timezone: string | null };
   conditions: {
     id: string;
@@ -120,7 +125,7 @@ export class WatchdogService implements OnModuleInit {
   }
 
   private async loadWatchdogRules(): Promise<WatchdogRule[]> {
-    return this.dbService.rule.findMany({
+    const rules = await this.dbService.rule.findMany({
       where: {
         active: true,
         conditions: {
@@ -143,7 +148,9 @@ export class WatchdogService implements OnModuleInit {
         window_all_day: true,
         window_start: true,
         window_end: true,
-        user: { select: { id: true, email: true, language: true } },
+        user: {
+          select: { id: true, email: true, language: true, ...AUTHOR_SELECT },
+        },
         home: {
           select: { id: true, name: true, unique_id: true, timezone: true },
         },
@@ -170,6 +177,8 @@ export class WatchdogService implements OnModuleInit {
         },
       },
     });
+    // Rules act as their author: not once disabled or out of the home.
+    return rules.filter((rule) => authorMayRun(rule.home?.id, rule.user));
   }
 
   private async evaluateRule(rule: WatchdogRule): Promise<void> {

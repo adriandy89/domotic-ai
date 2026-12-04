@@ -1,4 +1,4 @@
-import { DbService } from '@app/db';
+import { DbService, memberDeviceWhere } from '@app/db';
 import { NatsClientService } from '@app/nats-client';
 import { createTool } from '@mastra/core/tools';
 import z from 'zod';
@@ -127,7 +127,7 @@ export const sendLearnedIrCommandTool = createTool({
         where: {
           id: learnedCommandId,
           device: {
-            organization_id: organizationId,
+            ...memberDeviceWhere(organizationId, userId),
             disabled: false,
           },
         },
@@ -148,7 +148,13 @@ export const sendLearnedIrCommandTool = createTool({
       }
 
       const result = await executeOneCommand(
-        { dbService, natsClient, organizationId, userId },
+        {
+          dbService,
+          natsClient,
+          organizationId,
+          userId,
+          role: context?.requestContext?.get('userRole'),
+        },
         learned.device.id,
         { ir_code_to_send: learned.command },
       );

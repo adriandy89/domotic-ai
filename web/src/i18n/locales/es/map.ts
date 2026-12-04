@@ -80,7 +80,7 @@ export const map: MapNS = {
     previewAlt: 'Vista previa del plano elegido',
     noImage: 'Ninguna imagen elegida',
     loadFailed: 'No se pudo cargar esta imagen. Revisa la URL.',
-    invalidUrl: 'Usa una URL de imagen que empiece por https:// o http://.',
+    invalidUrl: 'Usa una URL de imagen que empiece por https://.',
     required: 'Elige un plano o escribe la URL de una imagen.',
     saveFailed: 'No se pudo guardar el plano. Inténtalo de nuevo.',
   },

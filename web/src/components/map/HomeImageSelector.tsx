@@ -2,6 +2,7 @@ import { Check, ImageOff, Loader2 } from 'lucide-react';
 import { useEffect, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '../../lib/api';
+import { MAX_PLAN_IMAGE_LENGTH, isCustomPlanUrl } from '../../lib/plan-image';
 import { cn } from '../../lib/utils';
 import { useHomesStore } from '../../store/useHomesStore';
 import { Button } from '../ui/button';
@@ -28,19 +29,6 @@ const PREDEFINED_IMAGES = Array.from(
   { length: 19 },
   (_, i) => `/homes/home-${i + 1}.jpg`,
 );
-
-/** The API's limit for `image` (`@Length(1, 500)`). */
-const MAX_IMAGE_URL_LENGTH = 500;
-
-/** Own images must be web URLs; anything else is refused. */
-const isWebUrl = (value: string) => {
-  try {
-    const url = new URL(value);
-    return url.protocol === 'https:' || url.protocol === 'http:';
-  } catch {
-    return false;
-  }
-};
 
 export function HomeImageSelector({
   homeId,
@@ -81,7 +69,7 @@ export function HomeImageSelector({
       setError(t('map.image.required'));
       return;
     }
-    if (custom && !isWebUrl(custom)) {
+    if (custom && !isCustomPlanUrl(custom)) {
       setError(t('map.image.invalidUrl'));
       return;
     }
@@ -192,7 +180,7 @@ export function HomeImageSelector({
               inputMode="url"
               placeholder={t('map.image.customPlaceholder')}
               value={customImageUrl}
-              maxLength={MAX_IMAGE_URL_LENGTH}
+              maxLength={MAX_PLAN_IMAGE_LENGTH}
               onChange={(e) => {
                 setCustomImageUrl(e.target.value);
                 setPreviewFailed(false);

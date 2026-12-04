@@ -43,7 +43,13 @@ export const bulkSendDeviceCommandTool = createTool({
     if (!natsClient) throw new Error('NATS client not available');
     if (!organizationId) throw new Error('Organization ID is required');
 
-    const deps = { dbService, natsClient, organizationId, userId };
+    const deps = {
+      dbService,
+      natsClient,
+      organizationId,
+      userId,
+      role: context?.requestContext?.get('userRole') as string | undefined,
+    };
 
     const results = await Promise.all(
       commands.map(async ({ deviceId, command }) => {

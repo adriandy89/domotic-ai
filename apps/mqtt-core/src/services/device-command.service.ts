@@ -10,6 +10,7 @@ import {
 import { Prisma } from 'generated/prisma/client';
 import { MqttClient } from 'mqtt';
 import { PublishCommandResult } from '../mqtt-core.types';
+import { isHomeTopic } from './home-topic';
 
 const SAFE_DEVICE_ID_REGEX = /^[a-zA-Z0-9_\-:.]+$/;
 const RATE_LIMIT_WINDOW_MS = 1000;
@@ -192,6 +193,28 @@ export class DeviceCommandService implements OnModuleInit, OnModuleDestroy {
         ok: false,
         code: 'INVALID_COMMAND',
         error: 'command did not map to any device action',
+      };
+      await this.recordCommandExecution({
+        deviceId: device.id,
+        userId,
+        source,
+        command,
+        result,
+      });
+      return result;
+    }
+
+    // Topics can come from device data (HA-Discovery `command_topic`): never
+    // publish outside the device's home, whatever its stored config says.
+    const foreign = messages.find((m) => !isHomeTopic(m.topic, homeUniqueId));
+    if (foreign) {
+      this.logger.warn(
+        `Refused command for ${deviceUniqueId}: topic outside home ${homeUniqueId}: ${foreign.topic}`,
+      );
+      const result: PublishCommandResult = {
+        ok: false,
+        code: 'INVALID_COMMAND',
+        error: 'command topic is outside the device home',
       };
       await this.recordCommandExecution({
         deviceId: device.id,

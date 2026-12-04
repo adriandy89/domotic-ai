@@ -3,6 +3,7 @@ import { CacheService } from '@app/cache';
 import { DbService } from '@app/db';
 import {
   CreateUserDto,
+  EDGE_PATTERNS,
   LinksUUIDsDto,
   OrgAiConfigDto,
   SessionUser,
@@ -16,6 +17,7 @@ import { NatsClientService } from '@app/nats-client';
 import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import bcrypt from 'bcrypt';
 import { Prisma } from 'generated/prisma/client';
+import { maskSecret } from '../utils';
 
 @Injectable()
 export class UserService {
@@ -290,7 +292,18 @@ export class UserService {
       //     }
       //   });
       // }
-      // await this.refreshUserRulesSchedules([id]);
+      // The offline bundle only carries automations of active MANAGER/ADMIN
+      // members: a change to either refreshes it.
+      if (
+        (userDTO.is_active !== undefined &&
+          userDTO.is_active !== previous.is_active) ||
+        (userDTO.role !== undefined && userDTO.role !== previous.role)
+      ) {
+        await this.republishEdgeBundles({
+          organization_id,
+          id: { in: previous.homes.map((h) => h.home_id) },
+        });
+      }
       return { ok: true, data: updated };
     } catch (error: any) {
       if (error.code === 'P2025') throw new Error('not found');
@@ -340,7 +353,11 @@ export class UserService {
       // }
       // const redisKeyAllUsersIds = `h-users-ids`;
       // await this.cacheService.sRem(redisKeyAllUsersIds, id.toString());
-      // await this.refreshUserRulesSchedules([id]);
+      // Their rules and schedules went with them (cascade).
+      await this.republishEdgeBundles({
+        organization_id,
+        id: { in: user.homes.map((h) => h.home_id) },
+      });
       return { ok: true, data: deleted };
     } catch (error: any) {
       throw new Error(error);
@@ -429,7 +446,10 @@ export class UserService {
           is_active: false,
         },
       });
-      // await this.refreshUserRulesSchedules(ids);
+      await this.republishEdgeBundles({
+        organization_id: user.organization_id,
+        users: { some: { user_id: { in: ids } } },
+      });
       return { ok: true };
     } catch (error: any) {
       throw new Error(error);
@@ -482,7 +502,10 @@ export class UserService {
           is_active: true,
         },
       });
-      // await this.refreshUserRulesSchedules(ids);
+      await this.republishEdgeBundles({
+        organization_id,
+        users: { some: { user_id: { in: ids } } },
+      });
       return { ok: true };
     } catch (error: any) {
       throw new Error(error);
@@ -510,10 +533,14 @@ export class UserService {
       const currentAttributes = (org.attributes as Record<string, any>) || {};
       const previousAi = (currentAttributes.ai as Record<string, any>) || {};
 
-      // Preserve the previously stored apiKey when the client omits it
-      // (the edit dialog leaves the field empty to mean "keep the existing key").
+      // Preserve the previously stored apiKey when the client omits it (the
+      // edit dialog leaves the field empty to mean "keep the existing key") or
+      // sends back the masked form it was given.
       const merged: Record<string, any> = { ...aiConfig };
-      if (!merged.apiKey && previousAi.apiKey) {
+      if (
+        previousAi.apiKey &&
+        (!merged.apiKey || merged.apiKey === maskSecret(previousAi.apiKey))
+      ) {
         merged.apiKey = previousAi.apiKey;
       }
 
@@ -556,7 +583,15 @@ export class UserService {
       throw new Error('Organization not found');
     }
     const attributes = (org?.attributes as Record<string, any>) || {};
-    return { ai: attributes.ai || null };
+    const ai = attributes.ai as Record<string, any> | undefined;
+    if (!ai) return { ai: null };
+    // The provider key never goes back to the browser: only its last 4 chars.
+    return {
+      ai: {
+        ...ai,
+        apiKey: ai.apiKey ? maskSecret(String(ai.apiKey)) : undefined,
+      },
+    };
   }
 
   // ! User - Home
@@ -618,10 +653,39 @@ export class UserService {
           });
         }),
       );
-      // await this.refreshUserRulesSchedules(data.uuids);
+      await this.republishEdgeBundles({
+        organization_id,
+        id: { in: [...data.toUpdate, ...data.toDelete] },
+      });
       return { ok: true };
     } catch (error: any) {
       throw new Error(error);
+    }
+  }
+
+  /**
+   * The offline bundle only carries automations of active members (see the
+   * edge-bundle serializer), and the edge pulls it only at start-up: when a
+   * user's access changes, the homes it touches get a fresh bundle so the
+   * Orange Pi stops running what that user can no longer run.
+   */
+  private async republishEdgeBundles(where: Prisma.HomeWhereInput) {
+    try {
+      const homes = await this.dbService.home.findMany({
+        where: { ...where, edge_enabled: true },
+        select: { unique_id: true },
+      });
+      await Promise.all(
+        homes.map((h) =>
+          this.natsClient.emit(EDGE_PATTERNS.PUBLISH_BUNDLE, {
+            homeUniqueId: h.unique_id,
+          }),
+        ),
+      );
+    } catch (err) {
+      this.logger.warn(
+        `Edge bundle republish failed: ${(err as Error).message}`,
+      );
     }
   }
 

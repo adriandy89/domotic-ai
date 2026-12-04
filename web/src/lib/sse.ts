@@ -1,5 +1,6 @@
 import { useDevicesStore } from '../store/useDevicesStore';
 import { useHomesStore } from '../store/useHomesStore';
+import { api } from './api';
 import { createValueStore } from './value-store';
 
 // SSE Message types matching backend
@@ -59,6 +60,8 @@ class SSEService {
   private isConnecting = false;
   private shouldReconnect = true;
   private customHandlers: Partial<SSEEventHandler> = {};
+  // Set by the auth store, so this file does not import it (it imports us).
+  private attributesListener: ((attributes: unknown) => void) | null = null;
   /** Open/closed state, observable so the UI can react to drops/reconnects. */
   private readonly connection = createValueStore(false);
 
@@ -191,17 +194,19 @@ class SSEService {
     // TODO: Integrate with a notification system
   }
 
+  /** Who receives the user's attributes when the server says they changed. */
+  onUserAttributesUpdated(listener: (attributes: unknown) => void): void {
+    this.attributesListener = listener;
+  }
+
   private async handleUserAttributesUpdated(
     payload: UserAttributesUpdatedPayload,
   ): Promise<void> {
     console.log('[SSE] User attributes updated:', payload);
     try {
-      // Fetch latest attributes via the store or api directly and update store
-      const { useAuthStore } = await import('../store/useAuthStore');
-      const { api } = await import('./api');
       const response = await api.get('/users/me/attributes');
       if (response.data) {
-        useAuthStore.getState().updateUser({ attributes: response.data });
+        this.attributesListener?.(response.data);
       }
     } catch (error: any) {
       console.error('[SSE] Failed to update user attributes:', error);

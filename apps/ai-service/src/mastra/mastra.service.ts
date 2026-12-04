@@ -1,4 +1,5 @@
 import { DbService } from '@app/db';
+import { isAccountUsable } from '@app/models';
 import { NatsClientService } from '@app/nats-client';
 import { Mastra } from '@mastra/core';
 import { RequestContext } from '@mastra/core/request-context';
@@ -180,9 +181,18 @@ export class MastraService implements OnModuleInit, OnModuleDestroy {
       select: {
         organization_id: true,
         role: true,
-        organization: { select: { attributes: true } },
+        is_active: true,
+        expiration_time: true,
+        organization: { select: { attributes: true, is_active: true } },
       },
     });
+
+    // Chat and Telegram act as this user: never for a disabled or expired
+    // user or an inactive organization (their session or chat link may
+    // outlive the change).
+    if (!user || !isAccountUsable(user)) {
+      return 'Your account is disabled. Please contact your administrator.';
+    }
 
     if (!user?.organization?.attributes?.['ai']?.enabled) {
       return 'AI is not enabled for your organization. Please contact your administrator.';

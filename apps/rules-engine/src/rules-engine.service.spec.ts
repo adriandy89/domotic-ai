@@ -21,6 +21,32 @@ import {
 
 type AnyMock = jest.Mock;
 
+/** The rule as executeDelayedRule reloads it at fire time. */
+function liveRule(overrides: Record<string, unknown> = {}) {
+  return {
+    window_active: false,
+    window_days: [],
+    window_all_day: true,
+    window_start: null,
+    window_end: null,
+    home: { id: 'h1', timezone: 'UTC' },
+    user: { role: 'MANAGER', is_active: true, expiration_time: null, organization: { is_active: true }, homes: [{ home_id: 'h1' }] },
+    results: [
+      {
+        id: 'res1',
+        device_id: null,
+        event: 'hi',
+        attribute: null,
+        data: {},
+        type: ResultType.NOTIFICATION,
+        channel: [NotificationChannel.EMAIL],
+        resend_after: null,
+      },
+    ],
+    ...overrides,
+  };
+}
+
 function makeDeps() {
   const cache = {
     get: jest.fn().mockResolvedValue(null) as AnyMock,
@@ -31,6 +57,8 @@ function makeDeps() {
     rule: {
       findMany: jest.fn().mockResolvedValue([]) as AnyMock,
       findUnique: jest.fn().mockResolvedValue(null) as AnyMock,
+      // executeDelayedRule reloads the live rule (null = deleted/inactive).
+      findFirst: jest.fn().mockResolvedValue(liveRule()) as AnyMock,
       update: jest.fn().mockResolvedValue({}) as AnyMock,
     },
     ruleExecution: { create: jest.fn().mockResolvedValue({}) as AnyMock },
@@ -85,7 +113,17 @@ function rule(overrides: Record<string, any> = {}) {
     interval: 0,
     timestamp: null,
     created_at: new Date(),
-    user: { id: 'u1', organization_id: 'org1', phone: null, email: 'owner@example.com' },
+    user: {
+      id: 'u1',
+      organization_id: 'org1',
+      phone: null,
+      email: 'owner@example.com',
+      is_active: true,
+      role: 'MANAGER',
+      expiration_time: null,
+      organization: { is_active: true },
+      homes: [{ home_id: 'h1' }],
+    },
     conditions: [
       {
         id: 'c1',
@@ -612,13 +650,14 @@ describe('RulesEngineService execution window gate', () => {
 
   it('delayed: skips firing when the window has closed at fire time', async () => {
     const { service, db, nats } = makeService();
-    db.rule.findUnique.mockResolvedValue({
-      window_active: true,
-      window_all_day: false,
-      window_start: 600,
-      window_end: 600, // zero-length => outside
-      home: { timezone: 'UTC' },
-    });
+    db.rule.findFirst.mockResolvedValue(
+      liveRule({
+        window_active: true,
+        window_all_day: false,
+        window_start: 600,
+        window_end: 600, // zero-length => outside
+      }),
+    );
     await service.executeDelayedRule({
       ruleId: 'r1',
       ruleName: 'Rule',
@@ -756,5 +795,89 @@ describe('RulesEngineService.executeDelayedRule', () => {
         data: expect.objectContaining({ executed: true }),
       }),
     );
+  });
+});
+
+describe('RulesEngineService — automations stop with their author', () => {
+  const job = {
+    ruleId: 'r1',
+    ruleName: 'Rule',
+    homeUniqueId: 'home-unique',
+    userId: 'u1',
+    homeId: 'h1',
+    // A stale copy: never run on its own.
+    results: [
+      {
+        id: 'old',
+        device_id: 'lock',
+        event: 'x',
+        attribute: 'state',
+        data: { value: 'UNLOCK' },
+        type: ResultType.COMMAND,
+        channel: [],
+        resend_after: null,
+      },
+    ],
+  } as any;
+
+  it('does not fire a delayed rule that was deleted or deactivated meanwhile', async () => {
+    const { service, db, nats } = makeService();
+    db.rule.findFirst.mockResolvedValue(null);
+    await service.executeDelayedRule(job);
+    expect(db.rule.findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { id: 'r1', active: true } }),
+    );
+    expect(nats.emit).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['disabled', { role: 'MANAGER', is_active: false, expiration_time: null, organization: { is_active: true }, homes: [{ home_id: 'h1' }] }],
+    ['removed from the home', { role: 'MANAGER', is_active: true, expiration_time: null, organization: { is_active: true }, homes: [] }],
+    ['demoted to USER', { role: 'USER', is_active: true, expiration_time: null, organization: { is_active: true }, homes: [{ home_id: 'h1' }] }],
+  ])('does not fire a delayed rule whose author was %s', async (_, user) => {
+    const { service, db, nats } = makeService();
+    db.rule.findFirst.mockResolvedValue(liveRule({ user }));
+    await service.executeDelayedRule(job);
+    expect(nats.emit).not.toHaveBeenCalled();
+  });
+
+  it('does not fire a delayed rule moved to another home meanwhile', async () => {
+    const { service, db, nats } = makeService();
+    db.rule.findFirst.mockResolvedValue(
+      liveRule({
+        home: { id: 'h2', timezone: 'UTC' },
+        user: { role: 'MANAGER', is_active: true, expiration_time: null, organization: { is_active: true }, homes: [{ home_id: 'h2' }] },
+      }),
+    );
+    await service.executeDelayedRule(job);
+    expect(nats.emit).not.toHaveBeenCalled();
+  });
+
+  it('runs the results the rule has now, not the job copy', async () => {
+    const { service, nats } = makeService();
+    await service.executeDelayedRule(job);
+    expect(nats.emit).toHaveBeenCalledWith(
+      'notification.email',
+      expect.any(Object),
+    );
+    expect(nats.emit).not.toHaveBeenCalledWith(
+      'mqtt-core.publish-command',
+      expect.anything(),
+    );
+  });
+
+  it('does not evaluate rules whose author left the home', async () => {
+    const { service, db, nats } = makeService();
+    db.rule.findMany.mockResolvedValue([
+      rule({ user: { ...rule().user, homes: [] } }),
+    ]);
+    await service.processNewData({
+      ruleIds: ['r1'],
+      deviceId: 'd1',
+      timestamp: new Date(),
+      data: { temperature: 35 },
+      prevData: { temperature: 20 },
+    });
+    expect(nats.emit).not.toHaveBeenCalled();
   });
 });

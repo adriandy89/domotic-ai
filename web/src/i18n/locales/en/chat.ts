@@ -15,6 +15,9 @@ export const chat = {
   open: 'Open chat',
   close: 'Close chat',
   error: 'Sorry, there was an error processing your message. Please try again.',
+  dailyLimit:
+    'You have used all of today’s AI messages. You can write again after 00:00 UTC.',
+  tooFast: 'You are sending messages too fast. Wait a moment and try again.',
 };
 
 export type ChatNS = typeof chat;

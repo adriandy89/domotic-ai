@@ -13,8 +13,17 @@ import {
   CreateCommandDeviceDto,
   UpdateCommandNameDto,
   UpdatePositionDto,
+  criticalCommandKeys,
+  getAdapter,
+  mayControlDevices,
+  mayRunCriticalActions,
 } from '@app/models';
-import { DbService } from '@app/db';
+import {
+  DbService,
+  ManagingUser,
+  manageableDeviceWhere,
+  memberDeviceWhere,
+} from '@app/db';
 import { Prisma } from 'generated/prisma/client';
 import { CacheService } from '@app/cache';
 import { NatsClientService } from '@app/nats-client';
@@ -89,6 +98,15 @@ export class DeviceService {
     return { ok: true };
   }
 
+  /** Every id is a device the user may manage (see manageableDeviceWhere). */
+  private async assertManageableDevices(ids: string[], user: ManagingUser) {
+    const unique = [...new Set(ids)];
+    const found = await this.dbService.device.count({
+      where: { id: { in: unique }, ...manageableDeviceWhere(user) },
+    });
+    if (found !== unique.length) throw new Error('Device not found');
+  }
+
   async verifyLimitsOrganizationDevices(organization_id: string) {
     const organization = await this.dbService.organization.findUnique({
       where: {
@@ -109,24 +127,27 @@ export class DeviceService {
     return { ok: true };
   }
 
+  /** A device may only be placed in a home of its own organization. */
+  private async assertHomeInOrganization(
+    home_id: string,
+    organization_id: string,
+  ) {
+    const home = await this.dbService.home.findUnique({
+      where: { id: home_id },
+      select: { id: true, organization_id: true },
+    });
+    if (!home || home.organization_id !== organization_id) {
+      throw new Error('Home not found in organization');
+    }
+  }
+
   async create(deviceDTO: CreateDeviceDto, organization_id: string) {
     const verifyLimits =
       await this.verifyLimitsOrganizationDevices(organization_id);
     if (!verifyLimits.ok) throw new BadRequestException(verifyLimits.message);
 
     if (deviceDTO.home_id) {
-      const home = await this.dbService.home.findUnique({
-        where: {
-          id: deviceDTO.home_id,
-        },
-        select: {
-          id: true,
-          organization_id: true,
-        },
-      });
-      if (!home || home.organization_id !== organization_id) {
-        throw new Error('Home not found in organization');
-      }
+      await this.assertHomeInOrganization(deviceDTO.home_id, organization_id);
     }
     const created = await this.dbService.device.create({
       data: {
@@ -166,6 +187,9 @@ export class DeviceService {
       );
       if (!verifyPermissions.ok) {
         throw new Error('Access denied to update request devices');
+      }
+      if (deviceDTO.home_id) {
+        await this.assertHomeInOrganization(deviceDTO.home_id, organization_id);
       }
       const data: Prisma.DeviceUpdateInput = {
         ...deviceDTO,
@@ -235,16 +259,12 @@ export class DeviceService {
     id: string,
     positionDTO: UpdatePositionDto,
     organization_id: string,
+    user_id: string,
   ) {
+    // Throws without an organization or user (fail closed).
+    const scope = memberDeviceWhere(organization_id, user_id);
     try {
-      const verifyPermissions = await this.verifyOrganizationDevicesAccess(
-        [id],
-        organization_id,
-      );
-      if (!verifyPermissions.ok) {
-        throw new Error('Access denied to update request devices');
-      }
-
+      // One query: a device outside the user's homes is "not found" (P2025).
       const updated = await this.dbService.device.update({
         data: {
           x: positionDTO.x,
@@ -268,7 +288,7 @@ export class DeviceService {
           x: true,
           y: true,
         },
-        where: { id },
+        where: { ...scope, id },
       });
       return { ok: true, data: updated };
     } catch (error: any) {
@@ -407,15 +427,10 @@ export class DeviceService {
     });
   }
 
-  async disableMany(ids: string[], organization_id: string) {
+  async disableMany(ids: string[], user: ManagingUser) {
+    const organization_id = user.organization_id;
     try {
-      const verifyPermissions = await this.verifyOrganizationDevicesAccess(
-        ids,
-        organization_id,
-      );
-      if (!verifyPermissions.ok) {
-        throw new Error('Access denied to delete request devices list');
-      }
+      await this.assertManageableDevices(ids, user);
       const toDeletedFromCache = await this.dbService.device.findMany({
         where: {
           id: {
@@ -450,7 +465,7 @@ export class DeviceService {
           id: {
             in: ids,
           },
-          organization_id,
+          ...manageableDeviceWhere(user),
         },
         data: {
           disabled: true,
@@ -462,15 +477,10 @@ export class DeviceService {
     }
   }
 
-  async enableMany(ids: string[], organization_id: string) {
+  async enableMany(ids: string[], user: ManagingUser) {
+    const organization_id = user.organization_id;
     try {
-      const verifyPermissions = await this.verifyOrganizationDevicesAccess(
-        ids,
-        organization_id,
-      );
-      if (!verifyPermissions.ok) {
-        throw new Error('Access denied to delete request devices list');
-      }
+      await this.assertManageableDevices(ids, user);
       const toAddToCache = await this.dbService.device.findMany({
         where: {
           id: {
@@ -509,7 +519,7 @@ export class DeviceService {
           id: {
             in: ids,
           },
-          organization_id,
+          ...manageableDeviceWhere(user),
         },
         data: {
           disabled: false,
@@ -525,25 +535,69 @@ export class DeviceService {
     commandDTO,
     organization_id,
     user_id,
+    role,
   }: {
     commandDTO: CommandDeviceDto;
     organization_id: string;
-    user_id?: string;
+    user_id: string;
+    role: string;
   }) {
-    const device = await this.dbService.device.findUnique({
+    // Same rules as the AI channels (executeOneCommand): USER and above
+    // switch devices, GUEST only views, locks and sirens need MANAGER/ADMIN.
+    if (!mayControlDevices(role)) {
+      return {
+        ok: false,
+        code: 'FORBIDDEN_ROLE',
+        error: 'Your role can view devices but not control them',
+      };
+    }
+    // Only devices in a home the user belongs to, whatever their role;
+    // throws without an organization or user (fail closed).
+    const device = await this.dbService.device.findFirst({
       where: {
         id: commandDTO.device_id,
-        organization_id,
         disabled: false,
+        ...memberDeviceWhere(organization_id, user_id),
       },
-      select: { unique_id: true, home: { select: { unique_id: true } } },
+      select: {
+        unique_id: true,
+        name: true,
+        protocol: true,
+        attributes: true,
+        home: { select: { unique_id: true } },
+      },
     });
     if (!device || !device.home) {
       return {
         ok: false,
         code: 'DEVICE_NOT_FOUND',
-        error: 'Device not found or disabled',
+        error: 'Device not found, disabled or not in your homes',
       };
+    }
+    const command = commandDTO.command as Record<string, unknown>;
+    if (!mayRunCriticalActions(role)) {
+      const actions = getAdapter(device.protocol).getAvailableActions(
+        device.attributes,
+      );
+      // Nothing says what a command to it does (an alarm panel or siren
+      // from HA Discovery, a zigbee device without exposes): fail closed,
+      // as the AI channels do for everyone.
+      if (actions.length === 0) {
+        return {
+          ok: false,
+          code: 'FORBIDDEN_ROLE',
+          error: `Only a MANAGER or ADMIN can control ${device.name}: its actions are not known`,
+        };
+      }
+      // Every command to a lock or siren (fails closed).
+      const critical = criticalCommandKeys(command, actions);
+      if (critical.length > 0) {
+        return {
+          ok: false,
+          code: 'FORBIDDEN_ROLE',
+          error: `Only a MANAGER or ADMIN can operate locks and sirens (${critical.join(', ')} of ${device.name})`,
+        };
+      }
     }
     return await this.natsClient.sendMessage<
       {
@@ -569,7 +623,7 @@ export class DeviceService {
       homeUniqueId: device.home.unique_id,
       deviceUniqueId: device.unique_id,
       organizationId: organization_id,
-      command: commandDTO.command as Record<string, unknown>,
+      command,
       source: 'api',
       userId: user_id,
     });
@@ -577,18 +631,13 @@ export class DeviceService {
 
   async createCommand({
     commandDTO,
-    organization_id,
+    user,
   }: {
     commandDTO: CreateCommandDeviceDto;
-    organization_id: string;
+    user: ManagingUser;
   }) {
-    const verifyPermissions = await this.verifyOrganizationDevicesAccess(
-      [commandDTO.device_id],
-      organization_id,
-    );
-    if (!verifyPermissions.ok) {
-      throw new Error('Access denied to create command');
-    }
+    const organization_id = user.organization_id;
+    await this.assertManageableDevices([commandDTO.device_id], user);
     await this.dbService.deviceLearnedCommands.create({
       data: {
         name: commandDTO.name,
@@ -623,18 +672,17 @@ export class DeviceService {
   async updateCommandName({
     id,
     commandDTO,
-    organization_id,
+    user,
   }: {
     id: string;
     commandDTO: UpdateCommandNameDto;
-    organization_id: string;
+    user: ManagingUser;
   }) {
+    const organization_id = user.organization_id;
     const upt = await this.dbService.deviceLearnedCommands.update({
       where: {
         id,
-        device: {
-          organization_id,
-        },
+        device: manageableDeviceWhere(user),
       },
       data: {
         name: commandDTO.name,
@@ -663,19 +711,12 @@ export class DeviceService {
     return { ok: true, device };
   }
 
-  async deleteCommand({
-    id,
-    organization_id,
-  }: {
-    id: string;
-    organization_id: string;
-  }) {
+  async deleteCommand({ id, user }: { id: string; user: ManagingUser }) {
+    const organization_id = user.organization_id;
     const upt = await this.dbService.deviceLearnedCommands.delete({
       where: {
         id,
-        device: {
-          organization_id,
-        },
+        device: manageableDeviceWhere(user),
       },
     });
     const device = await this.dbService.device.findUnique({

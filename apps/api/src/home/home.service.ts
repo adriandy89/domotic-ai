@@ -1,5 +1,5 @@
 import { CacheService } from '@app/cache';
-import { DbService } from '@app/db';
+import { DbService, ManagingUser, manageableHomeWhere } from '@app/db';
 import {
   CreateHomeDto,
   getKeyHomeUniqueIdOrgId,
@@ -21,6 +21,14 @@ import { decrypt } from '../utils';
 import { MqttConnectionService } from './mqtt-connection.service';
 import { EdgeSyncNotifier } from '../edge/edge-sync.notifier';
 import { deriveEdgeToken } from '@app/edge-bundle';
+import { Role } from 'generated/prisma/enums';
+
+/** Who is reading a home: decides whether its secrets are included. */
+export interface HomeViewer {
+  id: string;
+  role: string;
+  organization_id: string;
+}
 
 @Injectable()
 export class HomeService {
@@ -327,19 +335,23 @@ export class HomeService {
     }
   }
 
+  /** Every id is a home the user may manage (see manageableHomeWhere). */
+  private async assertManageableHomes(ids: string[], user: ManagingUser) {
+    const unique = [...new Set(ids)];
+    const found = await this.dbService.home.count({
+      where: { id: { in: unique }, ...manageableHomeWhere(user) },
+    });
+    if (found !== unique.length) throw new Error('Home not found');
+  }
+
   async updateAttributes(
     id: string,
     attributesDto: { attributes: object },
-    organization_id: string,
+    user: ManagingUser,
   ) {
+    const organization_id = user.organization_id;
     try {
-      const verifyPermissions = await this.verifyOrganizationHomesAccess(
-        [id],
-        organization_id,
-      );
-      if (!verifyPermissions.ok) {
-        throw new Error('Access denied to update home attributes');
-      }
+      await this.assertManageableHomes([id], user);
 
       const updated = await this.dbService.home.update({
         data: { attributes: attributesDto.attributes },
@@ -416,10 +428,17 @@ export class HomeService {
    */
   async getEdgeToken(
     uniqueId: string,
-    organization_id: string,
+    viewer: HomeViewer,
   ): Promise<{ edgeToken: string; configured: boolean }> {
+    // The token signs the home's offline bundle: ADMIN or a member only.
     const home = await this.dbService.home.findUnique({
-      where: { unique_id: uniqueId, organization_id },
+      where: {
+        unique_id: uniqueId,
+        organization_id: viewer.organization_id,
+        ...(viewer.role === Role.ADMIN
+          ? {}
+          : { users: { some: { user_id: viewer.id } } }),
+      },
       select: { id: true },
     });
     if (!home) throw new NotFoundException('Home not found');
@@ -477,7 +496,31 @@ export class HomeService {
     });
   }
 
-  async findAll(optionsDto: HomePageOptionsDto, organization_id: string) {
+  /**
+   * A home's MQTT/MCP passwords and edge token give direct broker access to
+   * its devices (bypassing roles and membership): only an ADMIN — who can add
+   * themselves to any home anyway — or a member of the home gets them.
+   */
+  private revealSecrets<
+    T extends {
+      mqtt_password?: string | null;
+      mcp_password?: string | null;
+      users?: { user_id: string }[];
+    },
+  >(home: T, viewer: HomeViewer) {
+    const { users, ...rest } = home;
+    const allowed = viewer.role === Role.ADMIN || (users ?? []).length > 0;
+    return {
+      ...rest,
+      mqtt_password:
+        allowed && rest.mqtt_password ? decrypt(rest.mqtt_password) : null,
+      mcp_password:
+        allowed && rest.mcp_password ? decrypt(rest.mcp_password) : null,
+    };
+  }
+
+  async findAll(optionsDto: HomePageOptionsDto, viewer: HomeViewer) {
+    const organization_id = viewer.organization_id;
     const { search, take, page, orderBy, sortOrder } = optionsDto;
     const skip = (page - 1) * take;
 
@@ -502,6 +545,10 @@ export class HomeService {
           mqtt_username: true,
           mcp_password: true,
           mcp_username: true,
+          users: {
+            where: { user_id: viewer.id },
+            select: { user_id: true },
+          },
         },
         where,
         orderBy: orderBy ? { [orderBy]: sortOrder } : undefined,
@@ -511,50 +558,37 @@ export class HomeService {
       itemCount,
       pageOptions: optionsDto,
     });
-    // ? Change mqtt + mcp passwords to decrypted
-    homes.map((home) => {
-      if (home.mqtt_password) {
-        home.mqtt_password = decrypt(home.mqtt_password);
-      }
-      if (home.mcp_password) {
-        home.mcp_password = decrypt(home.mcp_password);
-      }
-    });
-    return { data: homes, meta: userPaginatedMeta };
+    return {
+      data: homes.map((home) => this.revealSecrets(home, viewer)),
+      meta: userPaginatedMeta,
+    };
   }
 
-  async findOne(id: string, organization_id: string) {
+  async findOne(id: string, viewer: HomeViewer) {
     const found = await this.dbService.home.findUnique({
-      where: { id, organization_id },
+      where: { id, organization_id: viewer.organization_id },
       select: {
         ...this.prismaHomesSelect,
         mqtt_password: true,
         mqtt_username: true,
         mcp_password: true,
         mcp_username: true,
+        users: {
+          where: { user_id: viewer.id },
+          select: { user_id: true },
+        },
       },
     });
     if (!found) {
       throw new BadRequestException('Home not found');
     }
-    if (found?.mqtt_password) {
-      found.mqtt_password = decrypt(found.mqtt_password);
-    }
-    if (found?.mcp_password) {
-      found.mcp_password = decrypt(found.mcp_password);
-    }
-    return found;
+    return this.revealSecrets(found, viewer);
   }
 
-  async disableMany(ids: string[], organization_id: string) {
+  async disableMany(ids: string[], user: ManagingUser) {
+    const organization_id = user.organization_id;
     try {
-      const verifyPermissions = await this.verifyOrganizationHomesAccess(
-        ids,
-        organization_id,
-      );
-      if (!verifyPermissions.ok) {
-        throw new Error('Access denied to delete request homes list');
-      }
+      await this.assertManageableHomes(ids, user);
       const toDeletedFromCache = await this.dbService.home.findMany({
         where: {
           id: {
@@ -591,7 +625,7 @@ export class HomeService {
           id: {
             in: ids,
           },
-          organization_id,
+          ...manageableHomeWhere(user),
         },
         data: {
           disabled: true,
@@ -603,15 +637,10 @@ export class HomeService {
     }
   }
 
-  async enableMany(ids: string[], organization_id: string) {
+  async enableMany(ids: string[], user: ManagingUser) {
+    const organization_id = user.organization_id;
     try {
-      const verifyPermissions = await this.verifyOrganizationHomesAccess(
-        ids,
-        organization_id,
-      );
-      if (!verifyPermissions.ok) {
-        throw new Error('Access denied to delete request homes list');
-      }
+      await this.assertManageableHomes(ids, user);
       const toAddToCache = await this.dbService.home.findMany({
         where: {
           id: {
@@ -653,7 +682,7 @@ export class HomeService {
           id: {
             in: ids,
           },
-          organization_id,
+          ...manageableHomeWhere(user),
         },
         data: {
           disabled: false,
@@ -725,7 +754,10 @@ export class HomeService {
           });
         }),
       );
-      // await this.refreshUserRulesSchedules([...data.toUpdate, ...data.toDelete]);
+      // Members changed: the offline bundle only runs automations of members.
+      await Promise.all(
+        data.uuids.map((home_id) => this.edgeSync.notifyByHomeId(home_id)),
+      );
       return { ok: true };
     } catch (error: any) {
       throw new Error(error);

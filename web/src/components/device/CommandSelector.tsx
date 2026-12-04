@@ -27,6 +27,8 @@ interface CommandSelectorProps {
   isOpen: boolean;
   onClose: () => void;
   onCommand: (command: Record<string, unknown>) => void;
+  /** Rename and delete commands (MANAGER and above). */
+  canManage?: boolean;
 }
 
 export default function CommandSelector({
@@ -35,6 +37,7 @@ export default function CommandSelector({
   isOpen,
   onClose,
   onCommand,
+  canManage = false,
 }: CommandSelectorProps) {
   const { t } = useTranslation();
   const [selectedCommandId, setSelectedCommandId] = useState<string>('');
@@ -146,25 +149,29 @@ export default function CommandSelector({
               </SelectContent>
             </Select>
 
-            <Button
-              variant="outline"
-              size="icon"
-              onClick={handleEdit}
-              disabled={!selectedCommandId}
-              title={t('devices.commands.editName')}
-            >
-              <Edit className="h-4 w-4" />
-            </Button>
-            <Button
-              variant="outline"
-              size="icon"
-              onClick={handleDelete}
-              disabled={!selectedCommandId}
-              className="text-destructive hover:text-destructive"
-              title={t('devices.commands.deleteTitle')}
-            >
-              <Trash2 className="h-4 w-4" />
-            </Button>
+            {canManage && (
+              <>
+                <Button
+                  variant="outline"
+                  size="icon"
+                  onClick={handleEdit}
+                  disabled={!selectedCommandId}
+                  title={t('devices.commands.editName')}
+                >
+                  <Edit className="h-4 w-4" />
+                </Button>
+                <Button
+                  variant="outline"
+                  size="icon"
+                  onClick={handleDelete}
+                  disabled={!selectedCommandId}
+                  className="text-destructive hover:text-destructive"
+                  title={t('devices.commands.deleteTitle')}
+                >
+                  <Trash2 className="h-4 w-4" />
+                </Button>
+              </>
+            )}
           </div>
 
           <DialogFooter>

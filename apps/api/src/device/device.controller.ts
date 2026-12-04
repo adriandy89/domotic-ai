@@ -25,6 +25,7 @@ import {
 } from '@nestjs/common';
 import { AuthenticatedGuard, PermissionsGuard } from '../auth/guards';
 import { GetUserInfo, Permissions } from '../auth/decorators';
+import { RateLimit } from '../security/rate-limit';
 import { Role } from 'generated/prisma/enums';
 import type { SessionUser } from '@app/models';
 
@@ -64,6 +65,7 @@ export class DeviceController {
         id,
         positionDTO,
         user.organization_id,
+        user.id,
       );
     } catch (error: any) {
       throw new BadRequestException('Bad request');
@@ -163,10 +165,7 @@ export class DeviceController {
     @GetUserInfo() user: SessionUser,
   ) {
     try {
-      return await this.deviceService.disableMany(
-        uuidArrayDto.uuids,
-        user.organization_id,
-      );
+      return await this.deviceService.disableMany(uuidArrayDto.uuids, user);
     } catch (error: any) {
       throw new BadRequestException('Bad request');
     }
@@ -180,17 +179,17 @@ export class DeviceController {
     @GetUserInfo() user: SessionUser,
   ) {
     try {
-      return await this.deviceService.enableMany(
-        uuidArrayDto.uuids,
-        user.organization_id,
-      );
+      return await this.deviceService.enableMany(uuidArrayDto.uuids, user);
     } catch (error: any) {
       throw new BadRequestException('Bad request');
     }
   }
 
+  // USER and above switch devices (as on the AI channels); locks and
+  // sirens need MANAGER/ADMIN, checked by the service.
   @Post('command/send')
-  @Permissions([Role.MANAGER])
+  @RateLimit(120)
+  @Permissions([Role.USER, Role.MANAGER])
   @UseGuards(PermissionsGuard)
   async sendCommand(
     @Body() commandDTO: CommandDeviceDto,
@@ -200,6 +199,7 @@ export class DeviceController {
       commandDTO,
       organization_id: user.organization_id,
       user_id: user.id,
+      role: user.role,
     });
   }
 
@@ -210,10 +210,7 @@ export class DeviceController {
     @Body() commandDTO: CreateCommandDeviceDto,
     @GetUserInfo() user: SessionUser,
   ) {
-    return this.deviceService.createCommand({
-      commandDTO,
-      organization_id: user.organization_id,
-    });
+    return this.deviceService.createCommand({ commandDTO, user });
   }
 
   @Put('command/:id')
@@ -224,11 +221,7 @@ export class DeviceController {
     @Body() commandDTO: UpdateCommandNameDto,
     @GetUserInfo() user: SessionUser,
   ) {
-    return this.deviceService.updateCommandName({
-      id,
-      commandDTO,
-      organization_id: user.organization_id,
-    });
+    return this.deviceService.updateCommandName({ id, commandDTO, user });
   }
 
   @Delete('command/:id')
@@ -238,10 +231,7 @@ export class DeviceController {
     @Param('id') id: string,
     @GetUserInfo() user: SessionUser,
   ) {
-    return this.deviceService.deleteCommand({
-      id,
-      organization_id: user.organization_id,
-    });
+    return this.deviceService.deleteCommand({ id, user });
   }
 
   // ! ==============================
@@ -260,8 +250,9 @@ export class DeviceController {
   }
 
   // ! Last Data
+  // Every role views the last readings of the homes they belong to.
   @Get('data/user')
-  @Permissions([Role.MANAGER])
+  @Permissions([Role.GUEST, Role.USER, Role.MANAGER])
   @UseGuards(PermissionsGuard)
   async findLastDeviceDataCurrentUser(@GetUserInfo() user: SessionUser) {
     try {

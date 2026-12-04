@@ -7,6 +7,7 @@
  * window is persisted correctly.
  */
 jest.mock('@app/models', () => ({
+  ...jest.requireActual<object>('@app/models'),
   getAdapter: () => ({
     getReadableAttributes: () => [
       { property: 'occupancy' },
@@ -51,6 +52,7 @@ function makeCtx() {
   const store: Record<string, unknown> = {
     userId: 'u1',
     organizationId: 'org1',
+    userRole: 'MANAGER',
     dbService: db,
   };
   const context = { requestContext: { get: (k: string) => store[k] } };
@@ -232,4 +234,74 @@ describe('create-rule tool — care & window', () => {
     const keys = resultShape?.shape ? Object.keys(resultShape.shape) : [];
     expect(keys).not.toContain('recipients');
   });
+});
+
+describe('create-rule tool — scope', () => {
+  const HOME = '11111111-1111-1111-1111-111111111111';
+
+  it('only accepts devices of the rule home', async () => {
+    const { db, context } = makeCtx();
+    db.device.findUnique.mockResolvedValue(null); // not in this home
+    const res = await run(
+      {
+        name: 'Unlock at night',
+        homeId: HOME,
+        conditions: [
+          {
+            deviceId: '22222222-2222-2222-2222-222222222222',
+            attribute: 'occupancy',
+            operation: Operation.EQ,
+            value: true,
+          },
+        ],
+        results: [notifyResult],
+      },
+      context,
+    );
+    expect(res.success).toBe(false);
+    expect(db.device.findUnique).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          organization_id: 'org1',
+          home_id: HOME,
+        }),
+      }),
+    );
+    expect(db.rule.create).not.toHaveBeenCalled();
+  });
+});
+
+describe('rule tools — role', () => {
+  it.each(['USER', 'GUEST', undefined])(
+    'refuses to create a rule for role %s (REST needs MANAGER)',
+    async (role) => {
+      const { db } = makeCtx();
+      const store: Record<string, unknown> = {
+        userId: 'u1',
+        organizationId: 'org1',
+        userRole: role,
+        dbService: db,
+      };
+      const context = { requestContext: { get: (k: string) => store[k] } };
+      const res = await run(
+        {
+          name: 'Motion alert',
+          homeId: '11111111-1111-1111-1111-111111111111',
+          conditions: [
+            {
+              deviceId: '22222222-2222-2222-2222-222222222222',
+              attribute: 'occupancy',
+              operation: Operation.EQ,
+              value: true,
+            },
+          ],
+          results: [notifyResult],
+        },
+        context,
+      );
+      expect(res).toMatchObject({ success: false });
+      expect(db.userHome.findUnique).not.toHaveBeenCalled();
+      expect(db.rule.create).not.toHaveBeenCalled();
+    },
+  );
 });

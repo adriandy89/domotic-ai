@@ -11,6 +11,7 @@ import {
   SCHEDULES_QUEUE_NAME,
 } from './schedules-queue.constants';
 import { buildJobTiming } from '@app/rules-evaluator';
+import { AUTHOR_SELECT, authorMayRun } from '../author-scope';
 
 type ScheduleForExecution = Prisma.ScheduleGetPayload<{
   include: {
@@ -155,7 +156,8 @@ export class SchedulesService implements OnModuleInit {
       where: { id: scheduleId },
       include: {
         actions: true,
-        home: { select: { unique_id: true, edge_enabled: true } },
+        home: { select: { id: true, unique_id: true, edge_enabled: true } },
+        user: { select: AUTHOR_SELECT },
       },
     });
 
@@ -167,6 +169,13 @@ export class SchedulesService implements OnModuleInit {
     if (!schedule.active) {
       this.logger.warn(
         `Schedule ${scheduleId} is inactive, skipping execution`,
+      );
+      return;
+    }
+
+    if (!authorMayRun(schedule.home?.id, schedule.user)) {
+      this.logger.warn(
+        `Schedule ${scheduleId} skipped: its author is disabled or no longer in the home`,
       );
       return;
     }

@@ -16,6 +16,11 @@ export class GitHubStrategy extends PassportStrategy(Strategy, 'github') {
       clientSecret: configService.get<string>('GITHUB_CLIENT_SECRET')!,
       callbackURL: configService.get<string>('GITHUB_CALLBACK_URL')!,
       scope: ['user:email'],
+      // Every address with its `primary`/`verified` flags.
+      allRawEmails: true,
+      // Login CSRF: the callback must carry the state this session started.
+      // passport-oauth2 takes `true` (session nonce store); @types says string.
+      state: true as unknown as string,
     });
   }
 
@@ -28,13 +33,23 @@ export class GitHubStrategy extends PassportStrategy(Strategy, 'github') {
     const { id, emails, displayName, name, photos } = profile;
 
     try {
-      // GitHub might not provide email if not public
-      const email = emails?.[0]?.value || `${profile.username}@github.local`;
+      // The primary address if GitHub verified it; else any verified one;
+      // else a placeholder that never matches a real account.
+      const list = (emails ?? []) as {
+        value: string;
+        primary?: boolean;
+        verified?: boolean;
+      }[];
+      const verified =
+        list.find((e) => e.primary && e.verified) ??
+        list.find((e) => e.verified);
+      const email = verified?.value ?? `${profile.username}@github.local`;
 
       const user: SessionUser = await this.authService.validateOAuthUser({
         provider: 'github',
         providerId: id,
         email: email,
+        emailVerified: Boolean(verified),
         firstName: name?.givenName || displayName || profile.username || '',
         lastName: name?.familyName || '',
         picture: photos?.[0]?.value,

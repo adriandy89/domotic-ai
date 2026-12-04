@@ -1,3 +1,4 @@
+import { automationRoleError } from './role-guard';
 import { DbService } from '@app/db';
 import {
   getAdapter,
@@ -376,6 +377,10 @@ export const createRuleTool = createTool({
   inputSchema: createRuleInput,
 
   execute: async (inputData, context) => {
+    const roleError = automationRoleError(
+      context?.requestContext?.get('userRole'),
+    );
+    if (roleError) return roleError;
     const userId: string | undefined = context?.requestContext?.get('userId');
     const organizationId: string | undefined =
       context?.requestContext?.get('organizationId');
@@ -467,6 +472,8 @@ export const createRuleTool = createTool({
         where: {
           id: c.deviceId,
           organization_id: organizationId,
+          // Rules run as their home: only its devices.
+          home_id: homeId,
           disabled: false,
         },
         select: { id: true, name: true, protocol: true, attributes: true },
@@ -476,7 +483,7 @@ export const createRuleTool = createTool({
           index: i,
           deviceId: c.deviceId,
           attribute: c.attribute,
-          error: 'Device not found in your organization or disabled',
+          error: 'Device not found in this home or disabled',
         });
         continue;
       }
@@ -529,6 +536,8 @@ export const createRuleTool = createTool({
           where: {
             id: r.deviceId,
             organization_id: organizationId,
+            // Rules run as their home: only its devices.
+            home_id: homeId,
             disabled: false,
           },
           select: { id: true, protocol: true, attributes: true },
@@ -536,7 +545,7 @@ export const createRuleTool = createTool({
         if (!device) {
           resultErrors.push({
             index: i,
-            error: `Device ${r.deviceId} not found in your organization or disabled`,
+            error: `Device ${r.deviceId} not found in this home or disabled`,
           });
           continue;
         }
@@ -667,6 +676,10 @@ export const toggleRuleTool = createTool({
   }),
 
   execute: async (inputData, context) => {
+    const roleError = automationRoleError(
+      context?.requestContext?.get('userRole'),
+    );
+    if (roleError) return roleError;
     const userId: string | undefined = context?.requestContext?.get('userId');
     const dbService: DbService | undefined =
       context?.requestContext?.get('dbService');
@@ -705,6 +718,10 @@ export const deleteRuleTool = createTool({
   }),
 
   execute: async (inputData, context) => {
+    const roleError = automationRoleError(
+      context?.requestContext?.get('userRole'),
+    );
+    if (roleError) return roleError;
     const userId: string | undefined = context?.requestContext?.get('userId');
     const dbService: DbService | undefined =
       context?.requestContext?.get('dbService');

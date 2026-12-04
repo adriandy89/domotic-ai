@@ -25,6 +25,7 @@ import {
   Query,
   Req,
   UseGuards,
+  Logger,
 } from '@nestjs/common';
 import { ApiBody } from '@nestjs/swagger';
 import type { Request } from 'express';
@@ -36,6 +37,8 @@ import { UserService } from './user.service';
 @Controller('users')
 @UseGuards(AuthenticatedGuard)
 export class UserController {
+  private readonly logger = new Logger(UserController.name);
+
   constructor(private readonly userService: UserService) {}
 
   @Get('statistics/organization')
@@ -285,9 +288,9 @@ export class UserController {
         user.organization_id,
       );
     } catch (error: any) {
-      throw new BadRequestException(
-        error?.message ?? 'Failed to update AI configuration',
-      );
+      // Never echo internal error text (Prisma, NATS) to the client.
+      this.logger.warn(`updateAiConfig failed: ${error?.message ?? error}`);
+      throw new BadRequestException('Failed to update AI configuration');
     }
   }
 

@@ -6,6 +6,8 @@ import { useHomesStore } from '../store/useHomesStore';
 import { useDevicesStore, type Device } from '../store/useDevicesStore';
 import { api } from '../lib/api';
 import { sendDeviceCommand } from '../lib/device-commands';
+import { devicePermissions } from '../lib/device-permissions';
+import { useAuthStore } from '../store/useAuthStore';
 import DeviceCard from '../components/device/DeviceCard';
 import { DeviceList } from '../components/device/DeviceList';
 import {
@@ -71,13 +73,16 @@ export default function DevicesPage() {
 
   // Data is already fetched on auth - no need to refetch on page navigation
 
-  // Send command to device (failures are reported as a toast)
-  const handleCommand = useCallback(
+  // Send command to device (failures are reported as a toast). A GUEST
+  // only views: no handler, so the controls render disabled.
+  const { canControl } = devicePermissions(useAuthStore((s) => s.user?.role));
+  const sendCommand = useCallback(
     (deviceId: string, command: Record<string, unknown>) => {
       void sendDeviceCommand(t, deviceId, command);
     },
     [t],
   );
+  const handleCommand = canControl ? sendCommand : undefined;
 
   // Rename device
   const handleRename = useCallback(

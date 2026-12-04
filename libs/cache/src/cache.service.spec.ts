@@ -6,10 +6,17 @@ function fakeClient(keys: string[]) {
   return {
     isReady: true,
     store,
-    async *scanIterator() {
-      const all = [...store];
+    async *scanIterator(opts: { MATCH?: string } = {}) {
+      const re = new RegExp(
+        `^${(opts.MATCH ?? '*')
+          .split('*')
+          .map((p) => p.replace(/[.+?^${}()|[\]\\]/g, '\\$&'))
+          .join('.*')}$`,
+      );
+      const all = [...store].filter((k) => re.test(k));
       for (let i = 0; i < all.length; i += 2) yield all.slice(i, i + 2);
     },
+    keys: jest.fn(),
     unlink: jest.fn(async (ks: string[]) => {
       ks.forEach((k) => store.delete(k));
       return ks.length;
@@ -46,5 +53,26 @@ describe('CacheService.flushAllExcept', () => {
     const svc = new CacheService({ redisUrl: 'redis://unused', name: 't' });
     (svc as any).client = { isReady: false };
     await expect(svc.flushAllExcept(['sess:'])).resolves.toBe(0);
+  });
+});
+
+describe('CacheService.keys', () => {
+  it('collects matching keys with SCAN, never KEYS', async () => {
+    const svc = new CacheService({ redisUrl: 'redis://unused', name: 't' });
+    const client = fakeClient([
+      'sess:a',
+      'sess:b',
+      'sess:c',
+      'bull:x',
+      'home:1',
+    ]);
+    (svc as any).client = client;
+
+    await expect(svc.keys('sess:*')).resolves.toEqual([
+      'sess:a',
+      'sess:b',
+      'sess:c',
+    ]);
+    expect(client.keys).not.toHaveBeenCalled();
   });
 });

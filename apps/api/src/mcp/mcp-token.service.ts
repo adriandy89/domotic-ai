@@ -1,4 +1,5 @@
 import { DbService } from '@app/db';
+import { ACCOUNT_STATE_SELECT, isAccountUsable } from '@app/models';
 import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import * as crypto from 'crypto';
 import type { Role } from 'generated/prisma/enums';
@@ -76,12 +77,13 @@ export class McpTokenService {
             id: true,
             role: true,
             organization_id: true,
-            is_active: true,
+            ...ACCOUNT_STATE_SELECT,
           },
         },
       },
     });
-    if (!row || row.revoked_at || !row.user.is_active) return null;
+    // Same rule as signing in: active user, active organization, not expired.
+    if (!row || row.revoked_at || !isAccountUsable(row.user)) return null;
     return {
       token: { id: row.id },
       user: {

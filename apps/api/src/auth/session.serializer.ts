@@ -1,14 +1,21 @@
 import { SessionUser } from '@app/models';
 import { Injectable } from '@nestjs/common';
 import { PassportSerializer } from '@nestjs/passport';
+import { AuthService } from './auth.service';
 
+/**
+ * Sessions keep the user as of login (patched by `updateAllUserSessions` for
+ * profile changes). On every request the security fields — role,
+ * organization, admin flag — come from the database (`sessionAccess`,
+ * cached briefly), and a user who was deleted, disabled or expired, or whose
+ * organization is inactive, is signed out.
+ */
 @Injectable()
 export class SessionSerializer extends PassportSerializer {
-  constructor() {
+  constructor(private readonly authService: AuthService) {
     super();
   }
 
-  // Save user ID, organization_id and role in session
   serializeUser(
     user: SessionUser,
     done: (err: Error | null, payload: SessionUser) => void,
@@ -16,15 +23,18 @@ export class SessionSerializer extends PassportSerializer {
     done(null, user);
   }
 
-  // Retrieve full user from database using ID stored in session and add role from session
   async deserializeUser(
     payload: SessionUser,
     done: (err: Error | null, user: SessionUser | null) => void,
   ) {
     try {
-      done(null, payload);
+      const access = payload?.id
+        ? await this.authService.sessionAccess(payload.id)
+        : null;
+      // null makes passport drop the session's user: the request is anonymous.
+      done(null, access ? { ...payload, ...access } : null);
     } catch (err) {
-      done(err, null);
+      done(err as Error, null);
     }
   }
 }

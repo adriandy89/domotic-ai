@@ -14,6 +14,7 @@ import { Prisma } from 'generated/prisma/client';
 import { DeviceRegistryService } from './device-registry.service';
 import { EdgeBundlePublisherService } from './edge-bundle-publisher.service';
 import { HomeRegistryService } from './home-registry.service';
+import { haCommandTopicsOutsideHome, isHomeTopic } from './home-topic';
 import { SensorIngestionService } from './sensor-ingestion.service';
 
 /**
@@ -40,7 +41,12 @@ export class HaIngestionService {
    */
   private readonly haStateIndex = new Map<
     string,
-    { deviceId: string; property: string; valueTemplate?: string }
+    {
+      deviceId: string;
+      homeUniqueId: string;
+      property: string;
+      valueTemplate?: string;
+    }
   >();
 
   /** Devices/properties already warned about an unapplied value_template. */
@@ -117,6 +123,20 @@ export class HaIngestionService {
       return;
     }
 
+    // Command topics stay inside this home: mqtt-core publishes to them with
+    // an all-homes credential (see isHomeTopic). State topics are matched per
+    // home by the index.
+    const outside = haCommandTopicsOutsideHome(
+      (discovered.attributes as HaDeviceAttributes | undefined)?.config,
+      homeUniqueId,
+    );
+    if (outside.length > 0) {
+      this.logger.warn(
+        `HA discovery ignored: command topics outside home ${homeUniqueId} — uniqueId=${discovered.uniqueId} topics=${outside.join(', ')}`,
+      );
+      return;
+    }
+
     const home = await this.dbService.home.findUnique({
       where: { unique_id: homeUniqueId, disabled: false },
       select: { id: true, organization_id: true, edge_enabled: true },
@@ -132,13 +152,36 @@ export class HaIngestionService {
           unique_id: discovered.uniqueId,
         },
       },
-      select: { id: true, attributes: true },
+      select: { id: true, attributes: true, home_id: true },
     });
+    // Same unique_id in another home of the organization: never overwrite
+    // that device from this home (move it in the dashboard first).
+    if (existing?.home_id && existing.home_id !== home.id) {
+      this.logger.warn(
+        `HA discovery ignored: ${discovered.uniqueId} belongs to another home than ${homeUniqueId}`,
+      );
+      return;
+    }
 
-    const mergeWith = (attrs: unknown) =>
-      adapter.mergeDiscovery
+    // The stored config is a merge of every entity's discovery message: a
+    // `~` or root command_topic from one message may land under another's
+    // entities, so the merged result is confined to the home again.
+    const mergeWith = (attrs: unknown): { attributes: unknown } | null => {
+      const merged = adapter.mergeDiscovery
         ? adapter.mergeDiscovery(attrs, discovered)
         : discovered.attributes;
+      const mergedOutside = haCommandTopicsOutsideHome(
+        (merged as HaDeviceAttributes | undefined)?.config,
+        homeUniqueId,
+      );
+      if (mergedOutside.length > 0) {
+        this.logger.warn(
+          `HA discovery ignored: merged command topics outside home ${homeUniqueId} — uniqueId=${discovered.uniqueId} topics=${mergedOutside.join(', ')}`,
+        );
+        return null;
+      }
+      return { attributes: merged };
+    };
 
     let deviceId: string;
     let finalAttributes: unknown;
@@ -146,7 +189,9 @@ export class HaIngestionService {
     // bundle republish so identical retained re-deliveries don't churn it.
     let attributesChanged = false;
     if (existing) {
-      finalAttributes = mergeWith(existing.attributes);
+      const merged = mergeWith(existing.attributes);
+      if (!merged) return;
+      finalAttributes = merged.attributes;
       attributesChanged =
         JSON.stringify(existing.attributes) !== JSON.stringify(finalAttributes);
       await this.dbService.device.update({
@@ -195,10 +240,12 @@ export class HaIngestionService {
               unique_id: discovered.uniqueId,
             },
           },
-          select: { id: true, attributes: true },
+          select: { id: true, attributes: true, home_id: true },
         });
-        if (!now) return;
-        finalAttributes = mergeWith(now.attributes);
+        if (!now || (now.home_id && now.home_id !== home.id)) return;
+        const merged = mergeWith(now.attributes);
+        if (!merged) return;
+        finalAttributes = merged.attributes;
         attributesChanged =
           JSON.stringify(now.attributes) !== JSON.stringify(finalAttributes);
         await this.dbService.device.update({
@@ -220,7 +267,7 @@ export class HaIngestionService {
       this.scheduleEdgeBundleRepublish(homeUniqueId);
     }
 
-    this.indexHaStateTopics(deviceId, finalAttributes);
+    this.indexHaStateTopics(deviceId, homeUniqueId, finalAttributes);
   }
 
   /**
@@ -231,7 +278,11 @@ export class HaIngestionService {
    * unindexed so {@link handleHaAggregateState} ingests the whole object and maps
    * every field, instead of stuffing the full JSON under a single property.
    */
-  private indexHaStateTopics(deviceId: string, attributes: unknown) {
+  private indexHaStateTopics(
+    deviceId: string,
+    homeUniqueId: string,
+    attributes: unknown,
+  ) {
     const attrs = attributes as HaDeviceAttributes | undefined;
     if (!attrs || attrs.source !== 'hadiscovery' || !attrs.config) return;
     const entities = deriveEntities(attrs.config);
@@ -248,8 +299,15 @@ export class HaIngestionService {
 
     for (const entity of entities) {
       if (!entity.stateTopic) continue;
+      // State only arrives on this home's own topics (handleHaState matches
+      // the home): a topic of another home could never resolve here and would
+      // only displace that home's entry.
+      if (!isHomeTopic(entity.stateTopic, homeUniqueId)) continue;
+      const current = this.haStateIndex.get(entity.stateTopic);
+      if (current && current.homeUniqueId !== homeUniqueId) continue;
       if (ownerCount.get(entity.stateTopic) === 1) {
         this.haStateIndex.set(entity.stateTopic, {
+          homeUniqueId,
           deviceId,
           property: entity.property,
           valueTemplate: entity.valueTemplate,
@@ -263,7 +321,9 @@ export class HaIngestionService {
 
   // ── HA state ───────────────────────────────────────────────────────────────
   async handleHaState(topic: string, homeUniqueId: string, bufferMsg: Buffer) {
-    const entry = this.haStateIndex.get(topic);
+    const found = this.haStateIndex.get(topic);
+    // A device's state only ever comes from its own home.
+    const entry = found?.homeUniqueId === homeUniqueId ? found : undefined;
     if (!entry) {
       // No per-entity discovery for this topic. If it's the canonical aggregate
       // shape `home/id/{uuid}/{protocol}/{deviceId}/state`, auto-register from the
@@ -383,8 +443,17 @@ export class HaIngestionService {
         protocol: true,
         attributes: true,
         conditions: { select: { rule_id: true } },
+        home: { select: { unique_id: true } },
       },
     });
+    // A device of another home of the organization with the same id: this
+    // home's messages never feed (or self-heal) it.
+    if (existingDevice?.home && existingDevice.home.unique_id !== homeUniqueId) {
+      this.logger.warn(
+        `HA state ignored: ${deviceUniqueId} belongs to another home than ${homeUniqueId}`,
+      );
+      return;
+    }
 
     // Self-heal: a device created earlier with the wrong protocol (e.g. the DB
     // default) is corrected from the route here, and its attributes backfilled.

@@ -16,9 +16,11 @@ import {
   UseGuards,
   NotFoundException,
   BadRequestException,
+  ForbiddenException,
   ParseUUIDPipe,
   Query,
 } from '@nestjs/common';
+import { AutomationScopeError } from '@app/db';
 import { AuthenticatedGuard, PermissionsGuard } from '../auth/guards';
 import { GetUserInfo, Permissions } from '../auth/decorators';
 import { Role } from 'generated/prisma/enums';
@@ -61,9 +63,15 @@ export class ScheduleController {
     @GetUserInfo() user: SessionUser,
   ) {
     try {
-      return await this.scheduleService.createSchedule(scheduleDTO, user.id);
+      return await this.scheduleService.createSchedule(
+        scheduleDTO,
+        user.id,
+        user.organization_id,
+      );
     } catch (error: any) {
       console.log(error);
+      if (error instanceof AutomationScopeError)
+        throw new ForbiddenException(error.message);
       throw new BadRequestException('Bad request');
     }
   }
@@ -113,10 +121,17 @@ export class ScheduleController {
       if (!existing) {
         throw new NotFoundException('Schedule not found');
       }
-      return await this.scheduleService.updateSchedule(id, scheduleDTO);
+      return await this.scheduleService.updateSchedule(
+        id,
+        scheduleDTO,
+        user.id,
+        user.organization_id,
+      );
     } catch (error: any) {
       console.log(error);
       if (error instanceof NotFoundException) throw error;
+      if (error instanceof AutomationScopeError)
+        throw new ForbiddenException(error.message);
       throw new BadRequestException('Bad request');
     }
   }

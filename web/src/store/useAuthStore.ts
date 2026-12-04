@@ -79,7 +79,7 @@ export const useAuthStore = create<AuthState>((set) => ({
     sseService.disconnect();
 
     try {
-      await api.get('/auth/logout');
+      await api.post('/auth/logout');
     } catch (error: any) {
       console.error('Logout failed', error);
     } finally {
@@ -91,3 +91,8 @@ export const useAuthStore = create<AuthState>((set) => ({
     }
   },
 }));
+
+// The live stream says when the user's attributes changed; keep them here.
+sseService.onUserAttributesUpdated((attributes) => {
+  useAuthStore.getState().updateUser({ attributes });
+});

@@ -1,3 +1,4 @@
+import { automationRoleError } from './role-guard';
 import { DbService } from '@app/db';
 import {
   SCHEDULES_PATTERNS,
@@ -238,6 +239,10 @@ export const createScheduleTool = createTool({
   inputSchema: createScheduleInput,
 
   execute: async (inputData, context) => {
+    const roleError = automationRoleError(
+      context?.requestContext?.get('userRole'),
+    );
+    if (roleError) return roleError;
     const userId: string | undefined = context?.requestContext?.get('userId');
     const organizationId: string | undefined =
       context?.requestContext?.get('organizationId');
@@ -310,6 +315,8 @@ export const createScheduleTool = createTool({
         where: {
           id: a.deviceId,
           organization_id: organizationId,
+          // Rules run as their home: only its devices.
+          home_id: homeId,
           disabled: false,
         },
         select: { id: true, name: true, protocol: true, attributes: true },
@@ -320,7 +327,7 @@ export const createScheduleTool = createTool({
           index: i,
           deviceId: a.deviceId,
           attribute: a.attribute,
-          error: 'Device not found in your organization or disabled',
+          error: 'Device not found in this home or disabled',
         });
         continue;
       }
@@ -426,6 +433,10 @@ export const toggleScheduleTool = createTool({
   }),
 
   execute: async (inputData, context) => {
+    const roleError = automationRoleError(
+      context?.requestContext?.get('userRole'),
+    );
+    if (roleError) return roleError;
     const userId: string | undefined = context?.requestContext?.get('userId');
     const dbService: DbService | undefined =
       context?.requestContext?.get('dbService');
@@ -473,6 +484,10 @@ export const deleteScheduleTool = createTool({
   }),
 
   execute: async (inputData, context) => {
+    const roleError = automationRoleError(
+      context?.requestContext?.get('userRole'),
+    );
+    if (roleError) return roleError;
     const userId: string | undefined = context?.requestContext?.get('userId');
     const dbService: DbService | undefined =
       context?.requestContext?.get('dbService');

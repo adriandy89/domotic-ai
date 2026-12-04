@@ -32,16 +32,20 @@ const MarketProvidersSection = forwardRef<HTMLDivElement>((_props, ref) => {
     null,
   );
   const [error, setError] = useState<string | null>(null);
+  // The admin endpoint answered: this user manages the platform-wide tokens.
+  const [canManage, setCanManage] = useState(false);
 
   const load = useCallback(async () => {
     setError(null);
-    if (isAdmin) {
-      const data = await fetchAdminProviders();
-      setProviders(data);
-      if (data.length === 0) {
+    const adminData = isAdmin ? await fetchAdminProviders() : null;
+    setCanManage(adminData !== null);
+    if (adminData) {
+      setProviders(adminData);
+      if (adminData.length === 0) {
         setError(usePricingStore.getState().error);
       }
     } else {
+      // Not an ADMIN, or an ADMIN who is not a platform admin: read-only.
       const data = await fetchProviders();
       setProviders(
         data.map((p) => ({
@@ -94,7 +98,7 @@ const MarketProvidersSection = forwardRef<HTMLDivElement>((_props, ref) => {
               {t('settings.providers.noProviders')}
             </p>
           </div>
-        ) : isAdmin ? (
+        ) : canManage ? (
           providers.map((p) => (
             <ProviderRow key={p.source} provider={p} onSave={handleSave} />
           ))

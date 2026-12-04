@@ -1,5 +1,11 @@
-import { DbService } from '@app/db';
-import { NormalizeWarning, getAdapter } from '@app/models';
+import { DbService, memberDeviceWhere } from '@app/db';
+import {
+  NormalizeWarning,
+  criticalCommandKeys,
+  getAdapter,
+  mayControlDevices,
+  mayRunCriticalActions,
+} from '@app/models';
 import { NatsClientService } from '@app/nats-client';
 import { createTool } from '@mastra/core/tools';
 import z from 'zod';
@@ -32,19 +38,42 @@ export async function executeOneCommand(
     natsClient: NatsClientService;
     organizationId: string;
     userId: string;
+    /**
+     * The acting user's role, with the same rules as REST: USER and above
+     * switch devices, GUEST only views, locks and sirens need MANAGER/ADMIN.
+     * Without a role nothing is sent.
+     */
+    role?: string;
     /** Audit source recorded in command_executions; defaults to 'ai'. */
     source?: CommandSource;
   },
   deviceId: string,
   command: Record<string, unknown>,
 ): Promise<ExecuteOneCommandResult> {
-  const { dbService, natsClient, organizationId, userId, source = 'ai' } = deps;
+  const {
+    dbService,
+    natsClient,
+    organizationId,
+    userId,
+    role,
+    source = 'ai',
+  } = deps;
 
-  const device = await dbService.device.findUnique({
+  if (!mayControlDevices(role)) {
+    return {
+      success: false,
+      code: 'FORBIDDEN_ROLE',
+      error: 'Your role can view devices but not control them.',
+    };
+  }
+
+  // Only devices in a home the acting user belongs to (any role); throws
+  // without an organization or user.
+  const device = await dbService.device.findFirst({
     where: {
       id: deviceId,
-      organization_id: organizationId,
       disabled: false,
+      ...memberDeviceWhere(organizationId, userId),
     },
     select: {
       id: true,
@@ -57,7 +86,10 @@ export async function executeOneCommand(
   });
 
   if (!device) {
-    return { success: false, error: 'Device not found or disabled' };
+    return {
+      success: false,
+      error: 'Device not found, disabled or not in your homes',
+    };
   }
   if (!device.home) {
     return { success: false, error: 'Device is not assigned to a home' };
@@ -85,6 +117,15 @@ export async function executeOneCommand(
       error: 'Command rejected: invalid for this device.',
       validationErrors: validation.errors,
       hint: 'Call get-device-full-info again to see availableActions; build the command from there.',
+    };
+  }
+
+  const critical = criticalCommandKeys(normalized, actions);
+  if (critical.length > 0 && !mayRunCriticalActions(role)) {
+    return {
+      success: false,
+      code: 'FORBIDDEN_ROLE',
+      error: `Only a MANAGER or ADMIN can operate locks and sirens (${critical.join(', ')} of ${device.name}).`,
     };
   }
 
@@ -157,7 +198,13 @@ export const sendDeviceCommandTool = createTool({
 
     try {
       return await executeOneCommand(
-        { dbService, natsClient, organizationId, userId },
+        {
+          dbService,
+          natsClient,
+          organizationId,
+          userId,
+          role: context?.requestContext?.get('userRole'),
+        },
         deviceId,
         command,
       );

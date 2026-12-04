@@ -7,6 +7,7 @@ import {
   Post,
   UseGuards,
 } from '@nestjs/common';
+import { NoRateLimit } from '../security/rate-limit';
 import { EdgeService, EdgeExecutionInput } from './edge.service';
 import { EdgeTokenGuard } from './edge-token.guard';
 
@@ -19,9 +20,11 @@ interface UploadExecutionsDto {
  * Edge-facing endpoints (token-auth, no session):
  *   GET  /api/v1/edge/rules/:homeUniqueId  → signed offline bundle (pull fallback)
  *   POST /api/v1/edge/executions           → upload buffered executions (idempotent)
+ * Never rate limited: it carries what the homes ran while offline.
  */
 @Controller('edge')
 @UseGuards(EdgeTokenGuard)
+@NoRateLimit()
 export class EdgeController {
   constructor(private readonly edgeService: EdgeService) {}
 

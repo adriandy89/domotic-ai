@@ -313,7 +313,7 @@ export const settings = {
     noProviders: 'No providers available',
     configured: 'Configured',
     notConfigured: 'Not configured',
-    onlyAdmins: 'Only administrators can manage provider tokens.',
+    onlyAdmins: 'Only platform administrators can manage provider tokens.',
   },
 
   providerRow: {

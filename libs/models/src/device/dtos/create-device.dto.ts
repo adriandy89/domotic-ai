@@ -88,7 +88,9 @@ export class CreateDeviceDto {
   })
   @IsOptional()
   @IsBoolean()
-  readonly disabled: boolean = false;
+  // No initializer: UpdateDeviceDto (PartialType) would inherit it and re-enable
+  // a disabled device on every edit. Prisma defaults it to false on create.
+  readonly disabled?: boolean;
 
   @ApiProperty({
     description: 'home_id',

@@ -87,11 +87,7 @@ export class HomeController {
     @GetUserInfo() user: SessionUser,
   ) {
     try {
-      return await this.homeService.updateAttributes(
-        id,
-        attributes,
-        user.organization_id,
-      );
+      return await this.homeService.updateAttributes(id, attributes, user);
     } catch (error: any) {
       throw new BadRequestException('Bad request');
     }
@@ -122,7 +118,7 @@ export class HomeController {
     @Param('uniqueId') uniqueId: string,
     @GetUserInfo() user: SessionUser,
   ) {
-    return this.homeService.getEdgeToken(uniqueId, user.organization_id);
+    return this.homeService.getEdgeToken(uniqueId, user);
   }
 
   @Get()
@@ -132,7 +128,7 @@ export class HomeController {
     @Query() optionsDto: HomePageOptionsDto,
     @GetUserInfo() user: SessionUser,
   ) {
-    return this.homeService.findAll(optionsDto, user.organization_id);
+    return this.homeService.findAll(optionsDto, user);
   }
 
   @Get('me')
@@ -165,7 +161,7 @@ export class HomeController {
   @Permissions([Role.MANAGER])
   @UseGuards(PermissionsGuard)
   async findOne(@Param('id') id: string, @GetUserInfo() user: SessionUser) {
-    const found = await this.homeService.findOne(id, user.organization_id);
+    const found = await this.homeService.findOne(id, user);
     if (!found) {
       throw new NotFoundException('Not Found');
     }
@@ -180,10 +176,7 @@ export class HomeController {
     @GetUserInfo() user: SessionUser,
   ) {
     try {
-      return await this.homeService.disableMany(
-        uuidArrayDto.uuids,
-        user.organization_id,
-      );
+      return await this.homeService.disableMany(uuidArrayDto.uuids, user);
     } catch (error: any) {
       throw new BadRequestException('Bad request');
     }
@@ -197,10 +190,7 @@ export class HomeController {
     @GetUserInfo() user: SessionUser,
   ) {
     try {
-      return await this.homeService.enableMany(
-        uuidArrayDto.uuids,
-        user.organization_id,
-      );
+      return await this.homeService.enableMany(uuidArrayDto.uuids, user);
     } catch (error: any) {
       throw new BadRequestException('Bad request');
     }
