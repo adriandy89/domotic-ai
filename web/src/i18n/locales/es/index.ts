@@ -6,6 +6,7 @@ import { chat } from './chat';
 import { common } from './common';
 import { dashboard } from './dashboard';
 import { devices } from './devices';
+import { home3d } from './home3d';
 import { homes } from './homes';
 import { map } from './map';
 import { nav } from './nav';
@@ -23,6 +24,7 @@ const es = {
   homes,
   activity,
   map,
+  home3d,
   dashboard,
   devices,
   reports,

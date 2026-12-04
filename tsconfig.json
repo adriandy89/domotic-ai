@@ -44,6 +44,8 @@
       "@app/rules-evaluator/*": ["./libs/rules-evaluator/src/*"],
       "@app/edge-bundle": ["./libs/edge-bundle/src"],
       "@app/edge-bundle/*": ["./libs/edge-bundle/src/*"],
+      "@app/home-layout": ["./libs/home-layout/src"],
+      "@app/home-layout/*": ["./libs/home-layout/src/*"],
       "generated/*": ["./generated/*"]
     }
   },

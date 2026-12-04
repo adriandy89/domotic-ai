@@ -1,6 +1,7 @@
 import { ArrowLeft, Box, Map as MapIcon } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { Home3DTab } from '../components/home3d/Home3DTab';
 import { HomeMap } from '../components/map/HomeMap';
 import { Button } from '../components/ui/button';
 import { EmptyState } from '../components/ui/empty-state';
@@ -99,16 +100,7 @@ export default function HomeMapPage() {
           <HomeMap home={home} />
         </TabsContent>
         <TabsContent value="3d" className="mt-4">
-          <EmptyState
-            icon={Box}
-            title={t('map.threeD.title')}
-            description={t('map.threeD.description')}
-            action={
-              <Button variant="outline" onClick={() => setView('plan')}>
-                {t('map.threeD.toPlan')}
-              </Button>
-            }
-          />
+          <Home3DTab home={home} onOpenPlan={() => setView('plan')} />
         </TabsContent>
       </Tabs>
     </div>

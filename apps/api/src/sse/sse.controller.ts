@@ -31,6 +31,13 @@ import type {
   SessionUser,
 } from '@app/models';
 
+/** A home's 3D layout was saved (HomeLayoutService); never carries the layout. */
+interface IHomeLayoutUpdated {
+  homeId: string;
+  version: number;
+  userIds: string[];
+}
+
 // Message interface with topic-based routing
 interface IMessage<T> {
   topic: string;
@@ -118,6 +125,14 @@ export class SSEController implements OnModuleDestroy {
                 message.payload as IUserSensorNotification;
               // Check if notification is for this user
               hasPermission = userSensorNotification.user.id === user.id;
+              break;
+
+            case 'home.layout.updated':
+              // A saved 3D layout: the members of that home only.
+              hasPermission =
+                (message.payload as IHomeLayoutUpdated).userIds?.includes(
+                  user.id,
+                ) ?? false;
               break;
 
             case 'user.attributes.updated':
@@ -214,6 +229,17 @@ export class SSEController implements OnModuleDestroy {
     );
     this.messageSubject.next({
       topic: 'device.availability',
+      payload,
+    });
+  }
+
+  @EventPattern('home.layout.updated')
+  handleHomeLayoutUpdated(@Payload() payload: IHomeLayoutUpdated): void {
+    this.logger.log(
+      `Received home.layout.updated: home ${payload?.homeId} v${payload?.version}`,
+    );
+    this.messageSubject.next({
+      topic: 'home.layout.updated',
       payload,
     });
   }

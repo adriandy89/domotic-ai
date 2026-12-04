@@ -161,6 +161,15 @@
       "compilerOptions": {
         "tsConfigPath": "libs/edge-bundle/tsconfig.lib.json"
       }
+    },
+    "home-layout": {
+      "type": "library",
+      "root": "libs/home-layout",
+      "entryFile": "index",
+      "sourceRoot": "libs/home-layout/src",
+      "compilerOptions": {
+        "tsConfigPath": "libs/home-layout/tsconfig.lib.json"
+      }
     }
   },
   "monorepo": true,

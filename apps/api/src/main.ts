@@ -11,11 +11,16 @@ import session from 'express-session';
 import passport from 'passport';
 import * as redis from 'redis';
 import { AppModule } from './app.module';
+import { configureBodyParsers } from './security/body-limits';
 import { isCrossSiteWriteAllowed } from './security/cross-site-guard';
 import { parseTrustProxy } from './security/rate-limit';
 
 async function bootstrap() {
-  const app = await NestFactory.create<NestExpressApplication>(AppModule);
+  // Body parsers are ours (security/body-limits.ts): 100 KB everywhere, 512 KB
+  // only on the home layout routes.
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, {
+    bodyParser: false,
+  });
   const logger = new Logger('bootstrap');
 
   // CORS: with credentials enabled, reflecting every origin lets any website
@@ -70,6 +75,9 @@ async function bootstrap() {
         .json({ statusCode: 403, message: 'Cross-site request blocked' });
     });
   }
+
+  // After the CSRF check, so a blocked cross-site write is never parsed.
+  configureBodyParsers(app);
 
   app.useGlobalPipes(
     new ValidationPipe({

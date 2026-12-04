@@ -1,0 +1,103 @@
+import { useId, type RefObject } from 'react';
+import { useTranslation } from 'react-i18next';
+import { markerState } from '../../lib/map-markers';
+import type { Device } from '../../store/useDevicesStore';
+import type { DevicePlacement } from '../../vendor/home-layout';
+import { DeviceMarker } from '../map/DeviceMarker';
+import { markerText } from '../map/marker-text';
+import { MarkerQuickActions, type Command } from '../map/MarkerQuickActions';
+import { Popover, PopoverContent, PopoverTrigger } from '../ui/popover';
+
+/** Distance (px) from a marker's top to its icon centre: the anchor. */
+const MARKER_ANCHOR = 22;
+
+interface DeviceChipsProps {
+  placements: DevicePlacement[];
+  devices: Record<string, Device | undefined>;
+  devicesData: Record<string, { data: Record<string, unknown> } | undefined>;
+  /** Filled here, moved by ChipProjector inside the canvas. */
+  chipRefs: RefObject<Map<string, HTMLElement>>;
+  popoverId: string | null;
+  onPopover: (deviceId: string | null) => void;
+  onCommand?: Command;
+  onDetails: (deviceId: string) => void;
+}
+
+/**
+ * The devices of the shown level as the same markers as the 2D plan (live
+ * halo, badges and value chip), over the canvas. Each opens the plan's
+ * quick actions.
+ */
+export function DeviceChips({
+  placements,
+  devices,
+  devicesData,
+  chipRefs,
+  popoverId,
+  onPopover,
+  onCommand,
+  onDetails,
+}: DeviceChipsProps) {
+  const { t } = useTranslation();
+  const titleId = useId();
+  return (
+    <div className="pointer-events-none absolute inset-0 overflow-hidden">
+      {placements.map((p) => {
+        const device = devices[p.deviceId];
+        if (!device) return null;
+        const data = devicesData[device.id]?.data ?? {};
+        const state = markerState(device, data);
+        const text = markerText(t, device, state);
+        const open = popoverId === device.id;
+        return (
+          <div
+            key={device.id}
+            ref={(el) => {
+              if (el) chipRefs.current?.set(device.id, el);
+              else chipRefs.current?.delete(device.id);
+            }}
+            className="pointer-events-auto absolute left-0 top-0"
+            // Hidden until the canvas has placed it.
+            style={{ visibility: 'hidden', zIndex: open ? 30 : 10 }}
+          >
+            <div style={{ transform: `translate(-50%, -${MARKER_ANCHOR}px)` }}>
+              <Popover
+                open={open}
+                onOpenChange={(next) => onPopover(next ? device.id : null)}
+              >
+                <PopoverTrigger asChild>
+                  <DeviceMarker
+                    device={device}
+                    state={state}
+                    label={text.label}
+                    chip={text.chip}
+                    showName={false}
+                    selected={open}
+                    editing={false}
+                  />
+                </PopoverTrigger>
+                <PopoverContent
+                  side="top"
+                  className="w-64 p-3"
+                  aria-labelledby={titleId}
+                >
+                  <MarkerQuickActions
+                    device={device}
+                    data={data}
+                    status={text.status}
+                    titleId={titleId}
+                    onCommand={onCommand}
+                    onDetails={() => {
+                      onPopover(null);
+                      onDetails(device.id);
+                    }}
+                  />
+                </PopoverContent>
+              </Popover>
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
