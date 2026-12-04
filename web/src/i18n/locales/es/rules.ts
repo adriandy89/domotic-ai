@@ -60,8 +60,10 @@ export const rules: RulesNS = {
       devices_one: '1 dispositivo: {{names}}',
       devices_other: '{{count}} dispositivos: {{names}}',
       none: 'Ningún dispositivo de esta habitación puede hacerlo.',
-      note: 'La regla guarda estos dispositivos: no sigue los cambios posteriores de la habitación. Nunca incluye cerraduras, alarmas ni válvulas.',
+      note: 'La regla guarda estos dispositivos: no sigue los cambios posteriores de la habitación. Nunca incluye cerraduras, alarmas, puertas de garaje, portones ni válvulas.',
       loading: 'Cargando la vista 3D…',
+      failed: 'No se ha podido cargar la vista 3D.',
+      retry: 'Reintentar',
       noLayout:
         'Esta casa aún no tiene habitaciones: configura antes su vista 3D.',
       add_one: 'Añadir 1 acción',

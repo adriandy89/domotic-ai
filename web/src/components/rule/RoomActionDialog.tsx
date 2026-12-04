@@ -1,5 +1,5 @@
 import { DoorOpen } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   ROOM_ACTIONS,
@@ -50,13 +50,10 @@ export function RoomActionDialog({
   const [roomId, setRoomId] = useState('');
   const [action, setAction] = useState<RoomAction>('lightsOff');
   const entry = useHomeLayoutStore((s) => s.layouts[homeId]);
+  const failed = useHomeLayoutStore((s) => s.failed[homeId] ?? false);
   const doc = entry?.data ?? null;
-
-  useEffect(() => {
-    if (open && entry === undefined) {
-      void useHomeLayoutStore.getState().fetchLayout(homeId);
-    }
-  }, [open, entry, homeId]);
+  // Read afresh on every opening: someone may have moved the walls since.
+  const load = () => void useHomeLayoutStore.getState().fetchLayout(homeId);
 
   const levels = useMemo(
     () => new Map((doc?.levels ?? []).map((l) => [l.id, l.name])),
@@ -87,7 +84,10 @@ export function RoomActionDialog({
         variant="outline"
         className="gap-1"
         disabled={!homeId}
-        onClick={() => setOpen(true)}
+        onClick={() => {
+          setOpen(true);
+          load();
+        }}
       >
         <DoorOpen className="h-4 w-4" aria-hidden="true" />
         {t('rules.form.roomAction.button')}
@@ -100,7 +100,16 @@ export function RoomActionDialog({
               {t('rules.form.roomAction.description')}
             </DialogDescription>
           </DialogHeader>
-          {!doc || doc.rooms.length === 0 ? (
+          {!doc && failed ? (
+            <div className="flex items-center gap-2" role="alert">
+              <p className="text-sm text-destructive">
+                {t('rules.form.roomAction.failed')}
+              </p>
+              <Button size="sm" variant="outline" onClick={load}>
+                {t('rules.form.roomAction.retry')}
+              </Button>
+            </div>
+          ) : !doc || doc.rooms.length === 0 ? (
             <p className="text-sm text-muted-foreground">
               {entry === undefined
                 ? t('rules.form.roomAction.loading')

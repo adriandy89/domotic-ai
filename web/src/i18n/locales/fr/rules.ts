@@ -63,8 +63,10 @@ export const rules: RulesNS = {
       devices_one: '1 appareil : {{names}}',
       devices_other: '{{count}} appareils : {{names}}',
       none: 'Aucun appareil de cette pièce ne peut le faire.',
-      note: 'La règle garde ces appareils : elle ne suit pas les changements ultérieurs de la pièce. Serrures, alarmes et vannes ne sont jamais incluses.',
+      note: 'La règle garde ces appareils : elle ne suit pas les changements ultérieurs de la pièce. Serrures, alarmes, portes de garage, portails et vannes ne sont jamais inclus.',
       loading: 'Chargement de la vue 3D…',
+      failed: 'La vue 3D n’a pas pu être chargée.',
+      retry: 'Réessayer',
       noLayout:
         'Ce logement n’a pas encore de pièces : configurez d’abord sa vue 3D.',
       add_one: 'Ajouter 1 action',
