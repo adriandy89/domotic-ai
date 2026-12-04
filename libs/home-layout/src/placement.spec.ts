@@ -1,4 +1,5 @@
 import {
+  deviceRooms,
   layoutBounds,
   mountFor,
   projectPlanPlacement,
@@ -138,5 +139,39 @@ describe('roomAt', () => {
   it('is null outside every room', () => {
     expect(roomAt(d, 'l0', [20, 20])).toBeNull();
     expect(roomAt(d, 'l9', [1, 1])).toBeNull();
+  });
+});
+
+describe('deviceRooms', () => {
+  const place = (deviceId: string, levelId: string, x: number, z: number) => ({
+    deviceId,
+    levelId,
+    position: [x, 1, z] as [number, number, number],
+    mount: 'wall' as const,
+    rotation: 0,
+  });
+
+  it('gives the room of every placed device, on its own level', () => {
+    const d = {
+      ...doc([
+        room('b', 4, 0, 8, 4),
+        room('a', 0, 0, 4, 4),
+        room('c', 0, 0, 4, 4, 'l1'),
+      ]),
+      devices: [
+        place('d1', 'l0', 6, 2),
+        place('d2', 'l1', 1, 1),
+        place('d3', 'l0', 20, 20),
+        place('d4', 'l0', 4, 2),
+      ],
+    };
+    expect(deviceRooms(d)).toEqual(
+      new Map([
+        ['d1', 'b'],
+        ['d2', 'c'],
+        ['d3', null],
+        ['d4', 'a'],
+      ]),
+    );
   });
 });

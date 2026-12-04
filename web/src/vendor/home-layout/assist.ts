@@ -278,13 +278,13 @@ const KIND_WORDS: Record<RoomKind, readonly string[]> = {
   other: [],
 };
 
-/** The room a device's name points at, or why there is none. */
-export function roomForName(
-  doc: HomeLayoutDoc,
-  name: string,
-): { roomId: string } | { reason: 'NO_MATCH' | 'AMBIGUOUS' } {
+/**
+ * The rooms a name may point at: those whose own name it holds (the
+ * longest such names: "Luz Dormitorio 2" → "Dormitorio 2"), else those of
+ * a kind it names ("lampe chambre" → every bedroom).
+ */
+export function roomCandidates(doc: HomeLayoutDoc, name: string): Room[] {
   const folded = foldName(name);
-  // A room's own name wins: "Luz Dormitorio 2" → "Dormitorio 2".
   let best: Room[] = [];
   let bestLength = 0;
   for (const room of doc.rooms) {
@@ -297,13 +297,19 @@ export function roomForName(
       best.push(room);
     }
   }
-  if (best.length === 1) return { roomId: best[0].id };
-  if (best.length > 1) return { reason: 'AMBIGUOUS' };
-  // Else a word for a kind of room, if the home has one room of that kind.
+  if (best.length > 0) return best;
   const kinds = (Object.keys(KIND_WORDS) as RoomKind[]).filter((k) =>
     KIND_WORDS[k].some((w) => folded.includes(` ${w} `)),
   );
-  const rooms = doc.rooms.filter((r) => kinds.includes(r.kind));
+  return doc.rooms.filter((r) => kinds.includes(r.kind));
+}
+
+/** The room a device's name points at, or why there is none. */
+export function roomForName(
+  doc: HomeLayoutDoc,
+  name: string,
+): { roomId: string } | { reason: 'NO_MATCH' | 'AMBIGUOUS' } {
+  const rooms = roomCandidates(doc, name);
   if (rooms.length === 1) return { roomId: rooms[0].id };
   return { reason: rooms.length > 1 ? 'AMBIGUOUS' : 'NO_MATCH' };
 }

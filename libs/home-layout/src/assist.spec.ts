@@ -7,6 +7,7 @@ import {
   checkCoverage,
   foldName,
   placeDeviceIn,
+  roomCandidates,
   roomForName,
   summarize,
   type DeviceInfo,
@@ -105,6 +106,11 @@ describe('foldName and roomForName', () => {
     expect(roomForName(renamed, 'Lampe chambre')).toEqual({
       reason: 'AMBIGUOUS',
     });
+    // Which ones: both bedrooms, not every room.
+    expect(roomCandidates(renamed, 'Lampe chambre').map((r) => r.name)).toEqual(
+      ['Ana', 'Leo'],
+    );
+    expect(roomCandidates(doc, 'Sensor misterioso')).toEqual([]);
   });
 });
 
