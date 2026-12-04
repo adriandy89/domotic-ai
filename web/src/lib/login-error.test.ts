@@ -12,6 +12,7 @@ describe('loginErrorKey', () => {
     ['email_unverified', 'emailUnverified'],
     ['account_exists', 'accountExists'],
     ['failed', 'failed'],
+    ['too_many_attempts', 'tooManyAttempts'],
   ])('explains %s', (reason, key) => {
     expect(loginErrorKey(`?error=${reason}`)).toBe(key);
   });

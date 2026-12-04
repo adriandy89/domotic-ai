@@ -69,6 +69,8 @@ export const en = {
     '👋 <b>Welcome to Domotic AI!</b>\n\nTo link your account and receive notifications:\n\n1️⃣ Go to the <b>Users</b> section in the dashboard.\n2️⃣ Click "Telegram" on your user profile.\n3️⃣ Copy the verification code and send the command.',
   'telegram.bot.aiInProgress':
     'Please wait for the previous request to complete.',
+  'telegram.bot.aiDailyLimit':
+    "You have used all of today's AI messages. You can write again after 00:00 UTC.",
   'telegram.bot.accountLinked':
     '✅ <b>Account Linked</b>\n\nHello <b>{name}</b>! 👋\n\nYou are all set to receive notifications. 🔔 \n\nTo use AI features, configure your provider in the web dashboard.',
   'telegram.bot.notLinked':
@@ -129,6 +131,8 @@ const es: Record<TranslationKey, string> = {
   'telegram.bot.start':
     '👋 <b>¡Bienvenido a Domotic AI!</b>\n\nPara vincular tu cuenta y recibir notificaciones:\n\n1️⃣ Ve a la sección <b>Usuarios</b> en el panel.\n2️⃣ Pulsa "Telegram" en tu perfil de usuario.\n3️⃣ Copia el código de verificación y envía el comando.',
   'telegram.bot.aiInProgress': 'Espera a que termine la solicitud anterior.',
+  'telegram.bot.aiDailyLimit':
+    'Has usado todos los mensajes de IA de hoy. Podrás volver a escribir a partir de las 00:00 UTC.',
   'telegram.bot.accountLinked':
     '✅ <b>Cuenta vinculada</b>\n\n¡Hola <b>{name}</b>! 👋\n\nYa puedes recibir notificaciones. 🔔 \n\nPara usar las funciones de IA, configura tu proveedor en el panel web.',
   'telegram.bot.notLinked':
@@ -189,6 +193,8 @@ const fr: Record<TranslationKey, string> = {
     '👋 <b>Bienvenue sur Domotic AI !</b>\n\nPour associer votre compte et recevoir des notifications :\n\n1️⃣ Accédez à la section <b>Utilisateurs</b> du tableau de bord.\n2️⃣ Cliquez sur « Telegram » sur votre profil utilisateur.\n3️⃣ Copiez le code de vérification et envoyez la commande.',
   'telegram.bot.aiInProgress':
     'Veuillez attendre la fin de la requête précédente.',
+  'telegram.bot.aiDailyLimit':
+    "Vous avez utilisé tous les messages IA d'aujourd'hui. Vous pourrez écrire à nouveau après 00:00 UTC.",
   'telegram.bot.accountLinked':
     "✅ <b>Compte associé</b>\n\nBonjour <b>{name}</b> ! 👋\n\nVous êtes prêt à recevoir des notifications. 🔔 \n\nPour utiliser les fonctions d'IA, configurez votre fournisseur dans le tableau de bord web.",
   'telegram.bot.notLinked':

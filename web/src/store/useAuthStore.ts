@@ -91,3 +91,8 @@ export const useAuthStore = create<AuthState>((set) => ({
     }
   },
 }));
+
+// The live stream says when the user's attributes changed; keep them here.
+sseService.onUserAttributesUpdated((attributes) => {
+  useAuthStore.getState().updateUser({ attributes });
+});

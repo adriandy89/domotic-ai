@@ -4,6 +4,8 @@ import { NatsClientModule } from '@app/nats-client';
 import { HttpModule } from '@nestjs/axios';
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
+import { APP_GUARD } from '@nestjs/core';
+import { ThrottlerModule } from '@nestjs/throttler';
 import { AiModule } from './ai';
 import { AlexaModule } from './alexa/alexa.module';
 import { AuthModule } from './auth';
@@ -18,6 +20,7 @@ import { ReportsModule } from './reports';
 import { RuleModule } from './rule';
 import { ScheduleModule } from './schedule';
 import { ApplianceMonitorModule } from './appliance-monitor/appliance-monitor.module';
+import { AppThrottlerGuard, THROTTLERS } from './security/rate-limit';
 import { SSEModule } from './sse';
 import { UserModule } from './user';
 
@@ -34,6 +37,8 @@ import { UserModule } from './user';
       timeout: 15_000,
       maxRedirects: 5,
     }),
+    // HTTP only, in memory (a single API replica): see security/rate-limit.
+    ThrottlerModule.forRoot({ throttlers: THROTTLERS }),
     SSEModule,
     AuthModule,
     HomeModule,
@@ -52,6 +57,6 @@ import { UserModule } from './user';
     AlexaModule,
   ],
   controllers: [],
-  providers: [],
+  providers: [{ provide: APP_GUARD, useClass: AppThrottlerGuard }],
 })
 export class AppModule {}

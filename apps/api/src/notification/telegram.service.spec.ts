@@ -2,6 +2,10 @@
  * TelegramService — who may link a Telegram chat to a user (whoever sends the
  * code to the bot gets the user's alerts and AI), and the bot side of it.
  */
+import { translate } from '@app/i18n';
+import { UnauthorizedException } from '@nestjs/common';
+import { AiDailyLimitError } from '../ai/ai.service';
+import { TelegramController } from './telegram.controller';
 import { TelegramService } from './telegram.service';
 
 function makeService({ inOrg = 1, code = 'u-target' as string | null } = {}) {
@@ -128,6 +132,62 @@ describe('TelegramService webhook', () => {
       service.processWebhookUpdate({ message: {} }, secret),
     ).resolves.toMatchObject({ success: false });
   });
+
+  it('recognises the secret Telegram was given', () => {
+    expect(makeService().service.isWebhookAuthentic('s3cret')).toBe(true);
+  });
+
+  it.each([
+    ['a wrong secret', 'nope!!'],
+    ['a secret of another length', 's3cret-longer'],
+    ['no secret', undefined],
+    ['an empty secret', ''],
+    ['a non-string header', ['s3cret']],
+  ])('does not take %s as Telegram', (_, secret) => {
+    expect(makeService().service.isWebhookAuthentic(secret)).toBe(false);
+  });
+
+  it('takes no call as Telegram while no secret is configured', () => {
+    const service = new TelegramService(
+      { get: (_key: string, def: string) => def } as any,
+      {} as any,
+      {} as any,
+      {} as any,
+    );
+    expect(service.isWebhookAuthentic('')).toBe(false);
+    expect(service.isWebhookAuthentic('anything')).toBe(false);
+  });
+});
+
+describe('TelegramController webhook', () => {
+  it('refuses a call without the secret before queueing any work', async () => {
+    const service = {
+      isWebhookAuthentic: jest.fn().mockReturnValue(false),
+      processWebhookUpdate: jest.fn(),
+    };
+    const controller = new TelegramController(service as any);
+    await expect(
+      controller.handleWebhook({ message: {} }, 'nope'),
+    ).rejects.toBeInstanceOf(UnauthorizedException);
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(service.processWebhookUpdate).not.toHaveBeenCalled();
+  });
+
+  it('acknowledges Telegram at once and processes the update after', async () => {
+    const service = {
+      isWebhookAuthentic: jest.fn().mockReturnValue(true),
+      processWebhookUpdate: jest.fn().mockResolvedValue(undefined),
+    };
+    const controller = new TelegramController(service as any);
+    await expect(
+      controller.handleWebhook({ message: {} }, 's3cret'),
+    ).resolves.toEqual({ success: true });
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(service.processWebhookUpdate).toHaveBeenCalledWith(
+      { message: {} },
+      's3cret',
+    );
+  });
 });
 
 describe('TelegramService messages', () => {
@@ -157,5 +217,62 @@ describe('TelegramService messages', () => {
     expect(db.user.update).toHaveBeenCalledWith(
       expect.objectContaining({ data: { telegram_chat_id: '42' } }),
     );
+  });
+});
+
+describe('TelegramService AI messages', () => {
+  function makeAiService(chat: jest.Mock) {
+    const db = {
+      user: {
+        findFirst: jest.fn().mockResolvedValue({
+          id: 'u1',
+          language: 'es',
+          organization: { attributes: { ai: { enabled: true } } },
+        }),
+      },
+    };
+    const cache = {
+      setnx: jest.fn().mockResolvedValue(true),
+      del: jest.fn().mockResolvedValue(undefined),
+    };
+    const service = new TelegramService(
+      {
+        get: (key: string, def: string) =>
+          key === 'TELEGRAM_WEBHOOK_SECRET' ? 's3cret' : def,
+      } as any,
+      db as any,
+      cache as any,
+      { chat } as any,
+    );
+    const bot = { sendMessage: jest.fn().mockResolvedValue({}) };
+    (service as any).bot = bot;
+    return { service, cache, bot };
+  }
+  const message = {
+    message: { chat: { id: 42, type: 'private' }, text: 'enciende la luz' },
+  };
+
+  it('spends the same daily AI messages as the web chat', async () => {
+    const chat = jest.fn().mockRejectedValue(new AiDailyLimitError(600));
+    const { service, cache, bot } = makeAiService(chat);
+    await service.processWebhookUpdate(message, 's3cret');
+    expect(bot.sendMessage).toHaveBeenCalledWith(
+      42,
+      translate('telegram.bot.aiDailyLimit', 'es'),
+    );
+    // The next message is not stuck behind "previous request in progress".
+    expect(cache.del).toHaveBeenCalledWith('ai:in_progress:u1');
+  });
+
+  it('answers with the agent reply', async () => {
+    const chat = jest
+      .fn()
+      .mockResolvedValue({ response: 'Hecho', conversationId: 'u1' });
+    const { service, cache, bot } = makeAiService(chat);
+    await service.processWebhookUpdate(message, 's3cret');
+    expect(bot.sendMessage).toHaveBeenCalledWith(42, 'Hecho', {
+      parse_mode: 'HTML',
+    });
+    expect(cache.del).toHaveBeenCalledWith('ai:in_progress:u1');
   });
 });

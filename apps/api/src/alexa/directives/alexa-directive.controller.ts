@@ -2,6 +2,7 @@ import { Controller, Post, Req, UnauthorizedException } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import type { AlexaRequest } from '../alexa-auth.middleware';
 import type { AlexaDirective } from '../mapping/alexa.types';
+import { NoRateLimit } from '../../security/rate-limit';
 import { AlexaDirectiveService } from './alexa-directive.service';
 
 /**
@@ -15,7 +16,11 @@ import { AlexaDirectiveService } from './alexa-directive.service';
 export class AlexaDirectiveController {
   constructor(private readonly directives: AlexaDirectiveService) {}
 
+  // Not rate limited here: every user's directives come from the same
+  // Lambda, mqtt-core already limits each device to 2 commands a second,
+  // and Alexa expects its own ErrorResponse, not a 429.
   @Post('directives')
+  @NoRateLimit()
   handle(@Req() req: AlexaRequest) {
     // Fail closed if the auth middleware was not applied for any reason.
     if (!req.alexa) {

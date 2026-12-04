@@ -67,6 +67,14 @@ export const common = {
   confirmDelete:
     'Are you sure you want to delete "{{name}}"? This action cannot be undone.',
 
+  errors: {
+    tooManyRequests: 'Too many requests. Wait a moment and try again.',
+    tooManyRequestsWait: 'Too many requests. Try again in {{seconds}} s.',
+    tooManyRequestsWaitMinutes:
+      'Too many requests. Try again in {{minutes}} min.',
+    tooManyRequestsWaitHours: 'Too many requests. Try again in {{hours}} h.',
+  },
+
   themeMenu: 'Theme',
   errorBoundary: {
     title: 'Something went wrong',

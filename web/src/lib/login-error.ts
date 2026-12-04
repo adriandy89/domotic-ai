@@ -4,12 +4,17 @@
  * generic message: the page never shows text taken from the URL.
  */
 export type LoginErrorKey =
-  'inactive' | 'emailUnverified' | 'accountExists' | 'failed';
+  | 'inactive'
+  | 'emailUnverified'
+  | 'accountExists'
+  | 'tooManyAttempts'
+  | 'failed';
 
 const KNOWN: Record<string, LoginErrorKey> = {
   inactive: 'inactive',
   email_unverified: 'emailUnverified',
   account_exists: 'accountExists',
+  too_many_attempts: 'tooManyAttempts',
   failed: 'failed',
 };
 

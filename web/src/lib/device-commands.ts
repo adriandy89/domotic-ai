@@ -1,6 +1,7 @@
 import type { TFunction } from 'i18next';
 import { toast } from 'sonner';
 import { api } from './api';
+import { isRateLimited } from './rate-limit';
 
 interface CommandResponse {
   ok?: boolean;
@@ -28,7 +29,8 @@ export async function sendDeviceCommand(
     const data = res.data as CommandResponse | undefined;
     if (data && data.ok === false) {
       if (data.code === 'FORBIDDEN_ROLE') {
-        // Locks and sirens need a MANAGER or ADMIN (the server decides).
+        // Locks, sirens and unknown devices need a MANAGER or ADMIN (the
+        // server decides).
         toast.error(t('devices.card.forbiddenRole'));
         return false;
       }
@@ -44,7 +46,8 @@ export async function sendDeviceCommand(
     return true;
   } catch (error) {
     console.error('Failed to send command:', error);
-    toast.error(t('devices.card.commandError'));
+    // A 429 already has its own notice (api.ts).
+    if (!isRateLimited(error)) toast.error(t('devices.card.commandError'));
     return false;
   }
 }

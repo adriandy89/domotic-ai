@@ -28,6 +28,7 @@ import type { Response } from 'express';
 import { Readable } from 'node:stream';
 import { GetUserInfo, Permissions } from '../auth/decorators';
 import { AuthenticatedGuard, PermissionsGuard } from '../auth/guards';
+import { BurstLimit, HOUR, RateLimit } from '../security/rate-limit';
 import { Role } from 'generated/prisma/enums';
 import { MonthlyReportsService } from './monthly-reports.service';
 import { ReportsService } from './reports.service';
@@ -50,7 +51,10 @@ export class ReportsController {
     return this.reportsService.getSeries(user.id, q);
   }
 
+  // One request per field of the device, in parallel, on each range change.
   @Get('field-series')
+  @RateLimit(1200)
+  @BurstLimit(300)
   @Permissions([Role.USER, Role.MANAGER])
   @UseGuards(PermissionsGuard)
   async getFieldSeries(
@@ -147,6 +151,7 @@ export class ReportsController {
   }
 
   @Post('monthly-email')
+  @RateLimit(3, HOUR)
   @Permissions([Role.ADMIN])
   @UseGuards(PermissionsGuard)
   async sendMonthlyEmail(@GetUserInfo() user: SessionUser) {
@@ -154,6 +159,7 @@ export class ReportsController {
   }
 
   @Get('export')
+  @RateLimit(10)
   @Permissions([Role.USER, Role.MANAGER])
   @UseGuards(PermissionsGuard)
   @Header('Content-Type', 'text/csv; charset=utf-8')

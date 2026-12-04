@@ -179,6 +179,38 @@ describe('DeviceService.sendCommand roles (same rules as the AI channels)', () =
     expect(nats.sendMessage).toHaveBeenCalled();
   });
 
+  it('refuses a USER every command to a lock, a keypad PIN included', async () => {
+    const { service, nats } = makeService(doorLock);
+    await expect(
+      send(service, 'USER', { pin_code: { user: 5, pin_code: 246810 } }),
+    ).resolves.toMatchObject({ ok: false, code: 'FORBIDDEN_ROLE' });
+    expect(nats.sendMessage).not.toHaveBeenCalled();
+  });
+
+  // An alarm panel or siren from HA Discovery, or a zigbee device without
+  // exposes: nothing says what the command does.
+  const unmodelled = {
+    ...lamp,
+    protocol: 'zigbee',
+    attributes: { definition: { exposes: [] } },
+  };
+
+  it('refuses a USER a device whose actions are not known', async () => {
+    const { service, nats } = makeService(unmodelled);
+    await expect(
+      send(service, 'USER', { panel: 'DISARM' }),
+    ).resolves.toMatchObject({ ok: false, code: 'FORBIDDEN_ROLE' });
+    expect(nats.sendMessage).not.toHaveBeenCalled();
+  });
+
+  it('still lets a MANAGER send to a device whose actions are not known', async () => {
+    const { service, nats } = makeService(unmodelled);
+    await expect(
+      send(service, 'MANAGER', { panel: 'DISARM' }),
+    ).resolves.toEqual({ ok: true });
+    expect(nats.sendMessage).toHaveBeenCalled();
+  });
+
   it.each(['GUEST', 'unknown'])(
     'leaves %s read-only even if it reached the endpoint',
     async (role) => {

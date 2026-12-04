@@ -67,15 +67,23 @@ describe('critical actions', () => {
     },
   );
 
-  it('keeps declared non-critical actions of a critical device open', () => {
-    const battery = { property: 'auto_relock', type: 'binary' };
-    expect(
-      criticalCommandKeys({ auto_relock: true, state: 'LOCK' }, [
-        lock,
-        battery,
-      ]),
-    ).toEqual(['state']);
-  });
+  it.each([
+    ['a new keypad PIN', { pin_code: { user: 5, pin_code: 246810 } }],
+    ['auto relock', { auto_relock: false }],
+    [
+      'a declared setting next to the lock',
+      { auto_relock: true, state: 'LOCK' },
+    ],
+  ])(
+    'treats every command to a lock or siren as critical: %s',
+    (_, command) => {
+      const pinCode = { property: 'pin_code', type: 'composite' };
+      const autoRelock = { property: 'auto_relock', type: 'binary' };
+      expect(criticalCommandKeys(command, [lock, pinCode, autoRelock])).toEqual(
+        Object.keys(command),
+      );
+    },
+  );
 
   it('lets only MANAGER and ADMIN run them (fails closed)', () => {
     expect(mayRunCriticalActions('ADMIN')).toBe(true);

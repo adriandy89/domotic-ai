@@ -21,6 +21,7 @@ import {
   takeUntil,
 } from 'rxjs';
 import { AuthenticatedGuard, AuthService, GetUserInfo } from '../auth';
+import { NoRateLimit } from '../security/rate-limit';
 import { sessionRevoked$ } from './session-revoked';
 import type {
   IDeviceAvailability,
@@ -73,7 +74,9 @@ export class SSEController implements OnModuleDestroy {
 
   // ? Unified SSE Stream --------------------------------------------------------------
 
+  // The live sensor data: never rate limited.
   @UseGuards(AuthenticatedGuard)
+  @NoRateLimit()
   @Sse('stream')
   stream(
     @GetUserInfo() user: SessionUser,

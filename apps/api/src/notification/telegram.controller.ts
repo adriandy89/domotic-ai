@@ -9,6 +9,7 @@ import {
   Param,
   ParseUUIDPipe,
   Post,
+  UnauthorizedException,
   UseGuards,
 } from '@nestjs/common';
 import { ApiParam } from '@nestjs/swagger';
@@ -16,6 +17,7 @@ import { Role } from 'generated/prisma/enums';
 import { AuthenticatedGuard } from '../auth';
 import { GetUserInfo, Permissions } from '../auth/decorators';
 import { PermissionsGuard } from '../auth/guards';
+import { MINUTE, NoRateLimit, RateLimit } from '../security/rate-limit';
 import { TelegramService } from './telegram.service';
 
 @Controller('telegram')
@@ -24,12 +26,19 @@ export class TelegramController {
 
   constructor(private readonly telegramService: TelegramService) {}
 
+  // Telegram's servers: not rate limited; a call without the secret is
+  // refused before any work is queued.
   @Post('webhook')
+  @NoRateLimit()
   @HttpCode(HttpStatus.OK)
   async handleWebhook(
     @Body() update: any,
     @Headers('x-telegram-bot-api-secret-token') secretToken: string,
   ) {
+    if (!this.telegramService.isWebhookAuthentic(secretToken)) {
+      this.logger.warn('Refused a Telegram webhook call without its secret');
+      throw new UnauthorizedException();
+    }
     this.logger.log('Received Telegram webhook update');
     try {
       setImmediate(async () => {
@@ -54,6 +63,7 @@ export class TelegramController {
   }
 
   @Post('user/:id/generate-code')
+  @RateLimit(5, 10 * MINUTE)
   @ApiParam({ name: 'id', type: String, required: true })
   @UseGuards(AuthenticatedGuard)
   @Permissions([Role.USER, Role.MANAGER])

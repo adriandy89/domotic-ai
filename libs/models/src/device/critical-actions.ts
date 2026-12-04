@@ -27,20 +27,15 @@ export function mayRunCriticalActions(role: unknown): boolean {
 }
 
 /**
- * The command keys that reach a critical action of the device. On a device
- * with any critical action, a key that is not one of its declared
- * non-critical actions counts as critical too: validation lets meta-controls
- * through (`write`/`read` raw cluster access, `state_<endpoint>`, `effect`…)
- * that can unlock or silence the device without naming its action.
+ * The command keys that need a MANAGER or ADMIN: on a lock or siren, every
+ * one of them. Its other settings are not harmless: a keypad PIN
+ * (`pin_code`) opens the door in person, and meta-controls (`write`/`read`
+ * raw cluster access, `state_<endpoint>`, `effect`…) can unlock or silence it
+ * without naming its action. On any other device, none.
  */
 export function criticalCommandKeys(
   command: Record<string, unknown>,
   actions: DeviceAction[],
 ): string[] {
-  const hasCritical = actions.some(isCriticalAction);
-  return Object.keys(command).filter((key) => {
-    const action = actions.find((a) => a.property === key);
-    if (!action) return hasCritical;
-    return isCriticalAction(action);
-  });
+  return actions.some(isCriticalAction) ? Object.keys(command) : [];
 }

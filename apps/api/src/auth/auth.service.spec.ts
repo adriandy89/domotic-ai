@@ -143,6 +143,20 @@ describe('AuthService.validateOAuthUser', () => {
     expect(accounts.create).not.toHaveBeenCalled();
   });
 
+  it('does not tell whether an account exists for an unverified email', async () => {
+    // Any Entra tenant admin can set `mail` to someone else's address: the
+    // answer must not depend on whether that address has an account here.
+    const withAccount = makeService({ byEmail: loginRow() });
+    const without = makeService();
+    const unverified = google({ provider: 'microsoft', emailVerified: false });
+    expect(
+      await rejection(withAccount.service.validateOAuthUser(unverified)),
+    ).toBe('email_unverified');
+    expect(await rejection(without.service.validateOAuthUser(unverified))).toBe(
+      'email_unverified',
+    );
+  });
+
   it('does not link a disabled account, even by a verified email', async () => {
     const { service, accounts } = makeService({
       byEmail: loginRow({ is_active: false }),

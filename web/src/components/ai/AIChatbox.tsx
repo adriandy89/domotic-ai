@@ -13,6 +13,7 @@ import {
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '../../lib/api';
+import { chatErrorKey } from '../../lib/chat-error';
 import { cn } from '../../lib/utils';
 import { useAuthStore } from '../../store/useAuthStore';
 import { useHomesStore } from '../../store/useHomesStore';
@@ -256,7 +257,7 @@ export default function AIChatbox() {
       console.error('Error sending message:', error);
       const errorMessage: ChatMessage = {
         id: crypto.randomUUID(),
-        content: t('chat.error'),
+        content: t(chatErrorKey(error)),
         role: 'assistant',
         timestamp: new Date().toISOString(),
       };

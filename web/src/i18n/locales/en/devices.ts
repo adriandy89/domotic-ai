@@ -29,7 +29,7 @@ export const devices = {
     commandFailed: 'Command rejected by the device',
     commandError: 'Failed to send command',
     forbiddenRole:
-      'Only a manager or administrator can operate locks and sirens',
+      'Your role cannot do this: locks, sirens and devices without known controls need a manager or administrator',
     remote: 'Remote control',
     favorite: 'Add to favourites',
     unfavorite: 'Remove from favourites',

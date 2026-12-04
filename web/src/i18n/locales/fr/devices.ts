@@ -31,7 +31,7 @@ export const devices: DevicesNS = {
     commandFailed: 'Commande rejetée par l’appareil',
     commandError: 'Échec de l’envoi de la commande',
     forbiddenRole:
-      'Seul un gestionnaire ou un administrateur peut utiliser les serrures et les sirènes',
+      'Votre rôle ne permet pas cette action : les serrures, les sirènes et les appareils sans commandes connues nécessitent un gestionnaire ou un administrateur',
     remote: 'Télécommande',
     favorite: 'Ajouter aux favoris',
     unfavorite: 'Retirer des favoris',

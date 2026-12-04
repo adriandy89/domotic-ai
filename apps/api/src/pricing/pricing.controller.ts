@@ -30,6 +30,7 @@ import {
   PermissionsGuard,
   PlatformAdminGuard,
 } from '../auth/guards';
+import { BurstLimit, RateLimit } from '../security/rate-limit';
 import { refreshRangeError } from './refresh-range';
 import { PriceFetchService } from './price-fetch.service';
 import { PricingService } from './pricing.service';
@@ -70,7 +71,10 @@ export class PricingController {
     return this.pricingService.updateHomeTariff(user.id, homeId, dto);
   }
 
+  // The dashboard asks for every home's prices at once.
   @Get('homes/:homeId/prices')
+  @RateLimit(1200)
+  @BurstLimit(300)
   @Permissions([Role.USER, Role.MANAGER])
   @UseGuards(PermissionsGuard)
   async getHomePrices(
@@ -94,6 +98,7 @@ export class PricingController {
   }
 
   @Post('admin/refresh')
+  @RateLimit(5)
   @Permissions([Role.ADMIN])
   // Provider tokens and prices are platform-wide, not per organization.
   @UseGuards(PermissionsGuard, PlatformAdminGuard)

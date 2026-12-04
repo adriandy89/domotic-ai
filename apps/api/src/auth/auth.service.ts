@@ -90,6 +90,14 @@ export class AuthService {
       return this.admit(user);
     }
 
+    // An email the provider did not verify neither joins nor creates an
+    // account: it could be someone else's address (a Microsoft tenant admin
+    // can set any `mail`). Refused before looking it up, so the answer never
+    // tells whether that address has an account here.
+    if (!oauthUser.emailVerified) {
+      throw new LoginRejectedError('email_unverified');
+    }
+
     // 2. An existing account with the same email.
     const existingUser = await this.dbService.user.findUnique({
       where: { email: oauthUser.email },
@@ -113,13 +121,8 @@ export class AuthService {
       return admitted;
     }
 
-    // 3. New user - create organization and user. Never on an email the
-    // provider did not verify: the account would hold someone else's
-    // address (e.g. a Microsoft tenant admin can set any `mail`), and the
-    // real owner could then neither sign up nor be invited.
-    if (!oauthUser.emailVerified) {
-      throw new LoginRejectedError('email_unverified');
-    }
+    // 3. New user - create organization and user (verified email only,
+    // checked above).
     const organization = await this.dbService.organization.create({
       data: {
         name: `Organization of ${oauthUser.email}`,

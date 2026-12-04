@@ -5,7 +5,7 @@ import { translate } from '@app/i18n';
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { randomInt } from 'node:crypto';
-import { AIChatRequest, AiService } from '../ai';
+import { AIChatRequest, AiDailyLimitError, AiService } from '../ai';
 const TelegramBot = require('node-telegram-bot-api');
 
 /** `/verify` attempts per chat in the code's lifetime (a code has 6 digits). */
@@ -306,23 +306,25 @@ export class TelegramService implements OnModuleInit {
       .trim();
   }
 
+  /**
+   * Whether a webhook call carries the secret Telegram was given. Without a
+   * configured TELEGRAM_WEBHOOK_SECRET no call is Telegram.
+   */
+  isWebhookAuthentic(secretToken: unknown): boolean {
+    if (!this.webhookSecret) return false;
+    if (typeof secretToken !== 'string' || !secretToken) return false;
+    return safeEqual(Buffer.from(secretToken), Buffer.from(this.webhookSecret));
+  }
+
   // Process webhook updates
   async processWebhookUpdate(update: any, secretToken: string) {
-    this.logger.debug('Processing webhook update:', JSON.stringify(update));
     try {
-      if (!this.webhookSecret || !secretToken) {
-        this.logger.warn(
-          'TELEGRAM_WEBHOOK_SECRET is not configured. Webhook not set.',
-        );
-        return { success: false, error: 'Webhook not set' };
-      }
-      // Validate secret token if configured
-      if (
-        !safeEqual(Buffer.from(secretToken), Buffer.from(this.webhookSecret))
-      ) {
-        this.logger.warn('Invalid webhook secret token');
+      // Checked again here, whoever calls this.
+      if (!this.isWebhookAuthentic(secretToken)) {
+        this.logger.warn('Invalid or unconfigured webhook secret token');
         return { success: false, error: 'Invalid secret token' };
       }
+      this.logger.debug('Processing webhook update:', JSON.stringify(update));
 
       if (update.message) {
         await this.handleMessage(update.message);
@@ -395,9 +397,20 @@ export class TelegramService implements OnModuleInit {
             `User ${user.id} sent message: "${text.substring(0, 50)}..."`,
           );
 
-          const response = await this.aiService.chat(request);
-
-          await this.cacheService.del(`ai:in_progress:${user.id}`);
+          let response: Awaited<ReturnType<AiService['chat']>>;
+          try {
+            response = await this.aiService.chat(request);
+          } catch (error) {
+            // Same daily AI messages as the web chat.
+            if (!(error instanceof AiDailyLimitError)) throw error;
+            await this.bot.sendMessage(
+              chatId,
+              translate('telegram.bot.aiDailyLimit', user.language),
+            );
+            return;
+          } finally {
+            await this.cacheService.del(`ai:in_progress:${user.id}`);
+          }
 
           await this.bot.sendMessage(
             chatId,

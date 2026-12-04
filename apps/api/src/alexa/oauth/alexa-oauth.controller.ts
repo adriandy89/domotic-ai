@@ -12,6 +12,7 @@ import { ApiTags } from '@nestjs/swagger';
 import * as crypto from 'crypto';
 import type { Request, Response } from 'express';
 import { AuthenticatedGuard } from '../../auth/guards';
+import { NoRateLimit, RateLimit } from '../../security/rate-limit';
 import { AuthorizeDecisionDto } from './dto/authorize-decision.dto';
 import { AlexaOAuthClientService } from './alexa-oauth-client.service';
 import { AlexaOAuthService, OAuthGrantError } from './alexa-oauth.service';
@@ -33,6 +34,7 @@ export class AlexaOAuthController {
    * render an error page, NOT redirect (RFC 6749 §4.1.2.1).
    */
   @Get('authorize')
+  @RateLimit(20)
   async authorize(@Req() req: Request, @Res() res: Response) {
     // Repeated query params arrive as arrays; treat anything non-string as absent.
     const q = {
@@ -97,6 +99,7 @@ export class AlexaOAuthController {
   }
 
   @Post('authorize/decision')
+  @RateLimit(20)
   @UseGuards(AuthenticatedGuard)
   async decision(
     @Req() req: Request,
@@ -148,7 +151,10 @@ export class AlexaOAuthController {
    * Token endpoint. Client auth via HTTP Basic or body params; accepts
    * x-www-form-urlencoded (what Alexa sends) and JSON.
    */
+  // Called by Amazon's servers with a high-entropy client secret: not
+  // rate limited, so a shared Amazon IP never blocks account linking.
   @Post('token')
+  @NoRateLimit()
   async token(@Req() req: Request, @Res() res: Response) {
     res.setHeader('Cache-Control', 'no-store');
     res.setHeader('Pragma', 'no-cache');

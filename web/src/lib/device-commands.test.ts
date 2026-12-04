@@ -38,6 +38,20 @@ describe('sendDeviceCommand', () => {
     });
   });
 
+  it('leaves a 429 to the rate-limit notice (no second toast)', async () => {
+    post.mockRejectedValue({ isAxiosError: true, response: { status: 429 } });
+    await expect(sendDeviceCommand(t, 'd1', { state: 'ON' })).resolves.toBe(
+      false,
+    );
+    expect(toastError).not.toHaveBeenCalled();
+  });
+
+  it('reports any other failure to send', async () => {
+    post.mockRejectedValue(new Error('network'));
+    await sendDeviceCommand(t, 'd1', { state: 'ON' });
+    expect(toastError).toHaveBeenCalledWith('devices.card.commandError');
+  });
+
   it('succeeds silently', async () => {
     post.mockResolvedValue({ data: { ok: true } });
     await expect(sendDeviceCommand(t, 'd1', { state: 'ON' })).resolves.toBe(

@@ -1,4 +1,5 @@
 import { UnauthorizedException } from '@nestjs/common';
+import { ThrottlerException } from '@nestjs/throttler';
 import { LoginRejectedError } from './login-policy';
 import { OAuthCallbackFilter, loginErrorPath } from './oauth-callback.filter';
 
@@ -18,6 +19,12 @@ describe('loginErrorPath', () => {
     ['a thrown string', 'boom'],
   ])('says only "failed" for %s', (_, error) => {
     expect(loginErrorPath(error)).toBe('/login?error=failed');
+  });
+
+  it('says "too_many_attempts" when the sign-in routes are rate limited', () => {
+    expect(loginErrorPath(new ThrottlerException())).toBe(
+      '/login?error=too_many_attempts',
+    );
   });
 });
 

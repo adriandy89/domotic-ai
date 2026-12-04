@@ -66,6 +66,17 @@ export const common: CommonNS = {
   confirmDelete:
     '¿Seguro que quieres eliminar "{{name}}"? Esta acción no se puede deshacer.',
 
+  errors: {
+    tooManyRequests:
+      'Demasiadas peticiones. Espera un momento y vuelve a intentarlo.',
+    tooManyRequestsWait:
+      'Demasiadas peticiones. Vuelve a intentarlo en {{seconds}} s.',
+    tooManyRequestsWaitMinutes:
+      'Demasiadas peticiones. Vuelve a intentarlo en {{minutes}} min.',
+    tooManyRequestsWaitHours:
+      'Demasiadas peticiones. Vuelve a intentarlo en {{hours}} h.',
+  },
+
   themeMenu: 'Tema',
   errorBoundary: {
     title: 'Algo ha fallado',

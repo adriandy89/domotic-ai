@@ -12,6 +12,7 @@ import {
 import { ApiTags } from '@nestjs/swagger';
 import { GetUserInfo } from '../../auth/decorators';
 import { AuthenticatedGuard } from '../../auth/guards';
+import { RateLimit } from '../../security/rate-limit';
 import { CreateXiaozhiIntegrationDto } from './dto/create-xiaozhi-integration.dto';
 import { UpdateXiaozhiIntegrationDto } from './dto/update-xiaozhi-integration.dto';
 import { XiaozhiIntegrationService } from './xiaozhi-integration.service';
@@ -51,6 +52,7 @@ export class XiaozhiIntegrationController {
   }
 
   @Post(':id/test')
+  @RateLimit(10)
   async test(@GetUserInfo() user: SessionUser, @Param('id') id: string) {
     await this.svc.test(user.id, id);
     return { ok: true };

@@ -19,6 +19,8 @@ export const auth: AuthNS = {
       'Votre fournisseur n’a pas vérifié cette adresse e-mail : elle ne peut ni créer ni ouvrir de compte. Vérifiez-la auprès du fournisseur, ou connectez-vous avec un autre.',
     accountExists:
       'Un compte avec cette adresse e-mail existe déjà. Connectez-vous avec le fournisseur utilisé auparavant ; si vous avez été invité, utilisez Google ou GitHub avec cette adresse.',
+    tooManyAttempts:
+      'Trop de tentatives de connexion depuis votre réseau. Patientez une minute puis réessayez.',
     failed: 'La connexion a échoué. Veuillez réessayer.',
   },
 };

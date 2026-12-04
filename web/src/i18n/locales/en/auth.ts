@@ -18,6 +18,8 @@ export const auth = {
       'Your provider has not verified this email address, so it cannot create or open an account. Verify it with the provider, or sign in with another one.',
     accountExists:
       'An account with this email already exists. Sign in with the provider you used before; if you were invited, use Google or GitHub with this email.',
+    tooManyAttempts:
+      'Too many sign-in attempts from your network. Wait a minute and try again.',
     failed: 'Sign-in failed. Please try again.',
   },
 };

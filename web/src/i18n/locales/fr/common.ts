@@ -66,6 +66,14 @@ export const common: CommonNS = {
   confirmDelete:
     'Voulez-vous vraiment supprimer « {{name}} » ? Cette action est irréversible.',
 
+  errors: {
+    tooManyRequests: 'Trop de requêtes. Patientez un instant puis réessayez.',
+    tooManyRequestsWait: 'Trop de requêtes. Réessayez dans {{seconds}} s.',
+    tooManyRequestsWaitMinutes:
+      'Trop de requêtes. Réessayez dans {{minutes}} min.',
+    tooManyRequestsWaitHours: 'Trop de requêtes. Réessayez dans {{hours}} h.',
+  },
+
   themeMenu: 'Thème',
   errorBoundary: {
     title: 'Un problème est survenu',

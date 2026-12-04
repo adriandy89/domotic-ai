@@ -576,11 +576,20 @@ export class DeviceService {
     }
     const command = commandDTO.command as Record<string, unknown>;
     if (!mayRunCriticalActions(role)) {
-      // Checked on the raw command: on a lock or siren any key that is not
-      // a declared non-critical action counts as critical (fails closed).
       const actions = getAdapter(device.protocol).getAvailableActions(
         device.attributes,
       );
+      // Nothing says what a command to it does (an alarm panel or siren
+      // from HA Discovery, a zigbee device without exposes): fail closed,
+      // as the AI channels do for everyone.
+      if (actions.length === 0) {
+        return {
+          ok: false,
+          code: 'FORBIDDEN_ROLE',
+          error: `Only a MANAGER or ADMIN can control ${device.name}: its actions are not known`,
+        };
+      }
+      // Every command to a lock or siren (fails closed).
       const critical = criticalCommandKeys(command, actions);
       if (critical.length > 0) {
         return {

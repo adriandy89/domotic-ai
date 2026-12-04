@@ -19,6 +19,8 @@ export const auth: AuthNS = {
       'Tu proveedor no ha verificado este email, así que no puede crear ni abrir una cuenta. Verifícalo con el proveedor o entra con otro.',
     accountExists:
       'Ya existe una cuenta con este email. Entra con el proveedor que usaste antes; si te invitaron, usa Google o GitHub con este email.',
+    tooManyAttempts:
+      'Demasiados intentos de inicio de sesión desde tu red. Espera un minuto y vuelve a intentarlo.',
     failed: 'No se pudo iniciar sesión. Inténtalo de nuevo.',
   },
 };

@@ -25,6 +25,7 @@ import {
 } from '@nestjs/common';
 import { AuthenticatedGuard, PermissionsGuard } from '../auth/guards';
 import { GetUserInfo, Permissions } from '../auth/decorators';
+import { RateLimit } from '../security/rate-limit';
 import { Role } from 'generated/prisma/enums';
 import type { SessionUser } from '@app/models';
 
@@ -187,6 +188,7 @@ export class DeviceController {
   // USER and above switch devices (as on the AI channels); locks and
   // sirens need MANAGER/ADMIN, checked by the service.
   @Post('command/send')
+  @RateLimit(120)
   @Permissions([Role.USER, Role.MANAGER])
   @UseGuards(PermissionsGuard)
   async sendCommand(
