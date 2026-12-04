@@ -1,10 +1,16 @@
 import { CacheService } from '@app/cache';
+import { safeEqual } from '@app/crypto';
 import { DbService } from '@app/db';
 import { translate } from '@app/i18n';
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { randomInt } from 'node:crypto';
 import { AIChatRequest, AiService } from '../ai';
 const TelegramBot = require('node-telegram-bot-api');
+
+/** `/verify` attempts per chat in the code's lifetime (a code has 6 digits). */
+const MAX_VERIFY_ATTEMPTS = 5;
+const CODE_TTL_SECONDS = 600;
 
 @Injectable()
 export class TelegramService implements OnModuleInit {
@@ -74,8 +80,8 @@ export class TelegramService implements OnModuleInit {
   }
 
   async generateVerificationCode(userId: string): Promise<string> {
-    const code = Math.floor(100000 + Math.random() * 900000).toString();
-    const ttlSeconds = 600; // 10 minutes
+    const code = randomInt(100000, 1000000).toString();
+    const ttlSeconds = CODE_TTL_SECONDS;
 
     // Clean up existing code for this user if any
     const existingCodeKey = `telegram:user:${userId}:code`;
@@ -96,10 +102,29 @@ export class TelegramService implements OnModuleInit {
     return code;
   }
 
+  /** Whether this user may be linked by `requester` (themselves, or an ADMIN of their organization). */
+  async canGenerateCodeFor(
+    requester: { id: string; role: string; organization_id: string },
+    userId: string,
+  ): Promise<boolean> {
+    if (requester.id === userId) return true;
+    if (requester.role !== 'ADMIN' || !requester.organization_id) return false;
+    const found = await this.dbService.user.count({
+      where: { id: userId, organization_id: requester.organization_id },
+    });
+    return found === 1;
+  }
+
   async verifyAndLinkAccount(chatId: string, code: string): Promise<boolean> {
-    const userId = await this.cacheService.get<string>(
-      `telegram:code:${code}:user`,
+    // A 6-digit code is guessable without a cap on attempts.
+    const attempts = await this.cacheService.incrWithExpire(
+      `telegram:verify:${chatId}:attempts`,
+      CODE_TTL_SECONDS,
     );
+    const userId =
+      attempts <= MAX_VERIFY_ATTEMPTS && /^\d{6}$/.test(code)
+        ? await this.cacheService.get<string>(`telegram:code:${code}:user`)
+        : null;
 
     if (!userId) {
       await this.bot.sendMessage(
@@ -291,7 +316,9 @@ export class TelegramService implements OnModuleInit {
         return { success: false, error: 'Webhook not set' };
       }
       // Validate secret token if configured
-      if (this.webhookSecret && secretToken !== this.webhookSecret) {
+      if (
+        !safeEqual(Buffer.from(secretToken), Buffer.from(this.webhookSecret))
+      ) {
         this.logger.warn('Invalid webhook secret token');
         return { success: false, error: 'Invalid secret token' };
       }

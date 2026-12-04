@@ -7,6 +7,7 @@ import {
   HttpStatus,
   Logger,
   Param,
+  ParseUUIDPipe,
   Post,
   UseGuards,
 } from '@nestjs/common';
@@ -58,16 +59,12 @@ export class TelegramController {
   @Permissions([Role.USER, Role.MANAGER])
   @UseGuards(PermissionsGuard)
   async generateTelegramVerificationCode(
-    @Param('id') id: string,
+    @Param('id', ParseUUIDPipe) id: string,
     @GetUserInfo() user: SessionUser,
   ) {
-    // Verify that the authenticated user is the same as the one requesting the code
-    // or has admin permissions
-    if (
-      user.id !== id &&
-      user.role !== Role.MANAGER &&
-      user.role !== Role.ADMIN
-    ) {
+    // Whoever sends the code to the bot receives this user's alerts and talks
+    // to the AI as them: only the user, or an ADMIN of their organization.
+    if (!(await this.telegramService.canGenerateCodeFor(user, id))) {
       return {
         success: false,
         error: 'You do not have permission to perform this action',
