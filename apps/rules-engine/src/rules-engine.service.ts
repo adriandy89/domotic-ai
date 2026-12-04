@@ -24,6 +24,8 @@ import {
 } from '@app/rules-evaluator';
 
 // Type matching the select query structure
+import { AUTHOR_SELECT, AutomationAuthor, authorMayRun } from './author-scope';
+
 type RuleSelected = {
   id: string;
   name: string;
@@ -44,7 +46,7 @@ type RuleSelected = {
     organization_id: string;
     phone: string | null;
     email: string;
-  };
+  } & AutomationAuthor;
   conditions: {
     id: string;
     device_id: string;
@@ -151,6 +153,7 @@ export class RulesEngineService {
             organization_id: true,
             phone: true,
             email: true,
+            ...AUTHOR_SELECT,
           },
         },
         interval: true,
@@ -189,7 +192,15 @@ export class RulesEngineService {
       },
     });
 
-    return rules;
+    return rules.filter((rule) => {
+      const ok = authorMayRun(rule.home?.id, rule.user);
+      if (!ok) {
+        this.logger.verbose(
+          `Rule ${rule.id} skipped: its author is disabled or no longer in the home`,
+        );
+      }
+      return ok;
+    });
   }
 
   /**
@@ -440,22 +451,41 @@ export class RulesEngineService {
     // Clear the pending job cache
     await this.cacheService.del(getKeyRulePendingJob(jobData.ruleId));
 
-    // Re-check the "when to execute" window at fire time — it may have closed
-    // during the interval (or the rule may have been edited). Reload the minimal
-    // fields needed in case the window depends on the home timezone.
-    const ruleWindow = await this.dbService.rule.findUnique({
-      where: { id: jobData.ruleId },
+    // Reload the rule at fire time: it may have been deleted, deactivated or
+    // edited during the interval, its author disabled or removed from the
+    // home, or its "when to execute" window closed. The job's own copy of the
+    // results is never run on its own.
+    const ruleWindow = await this.dbService.rule.findFirst({
+      where: { id: jobData.ruleId, active: true },
       select: {
         window_active: true,
         window_days: true,
         window_all_day: true,
         window_start: true,
         window_end: true,
-        home: { select: { timezone: true } },
+        home: { select: { id: true, timezone: true } },
+        user: { select: AUTHOR_SELECT },
+        results: {
+          select: {
+            id: true,
+            device_id: true,
+            event: true,
+            attribute: true,
+            data: true,
+            type: true,
+            channel: true,
+            resend_after: true,
+          },
+        },
       },
     });
+    if (!ruleWindow || !authorMayRun(ruleWindow.home?.id, ruleWindow.user)) {
+      this.logger.log(
+        `Delayed rule ${jobData.ruleId} no longer runs (deleted, inactive or author out of the home); skipping`,
+      );
+      return;
+    }
     if (
-      ruleWindow &&
       !isWithinExecutionWindow(
         ruleWindow,
         new Date(),
@@ -468,8 +498,8 @@ export class RulesEngineService {
       return;
     }
 
-    // Execute each result
-    for (const result of jobData.results) {
+    // Execute each result (as the rule is now)
+    for (const result of ruleWindow.results) {
       try {
         if (result.type === ResultType.COMMAND) {
           await this.executeCommand(jobData.homeUniqueId, result);
