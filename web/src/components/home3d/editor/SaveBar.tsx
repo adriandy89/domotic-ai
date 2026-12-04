@@ -25,7 +25,14 @@ import { LayoutMenu } from './LayoutMenu';
  * the "someone saved first" dialog. Saving drops placements of devices that
  * left the home.
  */
-export function SaveBar({ homeId }: { homeId: string }) {
+export function SaveBar({
+  homeId,
+  locked = false,
+}: {
+  homeId: string;
+  /** The design assistant is working or its suggestion awaits review. */
+  locked?: boolean;
+}) {
   const { t } = useTranslation();
   const session = useLayoutEditorStore((s) => s.sessions[homeId]);
   const editor = useLayoutEditorStore.getState;
@@ -63,7 +70,7 @@ export function SaveBar({ homeId }: { homeId: string }) {
           className="h-8 w-8"
           aria-label={t('home3d.edit.undo')}
           title={t('home3d.edit.undo')}
-          disabled={session.past.length === 0 || session.saving}
+          disabled={session.past.length === 0 || session.saving || locked}
           onClick={() => editor().undo(homeId)}
         >
           <Undo2 className="h-4 w-4" aria-hidden="true" />
@@ -74,23 +81,23 @@ export function SaveBar({ homeId }: { homeId: string }) {
           className="h-8 w-8"
           aria-label={t('home3d.edit.redo')}
           title={t('home3d.edit.redo')}
-          disabled={session.future.length === 0 || session.saving}
+          disabled={session.future.length === 0 || session.saving || locked}
           onClick={() => editor().redo(homeId)}
         >
           <Redo2 className="h-4 w-4" aria-hidden="true" />
         </Button>
-        <LayoutMenu homeId={homeId} session={session} />
+        <LayoutMenu homeId={homeId} session={session} disabled={locked} />
         <Button
           variant="outline"
           size="sm"
-          disabled={!dirty || session.saving}
+          disabled={!dirty || session.saving || locked}
           onClick={() => setConfirmDiscard(true)}
         >
           {t('home3d.edit.discard')}
         </Button>
         <Button
           size="sm"
-          disabled={!dirty || session.saving}
+          disabled={!dirty || session.saving || locked}
           onClick={() =>
             void editor()
               .save(homeId, deviceIds ?? null)

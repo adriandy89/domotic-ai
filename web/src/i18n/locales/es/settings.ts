@@ -12,7 +12,8 @@ export const settings: SettingsNS = {
   },
   language: {
     title: 'Idioma',
-    description: 'Idioma utilizado para la interfaz y todas tus notificaciones.',
+    description:
+      'Idioma utilizado para la interfaz y todas tus notificaciones.',
     label: 'Idioma',
     updated: 'Idioma actualizado',
     error: 'No se pudo actualizar el idioma',
@@ -62,7 +63,8 @@ export const settings: SettingsNS = {
   sessions: {
     title: 'Sesiones activas',
     description_one: 'Tienes {{count}} sesión activa en otro navegador.',
-    description_other: 'Tienes {{count}} sesiones activas en otros navegadores.',
+    description_other:
+      'Tienes {{count}} sesiones activas en otros navegadores.',
     logout: 'Cerrar sesión en el otro navegador',
     confirmTitle: '¿Estás activo en otro navegador?',
     confirmDesc:
@@ -112,7 +114,8 @@ export const settings: SettingsNS = {
     setupInspector:
       '<b>MCP Inspector</b>: elige <em>Streamable HTTP</em>, apúntalo a <code>{{url}}</code> y define la cabecera <code>Authorization: Bearer …</code> o añade <code>?token=…</code> a la URL.',
     createTitle: 'Crear token MCP',
-    createDesc: 'Dale al token un nombre reconocible (el cliente al que pertenece).',
+    createDesc:
+      'Dale al token un nombre reconocible (el cliente al que pertenece).',
     namePlaceholder: 'p. ej. Claude Desktop',
     tokenCreated: 'Token creado',
     tokenCreatedDesc:
@@ -252,6 +255,9 @@ export const settings: SettingsNS = {
     provider: 'Proveedor',
     selectProvider: 'Selecciona un proveedor',
     model: 'Modelo',
+    layoutModel: 'Modelo del asistente de diseño 3D',
+    layoutModelHint:
+      'Opcional. Déjalo vacío para usar el modelo de arriba. Un modelo más grande distribuye mejor las casas.',
     apiKey: 'Clave de API',
     getKey: 'Obtener una clave',
     showKey: 'Mostrar clave',
@@ -303,7 +309,8 @@ export const settings: SettingsNS = {
     marketHint:
       'Precios horarios de mercado (término de energía, impuestos excluidos). Las horas sin datos publicados usan el precio fijo de arriba y se marcan como estimaciones.',
     save: 'Guardar tarifa',
-    onlyManagers: 'Solo los gestores pueden cambiar la configuración de la tarifa.',
+    onlyManagers:
+      'Solo los gestores pueden cambiar la configuración de la tarifa.',
     errorNoPeriods: 'Añade al menos un periodo (o carga el preset 2.0TD).',
     errorPickProviderZone: 'Elige un proveedor y una zona.',
     errorSaveFailed: 'No se pudo guardar la tarifa',
@@ -327,7 +334,8 @@ export const settings: SettingsNS = {
     activeToken: 'Token activo',
     fromEnv: ' · desde variable de entorno',
     apiToken: 'Token de API',
-    currentTokenPlaceholder: 'Actual: {{token}} (introduce uno nuevo para reemplazarlo)',
+    currentTokenPlaceholder:
+      'Actual: {{token}} (introduce uno nuevo para reemplazarlo)',
     pasteToken: 'Pega el token…',
     showToken: 'Mostrar token',
     hideToken: 'Ocultar token',
@@ -348,6 +356,7 @@ export const settings: SettingsNS = {
     labelPlaceholder: 'Etiqueta',
     periodName: 'Periodo {{n}}',
     addPeriod: 'Añadir periodo',
-    overlap: '"{{a}}" se solapa con "{{b}}" — gana el primer periodo coincidente',
+    overlap:
+      '"{{a}}" se solapa con "{{b}}" — gana el primer periodo coincidente',
   },
 };

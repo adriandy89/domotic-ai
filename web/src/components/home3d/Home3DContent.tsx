@@ -5,6 +5,7 @@ import { toast } from 'sonner';
 import { hasWebGL } from '../../lib/home3d/webgl';
 import { planPermissions } from '../../lib/plan-permissions';
 import { sseService } from '../../lib/sse';
+import { useAssistantStore } from '../../store/useAssistantStore';
 import { useAuthStore } from '../../store/useAuthStore';
 import { useHomeLayoutStore } from '../../store/useHomeLayoutStore';
 import {
@@ -37,6 +38,13 @@ export default function Home3DContent({ home, onOpenPlan }: Home3DTabProps) {
     canEditPlan ? s.sessions[home.id] : undefined,
   );
   const dirty = isDirty(session);
+  const suggestion = useAssistantStore((s) => {
+    const turn = s.sessions[home.id];
+    return turn && turn.phase !== 'idle' && turn.compare === 'after'
+      ? turn.preview
+      : null;
+  });
+  const hasEditor = !!session;
   const groundName = t('home3d.levels.ground');
   const [webgl] = useState(hasWebGL);
 
@@ -47,6 +55,11 @@ export default function Home3DContent({ home, onOpenPlan }: Home3DTabProps) {
     if (editor.sessions[home.id]) editor.rebase(home.id, entry);
     else editor.open(home.id, entry, groundName);
   }, [canEditPlan, entry, home.id, groundName]);
+
+  // The editor closed (the layout was reset): its conversation goes too.
+  useEffect(() => {
+    if (!hasEditor) useAssistantStore.getState().reset(home.id);
+  }, [hasEditor, home.id]);
 
   // Unsaved changes: the browser asks before a reload or a closed tab.
   useEffect(() => {
@@ -128,11 +141,19 @@ export default function Home3DContent({ home, onOpenPlan }: Home3DTabProps) {
           editor.setMode(home.id, 'build');
           editor.setTool(home.id, 'room');
         }}
+        onDescribe={() => {
+          const editor = useLayoutEditorStore.getState();
+          editor.open(home.id, null, groundName);
+          editor.setMode(home.id, 'assistant');
+        }}
       />
     );
   }
 
-  const doc = session ? (session.preview ?? session.doc) : entry?.data;
+  // The design assistant's suggestion, while shown, else the draft.
+  const doc = session
+    ? (suggestion ?? session.preview ?? session.doc)
+    : entry?.data;
   if (!doc) return <Home3DLoading />;
   return (
     <Suspense fallback={<Home3DLoading />}>

@@ -1,20 +1,28 @@
 import { useTranslation } from 'react-i18next';
 import type { EditorMode } from '../../../store/useLayoutEditorStore';
-import { Badge } from '../../ui/badge';
 import { SegmentedControl } from '../../ui/segmented-control';
 
-const MODES: readonly EditorMode[] = ['view', 'build', 'decorate', 'devices'];
+const MODES: readonly EditorMode[] = [
+  'view',
+  'build',
+  'decorate',
+  'devices',
+  'assistant',
+];
 
 /**
- * View · Build · Decorate · Devices, for who may edit the home (MANAGER,
- * ADMIN). The design assistant is shown, disabled, until it exists.
+ * View · Build · Decorate · Devices · Assistant, for who may edit the home
+ * (MANAGER, ADMIN). Locked while the design assistant works or its
+ * suggestion awaits review.
  */
 export function EditorModeBar({
   mode,
   onMode,
+  disabled = false,
 }: {
   mode: EditorMode;
   onMode: (mode: EditorMode) => void;
+  disabled?: boolean;
 }) {
   const { t } = useTranslation();
   return (
@@ -28,14 +36,8 @@ export function EditorModeBar({
           label: t(`home3d.edit.modes.${m}`),
         }))}
         className="flex-wrap"
+        disabled={disabled}
       />
-      <span
-        className="inline-flex items-center gap-1.5 text-sm text-muted-foreground"
-        aria-disabled="true"
-      >
-        {t('home3d.edit.modes.assistant')}
-        <Badge variant="secondary">{t('home3d.empty.soon')}</Badge>
-      </span>
     </div>
   );
 }

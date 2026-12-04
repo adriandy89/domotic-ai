@@ -35,6 +35,8 @@ type AiProvider = 'openai' | 'google' | 'openrouter';
 interface AiConfig {
   provider: AiProvider;
   model: string;
+  /** Model of the 3D design assistant; empty uses `model`. */
+  layoutModel?: string;
   apiKey?: string;
   enabled: boolean;
   temperature?: number;
@@ -180,6 +182,14 @@ export default function AiConfigCard() {
     ) {
       return t('settings.ai.openrouterPrefix');
     }
+    const layoutModel = editingAiConfig.layoutModel?.trim();
+    if (
+      editingAiConfig.provider === 'openrouter' &&
+      layoutModel &&
+      !layoutModel.includes('/')
+    ) {
+      return t('settings.ai.openrouterPrefix');
+    }
     if (!editingAiConfig.apiKey && !aiConfig?.apiKey) {
       return t('settings.ai.apiKeyRequired');
     }
@@ -207,6 +217,8 @@ export default function AiConfigCard() {
           : prev.model.includes('/')
             ? meta.defaultModel
             : prev.model || meta.defaultModel,
+      // A model of another provider would not work with the new one.
+      layoutModel: '',
       apiKey: '', // Force re-entry when switching provider
     }));
     setAiSaveError(null);
@@ -222,7 +234,11 @@ export default function AiConfigCard() {
       setAiSaveError(null);
 
       // An empty apiKey keeps the stored one (the API only ever sends it masked).
-      const payload: AiConfig = { ...editingAiConfig };
+      // An empty layout model means "the chat model": leave it out.
+      const payload: AiConfig = {
+        ...editingAiConfig,
+        layoutModel: editingAiConfig.layoutModel?.trim() || undefined,
+      };
 
       await api.put('/users/org/attributes/ai', payload);
       await fetchAiConfig();
@@ -273,7 +289,9 @@ export default function AiConfigCard() {
                   className={`h-2 w-2 rounded-full ${aiConfig.enabled ? 'bg-success' : 'bg-destructive'}`}
                 />
                 <span className="text-xs text-muted-foreground">
-                  {aiConfig.enabled ? t('common.enabled') : t('common.disabled')}
+                  {aiConfig.enabled
+                    ? t('common.enabled')
+                    : t('common.disabled')}
                 </span>
               </div>
             </div>
@@ -334,7 +352,9 @@ export default function AiConfigCard() {
                   }
                 >
                   <SelectTrigger>
-                    <SelectValue placeholder={t('settings.ai.selectProvider')} />
+                    <SelectValue
+                      placeholder={t('settings.ai.selectProvider')}
+                    />
                   </SelectTrigger>
                   <SelectContent>
                     {SUPPORTED_PROVIDERS.map((p) => (
@@ -359,7 +379,9 @@ export default function AiConfigCard() {
                       model: e.target.value,
                     })
                   }
-                  placeholder={PROVIDER_META[editingAiConfig.provider].modelHint}
+                  placeholder={
+                    PROVIDER_META[editingAiConfig.provider].modelHint
+                  }
                 />
                 <datalist id="ai-model-suggestions">
                   {PROVIDER_META[editingAiConfig.provider].models.map((m) => (
@@ -368,6 +390,28 @@ export default function AiConfigCard() {
                 </datalist>
                 <p className="text-xs text-muted-foreground">
                   {PROVIDER_META[editingAiConfig.provider].modelHint}
+                </p>
+              </div>
+
+              {/* Model of the 3D design assistant (optional) */}
+              <div className="grid gap-2">
+                <Label htmlFor="layoutModel">
+                  {t('settings.ai.layoutModel')}
+                </Label>
+                <Input
+                  id="layoutModel"
+                  list="ai-model-suggestions"
+                  value={editingAiConfig.layoutModel ?? ''}
+                  onChange={(e) =>
+                    setEditingAiConfig({
+                      ...editingAiConfig,
+                      layoutModel: e.target.value,
+                    })
+                  }
+                  placeholder={editingAiConfig.model}
+                />
+                <p className="text-xs text-muted-foreground">
+                  {t('settings.ai.layoutModelHint')}
                 </p>
               </div>
 
@@ -381,7 +425,8 @@ export default function AiConfigCard() {
                     rel="noopener noreferrer"
                     className="text-xs text-primary hover:underline flex items-center gap-1"
                   >
-                    {t('settings.ai.getKey')} <ExternalLink className="h-3 w-3" />
+                    {t('settings.ai.getKey')}{' '}
+                    <ExternalLink className="h-3 w-3" />
                   </a>
                 </div>
                 <div className="relative">
@@ -453,7 +498,9 @@ export default function AiConfigCard() {
                   />
                 </div>
                 <div className="grid gap-2">
-                  <Label htmlFor="maxTokens">{t('settings.ai.maxTokens')}</Label>
+                  <Label htmlFor="maxTokens">
+                    {t('settings.ai.maxTokens')}
+                  </Label>
                   <Input
                     id="maxTokens"
                     type="number"
@@ -477,7 +524,9 @@ export default function AiConfigCard() {
               {/* Enabled */}
               <div className="flex items-center justify-between rounded-lg border border-border/50 bg-background/50 p-3">
                 <div>
-                  <Label htmlFor="ai-enabled">{t('settings.ai.enableAi')}</Label>
+                  <Label htmlFor="ai-enabled">
+                    {t('settings.ai.enableAi')}
+                  </Label>
                   <p className="text-xs text-muted-foreground">
                     {t('settings.ai.enableAiHint')}
                   </p>
@@ -503,7 +552,10 @@ export default function AiConfigCard() {
             </div>
 
             <DialogFooter>
-              <Button variant="outline" onClick={() => setIsAiConfigOpen(false)}>
+              <Button
+                variant="outline"
+                onClick={() => setIsAiConfigOpen(false)}
+              >
                 {t('common.cancel')}
               </Button>
               <Button

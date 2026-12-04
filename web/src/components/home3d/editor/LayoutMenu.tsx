@@ -34,9 +34,11 @@ const isSource = (s: string): s is (typeof SOURCES)[number] =>
 export function LayoutMenu({
   homeId,
   session,
+  disabled = false,
 }: {
   homeId: string;
   session: EditorSession;
+  disabled?: boolean;
 }) {
   const { t } = useTranslation();
   const [historyOpen, setHistoryOpen] = useState(false);
@@ -54,7 +56,7 @@ export function LayoutMenu({
             className="h-8 w-8"
             aria-label={t('home3d.edit.more')}
             title={t('home3d.edit.more')}
-            disabled={session.saving}
+            disabled={session.saving || disabled}
           >
             <Ellipsis className="h-4 w-4" aria-hidden="true" />
           </Button>

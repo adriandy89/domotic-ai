@@ -17,7 +17,6 @@ import { useHomeLayoutStore } from '../../store/useHomeLayoutStore';
 import type { Home } from '../../store/useHomesStore';
 import { TEMPLATE_IDS } from '../../vendor/home-layout';
 import type { TemplateId } from '../../vendor/home-layout';
-import { Badge } from '../ui/badge';
 import { Button } from '../ui/button';
 import { SegmentedControl } from '../ui/segmented-control';
 import { Home3DLoading } from './Home3DTab';
@@ -29,26 +28,18 @@ function OptionCard({
   title,
   description,
   action,
-  soon,
 }: {
   icon: LucideIcon;
   title: string;
   description: string;
   action?: React.ReactNode;
-  soon?: string;
 }) {
   return (
-    <div
-      className={
-        'flex flex-col gap-3 rounded-xl border border-border bg-card p-4 text-left' +
-        (soon ? ' opacity-70' : '')
-      }
-    >
+    <div className="flex flex-col gap-3 rounded-xl border border-border bg-card p-4 text-left">
       <div className="flex items-start justify-between gap-2">
         <div className="rounded-lg bg-primary/10 p-2 text-primary">
           <Icon className="h-5 w-5" aria-hidden="true" />
         </div>
-        {soon && <Badge variant="secondary">{soon}</Badge>}
       </div>
       <div className="space-y-1">
         <p className="font-display font-semibold text-foreground">{title}</p>
@@ -148,17 +139,20 @@ function TemplatePicker({
 }
 
 /**
- * A home with no 3D layout yet: three ways to start, a template or drawing
- * it (the design assistant comes later). Who may not edit (USER, GUEST) is
- * told to ask a manager.
+ * A home with no 3D layout yet: three ways to start, a template, drawing
+ * it or describing it to the design assistant. Who may not edit (USER,
+ * GUEST) is told to ask a manager.
  */
 export function Home3DEmptyState({
   home,
   onDraw,
+  onDescribe,
 }: {
   home: Home;
   /** Opens the editor on an empty home. */
   onDraw: () => void;
+  /** Opens the editor on an empty home, with the design assistant. */
+  onDescribe: () => void;
 }) {
   const { t } = useTranslation();
   const role = useAuthStore((s) => s.user?.role);
@@ -170,7 +164,6 @@ export function Home3DEmptyState({
     return <TemplatePicker home={home} onCancel={() => setPicking(false)} />;
   }
 
-  const soon = t('home3d.empty.soon');
   return (
     <section
       aria-labelledby={titleId}
@@ -220,7 +213,11 @@ export function Home3DEmptyState({
             icon={Sparkles}
             title={t('home3d.empty.assistant.title')}
             description={t('home3d.empty.assistant.description')}
-            soon={soon}
+            action={
+              <Button variant="outline" className="w-full" onClick={onDescribe}>
+                {t('home3d.empty.assistant.action')}
+              </Button>
+            }
           />
         </div>
       )}

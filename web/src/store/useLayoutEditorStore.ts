@@ -14,7 +14,8 @@ import type { HomeLayoutEntry, LayoutSource } from './useHomeLayoutStore';
 /** Undo steps kept per home. */
 export const UNDO_LIMIT = 100;
 
-export type EditorMode = 'view' | 'build' | 'decorate' | 'devices';
+export type EditorMode =
+  'view' | 'build' | 'decorate' | 'devices' | 'assistant';
 export type BuildTool = 'select' | 'room' | 'wall' | 'door' | 'window' | 'gap';
 
 /** What is "in hand" to drop on the floor: a catalog piece or a device. */
@@ -58,14 +59,24 @@ export const isDirty = (s: EditorSession | undefined): boolean =>
 
 interface EditorState {
   sessions: Record<string, EditorSession | undefined>;
+  /** The home whose editor is on screen in an edit mode (the chat hides). */
+  onScreen: string | null;
+  setOnScreen: (homeId: string | null) => void;
   /** Opens a home; an existing draft is kept (in-app navigation). */
   open: (
     homeId: string,
     entry: HomeLayoutEntry | null,
     levelName: string,
   ) => void;
-  /** Applies a batch to the draft, all or nothing: one undo step. */
-  dispatch: (homeId: string, ops: readonly LayoutOp[]) => DispatchResult;
+  /**
+   * Applies a batch to the draft, all or nothing: one undo step. `how` is
+   * recorded as the save's source (`assistant` for accepted suggestions).
+   */
+  dispatch: (
+    homeId: string,
+    ops: readonly LayoutOp[],
+    how?: LayoutSource,
+  ) => DispatchResult;
   /** Replaces the draft with an earlier version: one undo step. */
   restore: (homeId: string, doc: HomeLayoutDoc) => void;
   undo: (homeId: string) => void;
@@ -75,7 +86,15 @@ interface EditorState {
   setTool: (homeId: string, tool: BuildTool) => void;
   setPlacing: (homeId: string, placing: Placing) => void;
   setRoomKind: (homeId: string, kind: RoomKind) => void;
-  select: (homeId: string, ref: EntityRef | null) => void;
+  /**
+   * Selects what exists in the draft, or in `within`: the assistant's
+   * suggestion, while it is shown.
+   */
+  select: (
+    homeId: string,
+    ref: EntityRef | null,
+    within?: HomeLayoutDoc,
+  ) => void;
   /** Back to what is saved. */
   discard: (homeId: string) => void;
   /**
@@ -268,6 +287,11 @@ export const useLayoutEditorStore = create<EditorState>((set, get) => {
 
   return {
     sessions: {},
+    onScreen: null,
+
+    setOnScreen: (onScreen) => {
+      if (get().onScreen !== onScreen) set({ onScreen });
+    },
 
     open: (homeId, entry, levelName) => {
       const s = get().sessions[homeId];
@@ -277,7 +301,7 @@ export const useLayoutEditorStore = create<EditorState>((set, get) => {
       }));
     },
 
-    dispatch: (homeId, ops) => {
+    dispatch: (homeId, ops, how = 'manual') => {
       const s = get().sessions[homeId];
       if (!s) return NOT_OPEN;
       const { doc, results } = applyOps(s.doc, ops);
@@ -290,7 +314,7 @@ export const useLayoutEditorStore = create<EditorState>((set, get) => {
           results,
         };
       }
-      if (ops.length > 0) commit(homeId, s, doc);
+      if (ops.length > 0) commit(homeId, s, doc, how);
       return { ok: true, results };
     },
 
@@ -354,9 +378,12 @@ export const useLayoutEditorStore = create<EditorState>((set, get) => {
 
     setRoomKind: (homeId, roomKind) => patch(homeId, { roomKind }),
 
-    select: (homeId, ref) => {
+    select: (homeId, ref, within) => {
       const s = get().sessions[homeId];
-      if (s) patch(homeId, { selection: exists(s.doc, ref) ? ref : null });
+      if (s)
+        patch(homeId, {
+          selection: exists(within ?? s.doc, ref) ? ref : null,
+        });
     },
 
     discard: (homeId) => {

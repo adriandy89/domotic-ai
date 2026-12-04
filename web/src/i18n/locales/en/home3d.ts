@@ -13,7 +13,6 @@ export const home3d = {
     description:
       'Start from a ready-made home and adjust it later. Devices already on the floor plan come along.',
     askManager: 'A manager of this home can set up its 3D view.',
-    soon: 'Coming soon',
     template: {
       title: 'Start from a template',
       description: 'Pick a ready-made home similar to yours.',
@@ -28,6 +27,7 @@ export const home3d = {
       title: 'Describe it to the assistant',
       description:
         'Tell the design assistant about your home and it builds it for you.',
+      action: 'Describe it',
     },
   },
   templates: {
@@ -360,6 +360,83 @@ export const home3d = {
         'Pick a tool to draw rooms and walls, or select something to change it.',
       decorate: 'Pick a piece of furniture and click on the floor to place it.',
       devices: 'Pick a device and click where it goes.',
+    },
+  },
+  assistant: {
+    title: 'Design assistant',
+    intro:
+      'Describe your home or what to change. It builds and arranges it; you accept or discard what it suggests.',
+    canvasHint:
+      'Click a room to talk about it · right-drag or two fingers to move the view',
+    ask: 'Ask the assistant about this',
+    chips: {
+      label: 'Suggestions',
+      describe: 'Create it from a description',
+      furnish: 'Furnish {{name}}',
+      furnishAll: 'Furnish the empty rooms',
+      place_one: 'Place my unplaced device',
+      place_other: 'Place my {{count}} unplaced devices',
+      coverage: 'Check sensor coverage',
+      cosier: 'Make it cosier',
+    },
+    prompts: {
+      furnish: 'Furnish the room "{{name}}".',
+      furnishAll: 'Furnish every room that is still empty.',
+      place: 'Place my unplaced devices in their rooms.',
+      coverage:
+        'Check the lights, smoke detectors and motion sensors of each room and tell me what is missing.',
+      cosier: 'Make it cosier.',
+    },
+    hints: {
+      unplaced_one: '{{count}} device is not placed in 3D yet.',
+      unplaced_other: '{{count}} devices are not placed in 3D yet.',
+      smoke_one: '{{count}} room has no smoke detector.',
+      smoke_other: '{{count}} rooms have no smoke detector.',
+      placeAction: 'Place',
+      smokeAction: 'Review',
+    },
+    message: 'Message to the assistant',
+    placeholder: 'Describe what to change…',
+    placeholderEmpty:
+      'e.g. An 80 m² flat with an open-plan living room and kitchen, two bedrooms and a bathroom',
+    placeholderAdjust: 'Adjust the suggestion…',
+    send: 'Send',
+    stop: 'Stop',
+    you: 'You',
+    name: 'Assistant',
+    working: 'Working…',
+    context: 'About: {{name}}',
+    clearContext: 'Forget the selection',
+    contextWall: 'a wall',
+    contextOpening: 'a door or window',
+    contextDevice: 'a device',
+    steps: 'Changes',
+    blocked: 'Needs “{{step}}”',
+    review: {
+      hint: 'Untick what you do not want, or write to adjust it.',
+      accept_one: 'Accept {{count}} change',
+      accept_other: 'Accept {{count}} changes',
+      discard: 'Discard',
+      compare: 'Compare',
+      before: 'Before',
+      after: 'After',
+    },
+    accepted: 'Added to your draft. Save to keep it.',
+    errors: {
+      limit:
+        "You've used today's design assistant messages. Try again tomorrow.",
+      rateLimited: 'Too many messages in a row. Wait a moment.',
+      disabled:
+        'AI is not enabled for your organization. An administrator can turn it on in Settings.',
+      forbidden: 'Only managers can use the design assistant.',
+      notFound: "This home isn't available.",
+      invalid:
+        "The draft couldn't be used. Fix what the editor marks and try again.",
+      timeout: 'The assistant took too long. What it did so far is kept.',
+      failed: "The assistant couldn't finish. Try again.",
+      network: "Couldn't reach the assistant. Check your connection.",
+      changed:
+        'Someone else saved this home meanwhile. Check the suggestion on the new version, then accept.',
     },
   },
   resetElsewhere: 'Someone else reset this 3D view.',

@@ -17,6 +17,7 @@ import { sseService } from '../../lib/sse';
 import { cn } from '../../lib/utils';
 import { useActivityStore } from '../../store/useActivityStore';
 import { useAuthStore } from '../../store/useAuthStore';
+import { useLayoutEditorStore } from '../../store/useLayoutEditorStore';
 import AIChatbox from '../ai/AIChatbox';
 import { ErrorBoundary } from '../ErrorBoundary';
 import { Avatar } from '../ui/avatar';
@@ -53,6 +54,7 @@ export default function DashboardLayout() {
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [isCollapsed, setIsCollapsed] = useState(readCollapsed);
   const { addEvent } = useActivityStore();
+  const editorOnScreen = useLayoutEditorStore((s) => s.onScreen !== null);
 
   useEffect(() => {
     try {
@@ -234,12 +236,10 @@ export default function DashboardLayout() {
         </div>
       </main>
 
-      <MobileTabBar
-        pathname={location.pathname}
-        onMore={openDrawer}
-      />
+      <MobileTabBar pathname={location.pathname} onMore={openDrawer} />
 
-      <AIChatbox />
+      {/* The 3D editor has its own design assistant: one at a time. */}
+      {!editorOnScreen && <AIChatbox />}
     </div>
   );
 }
@@ -389,14 +389,14 @@ function UserBlock({ collapsed }: { collapsed: boolean }) {
           </button>
         }
       >
-        <DropdownMenuLabel className="truncate">{user?.email}</DropdownMenuLabel>
+        <DropdownMenuLabel className="truncate">
+          {user?.email}
+        </DropdownMenuLabel>
         <DropdownMenuItem onSelect={() => navigate('/settings')}>
           <Settings className="h-4 w-4 text-muted-foreground" />
           {t('nav.profile')}
         </DropdownMenuItem>
-        <DropdownMenuItem
-          onSelect={() => navigate('/settings?tab=appearance')}
-        >
+        <DropdownMenuItem onSelect={() => navigate('/settings?tab=appearance')}>
           <Palette className="h-4 w-4 text-muted-foreground" />
           {t('nav.appearance')}
         </DropdownMenuItem>
@@ -419,8 +419,8 @@ function MobileTabBar({
   onMore: (event: React.MouseEvent<HTMLElement>) => void;
 }) {
   const { t } = useTranslation();
-  const tabs = MOBILE_TABS.map(
-    (key) => NAV_ITEMS.find((item) => item.key === key)!,
+  const tabs = MOBILE_TABS.map((key) =>
+    NAV_ITEMS.find((item) => item.key === key)!,
   );
   const moreActive = !tabs.some((tab) => isNavActive(pathname, tab.href));
 

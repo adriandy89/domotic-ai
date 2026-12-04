@@ -15,7 +15,6 @@ export const home3d: Home3DNS = {
     description:
       'Partez d’une maison toute prête et ajustez-la ensuite. Les appareils déjà placés sur le plan suivent.',
     askManager: 'Un gestionnaire de ce logement peut configurer sa vue 3D.',
-    soon: 'Bientôt',
     template: {
       title: 'Partir d’un modèle',
       description: 'Choisissez une maison toute prête proche de la vôtre.',
@@ -30,6 +29,7 @@ export const home3d: Home3DNS = {
       title: 'La décrire à l’assistant',
       description:
         'Décrivez votre logement à l’assistant de conception et il le construit pour vous.',
+      action: 'La décrire',
     },
   },
   templates: {
@@ -363,6 +363,85 @@ export const home3d: Home3DNS = {
         'Choisissez un outil pour dessiner pièces et murs, ou sélectionnez un élément pour le modifier.',
       decorate: 'Choisissez un meuble et cliquez sur le sol pour le placer.',
       devices: 'Choisissez un appareil et cliquez à son emplacement.',
+    },
+  },
+  assistant: {
+    title: 'Assistant de conception',
+    intro:
+      'Décrivez votre logement ou ce qu’il faut changer. Il le construit et l’aménage ; vous acceptez ou rejetez ses propositions.',
+    canvasHint:
+      'Cliquez sur une pièce pour en parler · glissez avec le bouton droit ou deux doigts pour déplacer la vue',
+    ask: 'Demander à l’assistant',
+    chips: {
+      label: 'Suggestions',
+      describe: 'Le créer à partir d’une description',
+      furnish: 'Meubler {{name}}',
+      furnishAll: 'Meubler les pièces vides',
+      place_one: 'Placer mon appareil non placé',
+      place_other: 'Placer mes {{count}} appareils non placés',
+      coverage: 'Vérifier la couverture des capteurs',
+      cosier: 'Le rendre plus chaleureux',
+    },
+    prompts: {
+      furnish: 'Meuble la pièce « {{name}} ».',
+      furnishAll: 'Meuble toutes les pièces encore vides.',
+      place: 'Place mes appareils non placés dans leurs pièces.',
+      coverage:
+        'Vérifie les lumières, les détecteurs de fumée et les capteurs de mouvement de chaque pièce et dis-moi ce qui manque.',
+      cosier: 'Rends-le plus chaleureux.',
+    },
+    hints: {
+      unplaced_one: '{{count}} appareil n’est pas encore placé en 3D.',
+      unplaced_other: '{{count}} appareils ne sont pas encore placés en 3D.',
+      smoke_one: '{{count}} pièce n’a pas de détecteur de fumée.',
+      smoke_other: '{{count}} pièces n’ont pas de détecteur de fumée.',
+      placeAction: 'Placer',
+      smokeAction: 'Vérifier',
+    },
+    message: 'Message à l’assistant',
+    placeholder: 'Décrivez ce qu’il faut changer…',
+    placeholderEmpty:
+      'p. ex. Un appartement de 80 m² avec séjour-cuisine ouvert, deux chambres et une salle de bains',
+    placeholderAdjust: 'Ajustez la proposition…',
+    send: 'Envoyer',
+    stop: 'Arrêter',
+    you: 'Vous',
+    name: 'Assistant',
+    working: 'En cours…',
+    context: 'À propos de : {{name}}',
+    clearContext: 'Oublier la sélection',
+    contextWall: 'un mur',
+    contextOpening: 'une porte ou une fenêtre',
+    contextDevice: 'un appareil',
+    steps: 'Modifications',
+    blocked: 'Nécessite « {{step}} »',
+    review: {
+      hint: 'Décochez ce que vous ne voulez pas, ou écrivez pour l’ajuster.',
+      accept_one: 'Accepter {{count}} modification',
+      accept_other: 'Accepter {{count}} modifications',
+      discard: 'Rejeter',
+      compare: 'Comparer',
+      before: 'Avant',
+      after: 'Après',
+    },
+    accepted: 'Ajouté à votre brouillon. Enregistrez pour le garder.',
+    errors: {
+      limit:
+        'Vous avez utilisé les messages du jour de l’assistant de conception. Réessayez demain.',
+      rateLimited: 'Trop de messages d’affilée. Patientez un instant.',
+      disabled:
+        'L’IA n’est pas activée pour votre organisation. Un administrateur peut l’activer dans les Paramètres.',
+      forbidden:
+        'Seuls les gestionnaires peuvent utiliser l’assistant de conception.',
+      notFound: 'Ce logement n’est pas disponible.',
+      invalid:
+        'Le brouillon n’a pas pu être utilisé. Corrigez ce que l’éditeur signale et réessayez.',
+      timeout:
+        'L’assistant a mis trop de temps. Ce qu’il a fait jusqu’ici est conservé.',
+      failed: 'L’assistant n’a pas pu terminer. Réessayez.',
+      network: 'Impossible de joindre l’assistant. Vérifiez votre connexion.',
+      changed:
+        'Quelqu’un a enregistré ce logement entre-temps. Vérifiez la proposition sur la nouvelle version, puis acceptez.',
     },
   },
   resetElsewhere: "Quelqu'un d'autre a réinitialisé cette vue 3D.",

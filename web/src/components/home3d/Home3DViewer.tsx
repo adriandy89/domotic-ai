@@ -1,5 +1,12 @@
 import { Canvas } from '@react-three/fiber';
-import { useCallback, useId, useMemo, useRef, useState } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { useTranslation } from 'react-i18next';
 import { useMediaQuery } from '../../hooks/useMediaQuery';
 import { sendDeviceCommand } from '../../lib/device-commands';
@@ -9,7 +16,14 @@ import { readWallMode, type WallMode } from '../../lib/home3d/cutaway';
 import { deviceKind } from '../../lib/home3d/device-kind';
 import { liveEffects } from '../../lib/home3d/live-effects';
 import { mixHex } from '../../lib/home3d/colors';
-import { placementToWorld } from '../../lib/home3d/scene-boxes';
+import { diffDocs } from '../../lib/home3d/ghost-diff';
+import {
+  itemBoxes,
+  placementToWorld,
+  wallBoxes,
+  type SceneBox,
+} from '../../lib/home3d/scene-boxes';
+import { useAssistantStore } from '../../store/useAssistantStore';
 import { useAuthStore } from '../../store/useAuthStore';
 import { useDevicesStore, type Device } from '../../store/useDevicesStore';
 import type { Home } from '../../store/useHomesStore';
@@ -68,6 +82,8 @@ export interface Home3DViewerProps {
 /** What the camera frames on a level with no rooms yet (8 × 8 m). */
 const EMPTY_BOUNDS = { minX: -4, maxX: 4, minZ: -4, maxZ: 4 };
 
+const NO_KEYS: ReadonlySet<string> = new Set();
+
 /**
  * The 3D "dollhouse" of a home: an isometric view of one level (those below
  * faded), walls up, cut away or down, furniture and live devices. Beside it,
@@ -92,7 +108,22 @@ export default function Home3DViewer({
   );
   const mode: EditorMode = session?.mode ?? 'view';
   const editing = mode !== 'view';
+  const assisting = mode === 'assistant';
   const editor = useLayoutEditorStore.getState;
+  // The design assistant at work, or its suggestion awaiting review: the
+  // scene shows it, and nothing else may change the draft meanwhile.
+  const turn = useAssistantStore((s) =>
+    session ? s.sessions[home.id] : undefined,
+  );
+  const suggesting = !!turn && turn.phase !== 'idle';
+
+  // In an edit mode the floating chat steps aside (one assistant at a time).
+  useEffect(() => {
+    if (!editing) return;
+    const store = useLayoutEditorStore.getState();
+    store.setOnScreen(home.id);
+    return () => store.setOnScreen(null);
+  }, [editing, home.id]);
 
   const devicesById = useDevicesStore((s) => s.devices);
   const deviceIds = useDevicesStore((s) => s.devicesByHome[home.id]);
@@ -137,7 +168,7 @@ export default function Home3DViewer({
     kindOf,
     labelRef,
   });
-  useEditorShortcuts(home.id, editing, tools.consume);
+  useEditorShortcuts(home.id, editing && !assisting, tools.consume);
   const [azimuth, setAzimuth] = useState(0);
   const [wallMode, setWallModeState] = useState<WallMode>(() =>
     preview ? 'cutaway' : readStoredWallMode(),
@@ -208,6 +239,38 @@ export default function Home3DViewer({
         : [],
     [doc.devices, level, devices],
   );
+  // What the suggestion changes, against the draft it started from.
+  const suggestedFrom = suggesting ? (turn?.base ?? null) : null;
+  const suggested =
+    suggesting && turn?.compare === 'after' ? (turn.preview ?? null) : null;
+  const diff = useMemo(
+    () =>
+      suggestedFrom && suggested ? diffDocs(suggestedFrom, suggested) : null,
+    [suggestedFrom, suggested],
+  );
+  const removedBoxes = useMemo<SceneBox[]>(() => {
+    const base = suggestedFrom;
+    if (!diff || !base || !level || diff.removed.size === 0) return [];
+    return [
+      ...base.walls
+        .filter(
+          (w) => w.levelId === level.id && diff.removed.has(`wall:${w.id}`),
+        )
+        .flatMap((w) =>
+          wallBoxes(w, level.height, w.height ?? level.height, level.elevation),
+        ),
+      ...base.items
+        .filter(
+          (i) => i.levelId === level.id && diff.removed.has(`item:${i.id}`),
+        )
+        .flatMap((i) => itemBoxes(i, level.elevation).map((p) => p.box)),
+    ];
+  }, [diff, suggestedFrom, level]);
+  const suggestedKeys = useMemo<ReadonlySet<string>>(
+    () => (diff ? new Set([...diff.added, ...diff.moved]) : NO_KEYS),
+    [diff],
+  );
+
   const fx = useMemo(
     () =>
       level
@@ -281,6 +344,7 @@ export default function Home3DViewer({
       {session && (
         <EditorModeBar
           mode={mode}
+          disabled={suggesting}
           onMode={(m) => {
             editor().setMode(home.id, m);
             setSelectedRoomId(null);
@@ -289,7 +353,9 @@ export default function Home3DViewer({
           }}
         />
       )}
-      {session && (editing || isDirty(session)) && <SaveBar homeId={home.id} />}
+      {session && (editing || isDirty(session)) && (
+        <SaveBar homeId={home.id} locked={suggesting} />
+      )}
       <ViewerControls
         onRotate={(step) => setAzimuth((a) => rotateAzimuth(a, step))}
         onZoom={(dir) =>
@@ -339,12 +405,20 @@ export default function Home3DViewer({
             focus={focus}
             onFocused={onFocused}
           />
-          {editing && session && (
+          {editing && session && !assisting && (
             <FloorPointer
               elevation={level.elevation}
               accept={tools.accept}
               track={tools.track}
               onEvent={tools.onEvent}
+            />
+          )}
+          {removedBoxes.length > 0 && (
+            <Ghosts
+              boxes={removedBoxes}
+              ok={false}
+              accent={palette.accent}
+              alert={palette.alert}
             />
           )}
           {tools.ghost && (
@@ -372,20 +446,43 @@ export default function Home3DViewer({
                   : selectedRoomId
               }
               onRoomClick={
-                // Editing, FloorPointer picks (see useEditorTools).
-                preview || editing || l.id !== level.id
+                // Editing, FloorPointer picks (see useEditorTools); talking
+                // to the assistant, a room is what "this" means, one of
+                // the suggestion's too (the doc shown).
+                preview || l.id !== level.id
                   ? undefined
-                  : (id) => {
-                      setSelectedRoomId(id);
-                      setDetailsId(null);
-                    }
+                  : assisting
+                    ? turn?.phase === 'running'
+                      ? undefined
+                      : (id) =>
+                          editor().select(home.id, { kind: 'room', id }, doc)
+                    : editing
+                      ? undefined
+                      : (id) => {
+                          setSelectedRoomId(id);
+                          setDetailsId(null);
+                        }
               }
-              pickable={editing && l.id === level.id}
-              selectedKeys={l.id === level.id ? tools.selectedKeys : undefined}
-              alertKeys={l.id === level.id ? tools.alertKeys : undefined}
+              pickable={editing && !assisting && l.id === level.id}
+              selectedKeys={
+                l.id !== level.id
+                  ? undefined
+                  : assisting
+                    ? suggestedKeys
+                    : tools.selectedKeys
+              }
+              alertKeys={
+                l.id === level.id && !assisting ? tools.alertKeys : undefined
+              }
               openDoors={l.id === level.id ? openDoors : undefined}
               alertRooms={l.id === level.id ? alertRooms : undefined}
-              tintRooms={l.id === level.id ? motionRooms : undefined}
+              tintRooms={
+                l.id !== level.id
+                  ? undefined
+                  : diff && diff.addedRooms.size > 0
+                    ? diff.addedRooms
+                    : motionRooms
+              }
               tint={motionTint}
             />
           ))}
@@ -405,8 +502,9 @@ export default function Home3DViewer({
             scale={shadowArea.scale}
             opacity={palette.dark ? 0.55 : 0.4}
             bake={`${level.id}|${wallMode}|${azimuth}|${openDoorsKey}`}
-            // A drag preview is not baked: only what is committed.
-            layout={session?.doc ?? doc}
+            // A drag preview is not baked: only what is committed (or the
+            // assistant's suggestion, while it is shown).
+            layout={suggesting ? doc : (session?.doc ?? doc)}
           />
         </Canvas>
         <div
@@ -442,7 +540,11 @@ export default function Home3DViewer({
         )}
       </div>
       <p id={hintId} className="text-xs text-muted-foreground">
-        {editing ? t('home3d.edit.canvasHint') : t('home3d.hint')}
+        {assisting
+          ? t('home3d.assistant.canvasHint')
+          : editing
+            ? t('home3d.edit.canvasHint')
+            : t('home3d.hint')}
       </p>
     </div>
   );

@@ -15,7 +15,6 @@ export const home3d: Home3DNS = {
     description:
       'Empieza con una casa ya hecha y ajústala después. Los dispositivos que ya están en el plano vienen incluidos.',
     askManager: 'Un gestor de este hogar puede configurar su vista 3D.',
-    soon: 'Próximamente',
     template: {
       title: 'Empezar con una plantilla',
       description: 'Elige una casa ya hecha parecida a la tuya.',
@@ -30,6 +29,7 @@ export const home3d: Home3DNS = {
       title: 'Descríbesela al asistente',
       description:
         'Cuéntale tu casa al asistente de diseño y la construirá por ti.',
+      action: 'Descríbela',
     },
   },
   templates: {
@@ -364,6 +364,84 @@ export const home3d: Home3DNS = {
         'Elige una herramienta para dibujar habitaciones y paredes, o selecciona algo para cambiarlo.',
       decorate: 'Elige un mueble y haz clic en el suelo para colocarlo.',
       devices: 'Elige un dispositivo y haz clic donde va.',
+    },
+  },
+  assistant: {
+    title: 'Asistente de diseño',
+    intro:
+      'Describe tu casa o qué cambiar. La construye y la ordena; tú aceptas o descartas lo que propone.',
+    canvasHint:
+      'Haz clic en una habitación para hablar de ella · arrastra con el botón derecho o dos dedos para mover la vista',
+    ask: 'Pedir al asistente sobre esto',
+    chips: {
+      label: 'Sugerencias',
+      describe: 'Créala desde una descripción',
+      furnish: 'Amuebla {{name}}',
+      furnishAll: 'Amuebla las habitaciones vacías',
+      place_one: 'Coloca mi dispositivo sin ubicar',
+      place_other: 'Coloca mis {{count}} dispositivos sin ubicar',
+      coverage: 'Revisa la cobertura de sensores',
+      cosier: 'Hazla más acogedora',
+    },
+    prompts: {
+      furnish: 'Amuebla la habitación «{{name}}».',
+      furnishAll: 'Amuebla todas las habitaciones que siguen vacías.',
+      place: 'Coloca mis dispositivos sin ubicar en sus habitaciones.',
+      coverage:
+        'Revisa las luces, los detectores de humo y los sensores de movimiento de cada habitación y dime qué falta.',
+      cosier: 'Hazla más acogedora.',
+    },
+    hints: {
+      unplaced_one: '{{count}} dispositivo aún no está colocado en 3D.',
+      unplaced_other: '{{count}} dispositivos aún no están colocados en 3D.',
+      smoke_one: '{{count}} habitación no tiene detector de humo.',
+      smoke_other: '{{count}} habitaciones no tienen detector de humo.',
+      placeAction: 'Colocar',
+      smokeAction: 'Revisar',
+    },
+    message: 'Mensaje para el asistente',
+    placeholder: 'Describe qué cambiar…',
+    placeholderEmpty:
+      'p. ej. Un piso de 80 m² con salón-cocina abierto, dos dormitorios y un baño',
+    placeholderAdjust: 'Ajusta la propuesta…',
+    send: 'Enviar',
+    stop: 'Detener',
+    you: 'Tú',
+    name: 'Asistente',
+    working: 'Trabajando…',
+    context: 'Sobre: {{name}}',
+    clearContext: 'Olvidar la selección',
+    contextWall: 'una pared',
+    contextOpening: 'una puerta o ventana',
+    contextDevice: 'un dispositivo',
+    steps: 'Cambios',
+    blocked: 'Necesita «{{step}}»',
+    review: {
+      hint: 'Desmarca lo que no quieras o escribe para ajustarlo.',
+      accept_one: 'Aceptar {{count}} cambio',
+      accept_other: 'Aceptar {{count}} cambios',
+      discard: 'Descartar',
+      compare: 'Comparar',
+      before: 'Antes',
+      after: 'Después',
+    },
+    accepted: 'Añadido a tu borrador. Guarda para conservarlo.',
+    errors: {
+      limit:
+        'Has usado los mensajes de hoy del asistente de diseño. Vuelve a intentarlo mañana.',
+      rateLimited: 'Demasiados mensajes seguidos. Espera un momento.',
+      disabled:
+        'La IA no está activada en tu organización. Un administrador puede activarla en Ajustes.',
+      forbidden: 'Solo los gestores pueden usar el asistente de diseño.',
+      notFound: 'Esta casa no está disponible.',
+      invalid:
+        'No se pudo usar el borrador. Corrige lo que marca el editor y vuelve a intentarlo.',
+      timeout:
+        'El asistente tardó demasiado. Lo que hizo hasta ahora se conserva.',
+      failed: 'El asistente no pudo terminar. Vuelve a intentarlo.',
+      network: 'No se pudo contactar con el asistente. Revisa tu conexión.',
+      changed:
+        'Alguien ha guardado esta casa mientras tanto. Revisa la propuesta sobre la nueva versión y vuelve a aceptar.',
     },
   },
   resetElsewhere: 'Otra persona ha reiniciado la vista 3D.',
