@@ -19,7 +19,8 @@ import { Observable } from 'rxjs';
 import { architectAgentId, architectThreadId } from '../mastra/architect';
 import { MastraService } from '../mastra/mastra.service';
 import {
-  IMAGE_PLAN_SCHEMA,
+  MODEL_PLAN_SCHEMA,
+  readImagePlan,
   planReaderAgentId,
   withImagePlan,
   type ImagePlan,
@@ -179,9 +180,12 @@ export class LayoutAssistantService {
     };
     let t0 = Date.now();
     let toolCalls = 0;
+    // The plan reader records its own usage, failed or not.
+    let readingPlan = false;
     try {
       let message = run.message;
       if (isAssistantImage(image)) {
+        readingPlan = true;
         const plan = await this.readPlan(
           mastra,
           organizationId,
@@ -193,6 +197,7 @@ export class LayoutAssistantService {
           },
           usageOf,
         );
+        readingPlan = false;
         message = withImagePlan(run.message, plan);
         t0 = Date.now();
       }
@@ -245,16 +250,18 @@ export class LayoutAssistantService {
         latencyMs: Date.now() - t0,
       });
     } catch (error: unknown) {
-      await this.mastra.recordAiUsage({
-        ...usageOf,
-        usage: { promptTokens: 0, completionTokens: 0, totalTokens: 0 },
-        toolCalls,
-        latencyMs: Date.now() - t0,
-        error:
-          error instanceof Error
-            ? error.message.slice(0, 500)
-            : 'Unknown error',
-      });
+      if (!readingPlan) {
+        await this.mastra.recordAiUsage({
+          ...usageOf,
+          usage: { promptTokens: 0, completionTokens: 0, totalTokens: 0 },
+          toolCalls,
+          latencyMs: Date.now() - t0,
+          error:
+            error instanceof Error
+              ? error.message.slice(0, 500)
+              : 'Unknown error',
+        });
+      }
       if (timeout.aborted) {
         throw new AssistantError(
           ASSISTANT_ERRORS.timeout,
@@ -299,9 +306,9 @@ export class LayoutAssistantService {
             ],
           },
         ],
-        { ...options, structuredOutput: { schema: IMAGE_PLAN_SCHEMA } },
+        { ...options, structuredOutput: { schema: MODEL_PLAN_SCHEMA } },
       );
-      const plan = IMAGE_PLAN_SCHEMA.parse(output.object);
+      const plan = readImagePlan(output.object);
       await this.mastra.recordAiUsage({
         ...usageOf,
         usage: this.mastra.extractUsage({ usage: output.totalUsage }),

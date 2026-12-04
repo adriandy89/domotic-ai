@@ -461,13 +461,15 @@ describe('LayoutAssistantService with a photo of a plan', () => {
         Promise.reject(new Error('This model does not take images')),
     });
     jest.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
-    const { svc, release } = setup({ planReader: reader(failing) });
+    const { svc, release, mastra } = setup({ planReader: reader(failing) });
     const chunks = await collect(svc, withImage());
     expect(chunks.at(-1)).toMatchObject({
       type: 'error',
       code: 'IMAGE_UNREADABLE',
     });
     expect(release).toHaveBeenCalledTimes(1);
+    // One failed call, recorded once (by the plan reader).
+    expect(mastra.recordAiUsage).toHaveBeenCalledTimes(1);
   });
 
   it('reads nothing from Redis without an image', async () => {
