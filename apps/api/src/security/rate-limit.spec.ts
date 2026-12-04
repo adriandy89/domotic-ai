@@ -359,6 +359,7 @@ describe('AppThrottlerGuard on the real routes', () => {
     ['saves', 'put', 20],
     ['deletes', 'remove', 10],
     ['reads an old version of', 'revision', 60],
+    ['asks the design assistant about', 'assistant', 10],
   ])(
     'counts what %s the 3D layout per user (%s, %i a minute)',
     async (_, method, limit) => {

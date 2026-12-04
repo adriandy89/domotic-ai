@@ -1,6 +1,7 @@
 /**
  * Body size limits: the API keeps Express' 100 KB default everywhere except
- * the home layout routes (PUT /homes/:id/layout), which take up to 512 KB —
+ * the home layout routes (PUT /homes/:id/layout and POST
+ * /homes/:id/layout/assistant, which carries the draft), up to 512 KB —
  * a layout document is capped at 256 KB by validateLayout, and JSON
  * whitespace or a client's pretty-printing must not push it over.
  */
@@ -19,6 +20,16 @@ class EchoController {
 
   @Post('homes/:id/layout')
   layoutPost(@Body() body: Record<string, unknown>) {
+    return { keys: Object.keys(body ?? {}).length };
+  }
+
+  @Post('homes/:id/layout/assistant')
+  assistant(@Body() body: Record<string, unknown>) {
+    return { keys: Object.keys(body ?? {}).length };
+  }
+
+  @Put('homes/:id/layout/assistant')
+  assistantPut(@Body() body: Record<string, unknown>) {
     return { keys: Object.keys(body ?? {}).length };
   }
 
@@ -84,6 +95,24 @@ describe('configureBodyParsers', () => {
     // with a method no handler takes (security review, 2026-12-04).
     await request(app.getHttpServer())
       .post('/api/v1/homes/h1/layout')
+      .send(payload(300))
+      .expect(413);
+  });
+
+  it('takes a 300 KB draft on POST to the design assistant', async () => {
+    await request(app.getHttpServer())
+      .post('/api/v1/homes/h1/layout/assistant')
+      .send(payload(300))
+      .expect(201, { keys: 1 });
+    await request(app.getHttpServer())
+      .post('/api/v1/homes/h1/layout/assistant')
+      .send(payload(600))
+      .expect(413);
+  });
+
+  it('widens the assistant route for POST only', async () => {
+    await request(app.getHttpServer())
+      .put('/api/v1/homes/h1/layout/assistant')
       .send(payload(300))
       .expect(413);
   });
