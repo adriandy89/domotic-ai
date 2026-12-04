@@ -2,7 +2,8 @@ import type { RulesNS } from '../en/rules';
 
 export const rules: RulesNS = {
   title: 'Règles',
-  subtitle: 'Automatisez votre maison connectée avec des règles conditionnelles',
+  subtitle:
+    'Automatisez votre maison connectée avec des règles conditionnelles',
   new: 'Nouvelle règle',
   create: 'Créer une règle',
   loading: 'Chargement des règles...',
@@ -39,9 +40,36 @@ export const rules: RulesNS = {
     active: 'Active',
     conditions: 'Conditions',
     add: 'Ajouter',
-    noConditions: 'Aucune condition ajoutée. Cliquez sur « Ajouter » pour en créer une.',
+    noConditions:
+      'Aucune condition ajoutée. Cliquez sur « Ajouter » pour en créer une.',
     results: 'Résultats / Actions',
-    noResults: 'Aucun résultat ajouté. Cliquez sur « Ajouter » pour en créer un.',
+    noResults:
+      'Aucun résultat ajouté. Cliquez sur « Ajouter » pour en créer un.',
+    roomAction: {
+      button: 'Action de pièce',
+      title: 'Ajouter une action de pièce',
+      description:
+        'Ajoute une action par appareil d’une pièce de la vue 3D du logement.',
+      room: 'Pièce',
+      selectRoom: 'Choisissez une pièce',
+      action: 'Action',
+      actions: {
+        lightsOn: 'Allumer les lumières',
+        lightsOff: 'Éteindre les lumières',
+        allOff: 'Tout éteindre',
+        coversOpen: 'Ouvrir les volets',
+        coversClose: 'Fermer les volets',
+      },
+      devices_one: '1 appareil : {{names}}',
+      devices_other: '{{count}} appareils : {{names}}',
+      none: 'Aucun appareil de cette pièce ne peut le faire.',
+      note: 'La règle garde ces appareils : elle ne suit pas les changements ultérieurs de la pièce. Serrures, alarmes et vannes ne sont jamais incluses.',
+      loading: 'Chargement de la vue 3D…',
+      noLayout:
+        'Ce logement n’a pas encore de pièces : configurez d’abord sa vue 3D.',
+      add_one: 'Ajouter 1 action',
+      add_other: 'Ajouter {{count}} actions',
+    },
     device: 'Appareil',
     attribute: 'Attribut',
     value: 'Valeur',
@@ -218,12 +246,14 @@ export const rules: RulesNS = {
     },
     example: {
       title: 'Exemple complet',
-      step1: 'Nommez la règle « Le bouton allume la lumière » et choisissez votre domicile.',
+      step1:
+        'Nommez la règle « Le bouton allume la lumière » et choisissez votre domicile.',
       step2:
         'Ajoutez une condition : appareil « Button Switch », attribut « action », = Égal, valeur « single ».',
       step3:
         'Ajoutez un résultat : Envoyer une action → appareil « Ampoule LED », attribut « state », valeur « ON ».',
-      step4: 'Laissez « Active » allumée et enregistrez. Appuyez sur le bouton pour tester.',
+      step4:
+        'Laissez « Active » allumée et enregistrez. Appuyez sur le bouton pour tester.',
       tipLabel: 'Astuce',
       tip: 'Commencez simple — une condition, une action — et ajoutez des conditions quand ça fonctionne.',
     },
