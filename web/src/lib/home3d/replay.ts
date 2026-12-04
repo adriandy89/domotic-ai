@@ -34,6 +34,8 @@ export interface PreparedReplay {
   to: number;
   deviceIds: string[];
   tracks: Map<string, Map<string, Track>>;
+  /** Every time the scene can change (changes, hour ends), sorted. */
+  edges: number[];
 }
 
 /** Logged booleans are "true"/"false"; every other state is its string. */
@@ -74,11 +76,19 @@ export function prepareReplay(replay: LayoutReplay): PreparedReplay {
     t.values.push(r.value);
     t.until = start + HOUR_MS;
   }
+  const edges = new Set<number>();
+  for (const byKey of tracks.values()) {
+    for (const t of byKey.values()) {
+      for (const time of t.times) edges.add(time);
+      if (t.until !== undefined) edges.add(t.until);
+    }
+  }
   return {
     from: Date.parse(replay.from),
     to: Date.parse(replay.to),
     deviceIds: replay.deviceIds,
     tracks,
+    edges: [...edges].sort((a, b) => a - b),
   };
 }
 
@@ -132,6 +142,17 @@ export function replayData(
     };
   }
   return out;
+}
+
+/**
+ * The moment whose scene `t` shows: the last change or hour end at or
+ * before it (the start of the window before any). Folding at it gives the
+ * same data as at `t`, and it only moves when the scene does: a player
+ * keyed on it redraws on changes, not on every tick.
+ */
+export function replayFrameTime(replay: PreparedReplay, t: number): number {
+  const i = lastAtOrBefore(replay.edges, t);
+  return i < 0 ? replay.from : Math.max(replay.edges[i], replay.from);
 }
 
 /** Where `t` falls in the window, 0..1. */

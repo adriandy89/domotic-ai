@@ -1,7 +1,11 @@
 import type { ThreeEvent } from '@react-three/fiber';
 import { useEffect, useMemo } from 'react';
 import { ExtrudeGeometry, Shape, Vector2 } from 'three';
-import { mixHex, type ScenePalette } from '../../../lib/home3d/colors';
+import {
+  mixHex,
+  roomFloorColor,
+  type ScenePalette,
+} from '../../../lib/home3d/colors';
 import { wallRenderHeight, type WallMode } from '../../../lib/home3d/cutaway';
 import {
   itemBoxes,
@@ -232,15 +236,16 @@ export function LevelMeshes({
   return (
     <group>
       {rooms.map((room) => {
-        let color = palette.floors[room.floor] ?? palette.floors.wood;
-        const lens = roomColors?.get(room.id);
-        if (lens) color = mixHex(color, lens, 0.7);
-        else if (alertRooms?.has(room.id))
-          color = mixHex(color, palette.alert, 0.55);
-        else if (room.id === selectedRoomId)
-          color = mixHex(color, palette.accent, 0.35);
-        else if (tint && tintRooms?.has(room.id))
-          color = mixHex(color, tint, 0.3);
+        const color = roomFloorColor(
+          palette.floors[room.floor] ?? palette.floors.wood,
+          palette,
+          {
+            alert: alertRooms?.has(room.id),
+            lens: roomColors?.get(room.id),
+            selected: room.id === selectedRoomId,
+            tint: tint && tintRooms?.has(room.id) ? tint : undefined,
+          },
+        );
         return (
           <RoomFloor
             key={room.id}

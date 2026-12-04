@@ -7,7 +7,15 @@ export function LensLegend({ lens, view }: { lens: Lens; view: LensView }) {
   const { t } = useTranslation();
   const legend = view.legend;
   if (lens === 'off' || !legend) return null;
-  const empty = view.rooms.size === 0 && view.devices.size === 0;
+  // No source: nothing on this floor reports it. Sources but no mark: all
+  // calm (the security and presence lenses only mark what needs a look).
+  const marked = view.rooms.size > 0 || view.devices.size > 0;
+  const note =
+    view.sources === 0
+      ? t('home3d.lens.noData')
+      : !marked && (lens === 'security' || lens === 'presence')
+        ? t(`home3d.lens.calm.${lens}`)
+        : null;
   return (
     <div
       role="note"
@@ -49,9 +57,7 @@ export function LensLegend({ lens, view }: { lens: Lens; view: LensView }) {
           ))}
         </ul>
       )}
-      {empty && (
-        <p className="mt-1 text-muted-foreground">{t('home3d.lens.noData')}</p>
-      )}
+      {note && <p className="mt-1 text-muted-foreground">{note}</p>}
     </div>
   );
 }
@@ -67,14 +73,14 @@ export function LensRoomLabels({
   view: LensView;
   labelRefs: RefObject<Map<string, HTMLElement>>;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   return (
     <div
       aria-hidden="true"
       className="pointer-events-none absolute inset-0 overflow-hidden"
     >
       {[...view.rooms].map(([roomId, mark]) => {
-        const text = lensText(t, mark);
+        const text = lensText(t, mark, i18n.resolvedLanguage);
         if (!text) return null;
         return (
           <div
@@ -84,7 +90,7 @@ export function LensRoomLabels({
               else labelRefs.current?.delete(roomId);
             }}
             className="absolute left-0 top-0"
-            style={{ visibility: 'hidden', zIndex: 5 }}
+            style={{ visibility: 'hidden', zIndex: 20 }}
           >
             <span
               className="block -translate-x-1/2 -translate-y-1/2 whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-semibold text-white shadow-sm"

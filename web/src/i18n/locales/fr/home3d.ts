@@ -89,13 +89,17 @@ export const home3d: Home3DNS = {
     close: 'Fermer la relecture',
     hint: 'Vous voyez le passé : les appareils ne peuvent pas être commandés pendant la relecture.',
     truncated:
-      'Trop de changements sur ces heures : la relecture s’arrête avant maintenant.',
+      'Trop d’historique sur ces heures : la relecture en omet une partie.',
     empty: 'Aucun appareil placé en 3D n’a d’historique sur ces heures.',
   },
   lens: {
     label: 'Calque',
     legend: 'Légende du calque {{lens}}',
     noData: 'Aucun appareil de ce niveau ne le mesure.',
+    calm: {
+      security: 'Tout est fermé, aucune alerte.',
+      presence: 'Personne n’est détecté pour l’instant.',
+    },
     options: {
       off: 'Aucun calque',
       temperature: 'Température',

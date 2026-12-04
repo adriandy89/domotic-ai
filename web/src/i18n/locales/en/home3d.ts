@@ -88,13 +88,18 @@ export const home3d = {
     times: '×{{n}}',
     close: 'Close the replay',
     hint: 'Showing the past: devices cannot be controlled while replaying.',
-    truncated: 'Too many changes in these hours: the replay stops before now.',
+    truncated:
+      'Too much history in these hours: the replay leaves part of it out.',
     empty: 'No device placed in 3D has history in these hours.',
   },
   lens: {
     label: 'Lens',
     legend: '{{lens}} lens legend',
     noData: 'No device on this floor reports it.',
+    calm: {
+      security: 'All closed, no alert.',
+      presence: 'Nobody detected right now.',
+    },
     options: {
       off: 'No lens',
       temperature: 'Temperature',

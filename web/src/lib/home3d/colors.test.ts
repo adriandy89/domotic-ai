@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { FLOOR_MATERIALS, PART_ROLES } from '../../vendor/home-layout';
-import { mixHex, parseCssColor, scenePalette } from './colors';
+import { mixHex, parseCssColor, roomFloorColor, scenePalette } from './colors';
 
 describe('parseCssColor', () => {
   it('converts OKLCH to sRGB hex', () => {
@@ -73,5 +73,33 @@ describe('scenePalette', () => {
     const p = scenePalette((name) => tokens[name] ?? '', false);
     const primary = parseCssColor(tokens['--primary'])!;
     expect(p.accent).toBe(mixHex(primary, '#ffffff', 0.25));
+  });
+});
+
+describe('roomFloorColor', () => {
+  const palette = { alert: '#ff0000', accent: '#0000ff' };
+  const base = '#808080';
+
+  it('keeps the floor as it is with nothing to show', () => {
+    expect(roomFloorColor(base, palette, {})).toBe(base);
+  });
+
+  it('shows an alert over a lens, the lens over the selection', () => {
+    expect(
+      roomFloorColor(base, palette, {
+        alert: true,
+        lens: '#00ff00',
+        selected: true,
+      }),
+    ).toBe(mixHex(base, '#ff0000', 0.55));
+    expect(
+      roomFloorColor(base, palette, { lens: '#00ff00', selected: true }),
+    ).toBe(mixHex(base, '#00ff00', 0.7));
+    expect(roomFloorColor(base, palette, { selected: true })).toBe(
+      mixHex(base, '#0000ff', 0.35),
+    );
+    expect(roomFloorColor(base, palette, { tint: '#00ffff' })).toBe(
+      mixHex(base, '#00ffff', 0.3),
+    );
   });
 });

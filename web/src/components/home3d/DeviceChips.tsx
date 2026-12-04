@@ -50,7 +50,7 @@ export function DeviceChips({
   selectedId,
   lensMarks,
 }: DeviceChipsProps) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const titleId = useId();
   return (
     <div className="pointer-events-none absolute inset-0 overflow-hidden">
@@ -62,7 +62,7 @@ export function DeviceChips({
         const text = markerText(t, device, state);
         const open = popoverId === device.id;
         const mark = lensMarks?.get(device.id);
-        const lens = mark ? lensText(t, mark) : null;
+        const lens = mark ? lensText(t, mark, i18n.resolvedLanguage) : null;
         return (
           <div
             key={device.id}

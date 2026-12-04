@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Device, DeviceExpose } from '../../store/useDevicesStore';
-import { bin, num, zigbeeDevice } from '../../test/device-fixtures';
+import { bin, haDevice, num, zigbeeDevice } from '../../test/device-fixtures';
 import { applyOps, emptyLayout, type LayoutOp } from '../../vendor/home-layout';
 import type { TFunction } from 'i18next';
 import { LENS_COLORS, lensText, lensView } from './lenses';
@@ -184,6 +184,39 @@ describe('lensView', () => {
       }),
     );
     expect(calm.devices.size + calm.rooms.size).toBe(0);
+    // All closed is not "no data": three devices watch this floor.
+    expect(calm.sources).toBe(3);
+  });
+
+  it('marks an unlocked Z-Wave or WiFi lock (HA discovery) too', () => {
+    const haLock = haDevice(ID.k1, {
+      door: { p: 'lock', name: 'Front door', command_topic: 'x/set' },
+    });
+    const at = (state: unknown) =>
+      lensView(
+        'security',
+        doc,
+        'l0',
+        { ...DEVICES, [ID.k1]: haLock },
+        data({ [ID.k1]: { door: state } }),
+      ).devices.get(ID.k1);
+    expect(at('UNLOCK')).toMatchObject({ reason: 'unlocked' });
+    expect(at('UNLOCKED')).toMatchObject({ reason: 'unlocked' });
+    expect(at('LOCKED')).toBeUndefined();
+    expect(at('LOCK')).toBeUndefined();
+  });
+
+  it('counts no source on a floor where nothing reports the lens', () => {
+    const quiet = data({
+      [ID.c1]: {},
+      [ID.k1]: {},
+      [ID.w1]: {},
+      [ID.m1]: {},
+    });
+    expect(lensView('security', doc, 'l0', DEVICES, quiet).sources).toBe(0);
+    expect(lensView('presence', doc, 'l0', DEVICES, quiet).sources).toBe(0);
+    expect(lensView('temperature', doc, 'l0', DEVICES, data()).sources).toBe(2);
+    expect(lensView('signal', doc, 'l0', DEVICES, data()).sources).toBe(1);
   });
 
   it('rates the Zigbee signal of each device that reports one', () => {
@@ -219,6 +252,7 @@ describe('lensView', () => {
       data({ [ID.m1]: { occupancy: false } }),
     );
     expect(empty.rooms.size).toBe(0);
+    expect(empty.sources).toBe(1);
   });
 
   it('ignores devices that no longer exist or never reported', () => {
@@ -247,5 +281,17 @@ describe('lensText', () => {
       '<home3d.lens.reasons.open>',
     );
     expect(lensText(t, { color: '#000' })).toBeNull();
+  });
+
+  it('writes the number in the language of the page', () => {
+    expect(lensText(t, { color: '#000', value: 19.6, unit: '°C' }, 'es')).toBe(
+      '19,6 °C',
+    );
+    expect(lensText(t, { color: '#000', value: 19.6, unit: '°C' }, 'en')).toBe(
+      '19.6 °C',
+    );
+    expect(
+      lensText(t, { color: '#000', value: 21.44, unit: '°C' }, 'fr'),
+    ).toMatch(/^21,4\s°C$/);
   });
 });

@@ -3,6 +3,7 @@ import type { DeviceData } from '../../store/useDevicesStore';
 import {
   prepareReplay,
   replayData,
+  replayFrameTime,
   replayProgress,
   type LayoutReplay,
 } from './replay';
@@ -120,6 +121,35 @@ describe('replayData', () => {
     const prepared = prepareReplay(r);
     expect(replayData(prepared, ms(1), {})[LAMP]?.data.state).toBeUndefined();
     expect(replayData(prepared, ms(2), {})[LAMP]?.data.state).toBe('ON');
+  });
+});
+
+describe('replayFrameTime', () => {
+  const prepared = prepareReplay(replay);
+
+  it('is the start of the window before anything changes', () => {
+    expect(replayFrameTime(prepared, ms(0, 30))).toBe(ms(0));
+  });
+
+  it('is the last change or hour edge at or before the moment', () => {
+    expect(replayFrameTime(prepared, ms(1, 30))).toBe(ms(1));
+    expect(replayFrameTime(prepared, ms(2))).toBe(ms(2));
+    expect(replayFrameTime(prepared, ms(2, 59))).toBe(ms(2));
+    // The 01:00 reading holds until 02:00, the 04:00 one until 05:00.
+    expect(replayFrameTime(prepared, ms(4, 30))).toBe(ms(4));
+    expect(replayFrameTime(prepared, ms(11))).toBe(ms(6));
+  });
+
+  it('gives the same scene as the moment itself, so a tick that changes nothing redraws nothing', () => {
+    for (let t = ms(0); t <= ms(12); t += 7 * 60_000) {
+      const frame = replayFrameTime(prepared, t);
+      expect(frame).toBeLessThanOrEqual(t);
+      const a = replayData(prepared, t, live);
+      const b = replayData(prepared, frame, live);
+      for (const id of [LAMP, DOOR, SENSOR, OTHER]) {
+        expect(b[id].data).toEqual(a[id].data);
+      }
+    }
   });
 });
 

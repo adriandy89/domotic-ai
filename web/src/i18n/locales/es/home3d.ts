@@ -90,13 +90,17 @@ export const home3d: Home3DNS = {
     close: 'Cerrar la repetición',
     hint: 'Viendo el pasado: los dispositivos no se pueden controlar durante la repetición.',
     truncated:
-      'Demasiados cambios en estas horas: la repetición se detiene antes de ahora.',
+      'Demasiado historial en estas horas: la repetición omite una parte.',
     empty: 'Ningún dispositivo colocado en 3D tiene historial en estas horas.',
   },
   lens: {
     label: 'Lente',
     legend: 'Leyenda de la lente {{lens}}',
     noData: 'Ningún dispositivo de esta planta lo informa.',
+    calm: {
+      security: 'Todo cerrado, sin alertas.',
+      presence: 'No se detecta a nadie ahora.',
+    },
     options: {
       off: 'Sin lente',
       temperature: 'Temperatura',

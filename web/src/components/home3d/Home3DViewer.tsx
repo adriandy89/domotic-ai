@@ -15,7 +15,7 @@ import { rotateAzimuth, type Vec3 } from '../../lib/home3d/camera';
 import { readWallMode, type WallMode } from '../../lib/home3d/cutaway';
 import { deviceKind } from '../../lib/home3d/device-kind';
 import { lensView, type Lens } from '../../lib/home3d/lenses';
-import { replayData } from '../../lib/home3d/replay';
+import { replayData, replayFrameTime } from '../../lib/home3d/replay';
 import { liveEffects } from '../../lib/home3d/live-effects';
 import { mixHex } from '../../lib/home3d/colors';
 import { diffDocs } from '../../lib/home3d/ghost-diff';
@@ -156,10 +156,14 @@ export default function Home3DViewer({
   const replay = useReplayStore((s) =>
     s.homeId === home.id && s.status === 'ready' ? s.replay : null,
   );
-  const replayTime = useReplayStore((s) => s.time);
+  // The moment whose scene is shown: it only moves when something changed,
+  // so the player's ticks do not redraw the whole view.
+  const frameTime = useReplayStore((s) =>
+    replay ? replayFrameTime(replay, s.time) : 0,
+  );
   const devicesData = useMemo(
-    () => (replay ? replayData(replay, replayTime, liveData) : liveData),
-    [replay, replayTime, liveData],
+    () => (replay ? replayData(replay, frameTime, liveData) : liveData),
+    [replay, frameTime, liveData],
   );
   const role = useAuthStore((s) => s.user?.role);
   const { canControl } = devicePermissions(role);

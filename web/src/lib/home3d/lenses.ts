@@ -1,7 +1,11 @@
 import type { TFunction } from 'i18next';
 import type { Device } from '../../store/useDevicesStore';
 import type { HomeLayoutDoc } from '../../vendor/home-layout';
-import { getDeviceExposes, lqiToSignal } from '../device-capabilities';
+import {
+  flattenExposes,
+  getDeviceExposes,
+  lqiToSignal,
+} from '../device-capabilities';
 import { READING_KEYS, getKeyReadings } from '../device-primary';
 import { deviceRooms } from '../../vendor/home-layout';
 
@@ -64,6 +68,12 @@ export interface LensView {
   rooms: Map<string, LensMark>;
   devices: Map<string, LensMark>;
   legend: LensLegend | null;
+  /**
+   * Placed devices of the level that report what the lens shows. With none
+   * the lens has no data; with some and no marks, all is calm (all closed,
+   * nobody home).
+   */
+  sources: number;
 }
 
 type DevicesData = Record<
@@ -119,21 +129,44 @@ export function scaleColor(value: number, stops: Stops): string {
 
 const round1 = (v: number) => Math.round(v * 10) / 10;
 
-/** A lock reporting its open state ("UNLOCK", lock_state "unlocked"). */
-function unlocked(device: Device, data: Record<string, unknown>): boolean {
-  if (data.lock_state === 'unlocked') return true;
-  return getDeviceExposes(device).some(
+const upper = (value: unknown) =>
+  typeof value === 'string' || typeof value === 'boolean'
+    ? String(value).toUpperCase()
+    : '';
+
+/**
+ * The lock controls of a device: any binary between LOCK and UNLOCK, zigbee
+ * (inside a `lock`) or HA discovery (a plain binary of a `lock` platform).
+ */
+function lockLeaves(device: Device) {
+  return flattenExposes(getDeviceExposes(device)).filter(
     (e) =>
-      e.type === 'lock' &&
-      (e.features ?? []).some(
-        (f) =>
-          f.type === 'binary' &&
-          f.value_off !== undefined &&
-          String(f.value_off).toUpperCase().startsWith('UNLOCK') &&
-          data[f.property] === f.value_off,
-      ),
+      e.type === 'binary' &&
+      upper(e.value_on).startsWith('LOCK') &&
+      upper(e.value_off).startsWith('UNLOCK'),
   );
 }
+
+/** Whether a device reports the state of a lock. */
+function reportsLock(device: Device, data: Record<string, unknown>): boolean {
+  return (
+    data.lock_state !== undefined ||
+    lockLeaves(device).some((e) => data[e.property] !== undefined)
+  );
+}
+
+/** A lock reporting its open state ("UNLOCK", "UNLOCKED", lock_state). */
+function unlocked(device: Device, data: Record<string, unknown>): boolean {
+  if (upper(data.lock_state) === 'UNLOCKED') return true;
+  return lockLeaves(device).some((e) =>
+    upper(data[e.property]).startsWith('UNLOCK'),
+  );
+}
+
+/** The binary readings the security lens watches. */
+const SECURITY_KEYS = new Set(['smoke', 'gas', 'water_leak', 'contact']);
+/** The binary readings that tell someone is there. */
+const PRESENCE_KEYS = new Set(['occupancy', 'presence']);
 
 /** Why a device matters to the security lens now, if it does. */
 function securityReason(
@@ -156,11 +189,39 @@ function securityReason(
 function occupied(device: Device, data: Record<string, unknown>): boolean {
   if (data.motion === true) return true;
   return getKeyReadings(device, data, READING_KEYS.length).some(
-    (r) =>
-      r.kind === 'binary' &&
-      r.active &&
-      (r.key === 'occupancy' || r.key === 'presence'),
+    (r) => r.kind === 'binary' && r.active && PRESENCE_KEYS.has(r.key),
   );
+}
+
+/** Whether a device reports what a lens shows (active or not). */
+function isSource(
+  lens: Exclude<Lens, 'off'>,
+  device: Device,
+  data: Record<string, unknown>,
+): boolean {
+  if (lens === 'signal') {
+    return typeof data.linkquality === 'number';
+  }
+  const readings = getKeyReadings(device, data, READING_KEYS.length);
+  if (lens === 'security') {
+    return (
+      reportsLock(device, data) ||
+      readings.some((r) => r.kind === 'binary' && SECURITY_KEYS.has(r.key))
+    );
+  }
+  if (lens === 'presence') {
+    return (
+      typeof data.motion === 'boolean' ||
+      readings.some((r) => r.kind === 'binary' && PRESENCE_KEYS.has(r.key))
+    );
+  }
+  const key =
+    lens === 'temperature'
+      ? 'temperature'
+      : lens === 'humidity'
+        ? 'humidity'
+        : 'power';
+  return readings.some((r) => r.kind === 'numeric' && r.key === key);
 }
 
 /**
@@ -175,7 +236,12 @@ export function lensView(
   devices: Record<string, Device | undefined>,
   devicesData: DevicesData,
 ): LensView {
-  const view: LensView = { rooms: new Map(), devices: new Map(), legend: null };
+  const view: LensView = {
+    rooms: new Map(),
+    devices: new Map(),
+    legend: null,
+    sources: 0,
+  };
   if (lens === 'off') return view;
   const roomOf = deviceRooms(doc);
   const placed = doc.devices
@@ -187,6 +253,9 @@ export function lensView(
         ? [{ device, data, roomId: roomOf.get(p.deviceId) ?? null }]
         : [];
     });
+  view.sources = placed.filter(({ device, data }) =>
+    isSource(lens, device, data),
+  ).length;
 
   if (lens === 'temperature' || lens === 'humidity' || lens === 'energy') {
     const key =
@@ -274,12 +343,16 @@ export function lensView(
   return view;
 }
 
-/** "21.5 °C", "350 W", "LQI 120", or the reason ("Open"). */
-export function lensText(t: TFunction, mark: LensMark): string | null {
+/** "21.5 °C" (in the page's language), "350 W", "LQI 120", or the reason ("Open"). */
+export function lensText(
+  t: TFunction,
+  mark: LensMark,
+  lng?: string,
+): string | null {
   if (mark.value !== undefined && mark.unit) {
     return mark.unit === 'LQI'
       ? `LQI ${mark.value}`
-      : `${mark.value.toLocaleString()} ${mark.unit}`;
+      : `${mark.value.toLocaleString(lng, { maximumFractionDigits: 1 })} ${mark.unit}`;
   }
   return mark.reason ? t(`home3d.lens.reasons.${mark.reason}`) : null;
 }

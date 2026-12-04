@@ -140,144 +140,150 @@ export function DerivedPlan({ home, doc, onOpen3D }: DerivedPlanProps) {
             {t('map.derived.edit3d')}
           </Button>
         </div>
-        <div
-          className="relative w-full overflow-hidden rounded-xl border border-border bg-muted/40"
-          style={{ aspectRatio: `${vb.width} / ${vb.height}` }}
-        >
-          <svg
-            viewBox={`${vb.x} ${vb.y} ${vb.width} ${vb.height}`}
-            className="absolute inset-0 h-full w-full text-foreground"
-            role="img"
-            aria-label={t('map.derived.imageAlt', {
-              name: home.name,
-              level: level.name,
-            })}
-          >
-            {shapes.rooms.map((room) => (
-              <polygon
-                key={room.id}
-                points={points(room.points)}
-                fill={KIND_COLORS[room.kind]}
-                fillOpacity={0.16}
-              />
-            ))}
-            {shapes.walls.map((wall) =>
-              wall.pieces.map((quad, i) => (
-                <polygon
-                  key={`${wall.id}:${i}`}
-                  points={points(quad)}
-                  fill="currentColor"
-                  fillOpacity={0.75}
-                />
-              )),
-            )}
-            {shapes.openings.map((o) =>
-              o.kind === 'window' ? (
-                <line
-                  key={o.id}
-                  x1={o.a[0]}
-                  y1={o.a[1]}
-                  x2={o.b[0]}
-                  y2={o.b[1]}
-                  stroke="currentColor"
-                  strokeOpacity={0.45}
-                  strokeWidth={o.thickness * 0.35}
-                />
-              ) : o.swing ? (
-                <g
-                  key={o.id}
-                  fill="none"
-                  stroke="currentColor"
-                  strokeOpacity={0.5}
-                  strokeWidth={line}
-                >
-                  <line
-                    x1={o.swing.hinge[0]}
-                    y1={o.swing.hinge[1]}
-                    x2={o.swing.open[0]}
-                    y2={o.swing.open[1]}
-                  />
-                  <path
-                    strokeDasharray={`${line * 3} ${line * 3}`}
-                    d={`M ${o.swing.closed[0]} ${o.swing.closed[1]} A ${o.swing.radius} ${o.swing.radius} 0 0 ${o.swing.sweep} ${o.swing.open[0]} ${o.swing.open[1]}`}
-                  />
-                </g>
-              ) : null,
-            )}
-          </svg>
+        {/* Never narrower than 36rem: a phone scrolls the plan sideways
+            instead of piling the markers on top of each other. */}
+        <div className="overflow-x-auto rounded-xl">
           <div
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-0"
+            className="relative w-full min-w-[36rem] overflow-hidden rounded-xl border border-border bg-muted/40"
+            style={{ aspectRatio: `${vb.width} / ${vb.height}` }}
           >
-            {shapes.rooms.map((room) => (
-              <div
-                key={room.id}
-                className="absolute -translate-x-1/2 -translate-y-1/2 text-center leading-tight"
-                style={{ left: left(room.label[0]), top: top(room.label[1]) }}
-              >
-                <p className="max-w-[8rem] truncate text-xs font-semibold text-foreground/80">
-                  {room.name}
-                </p>
-                <p className="text-[10px] text-muted-foreground">
-                  {t('home3d.room.area', { area: area(room.area) })}
-                </p>
-              </div>
-            ))}
-          </div>
-          {shapes.devices.map(({ deviceId, at }) => {
-            const device = devicesById[deviceId];
-            if (!device || !ownIds.has(deviceId)) return null;
-            const data = devicesData[device.id]?.data ?? {};
-            const state = markerState(device, data);
-            const text = markerText(t, device, state);
-            const open = popoverId === device.id;
-            return (
-              <div
-                key={device.id}
-                className="absolute"
-                style={{
-                  left: left(at[0]),
-                  top: top(at[1]),
-                  zIndex: open ? 30 : 10,
-                  transform: `translate(-50%, -${MARKER_ANCHOR}px)`,
-                }}
-              >
-                <Popover
-                  open={open}
-                  onOpenChange={(next) => setPopoverId(next ? device.id : null)}
-                >
-                  <PopoverTrigger asChild>
-                    <DeviceMarker
-                      device={device}
-                      state={state}
-                      label={text.label}
-                      chip={text.chip}
-                      showName={false}
-                      selected={open}
-                      editing={false}
-                    />
-                  </PopoverTrigger>
-                  <PopoverContent
-                    side="top"
-                    className="w-64 p-3"
-                    aria-labelledby={titleId}
+            <svg
+              viewBox={`${vb.x} ${vb.y} ${vb.width} ${vb.height}`}
+              className="absolute inset-0 h-full w-full text-foreground"
+              role="img"
+              aria-label={t('map.derived.imageAlt', {
+                name: home.name,
+                level: level.name,
+              })}
+            >
+              {shapes.rooms.map((room) => (
+                <polygon
+                  key={room.id}
+                  points={points(room.points)}
+                  fill={KIND_COLORS[room.kind]}
+                  fillOpacity={0.16}
+                />
+              ))}
+              {shapes.walls.map((wall) =>
+                wall.pieces.map((quad, i) => (
+                  <polygon
+                    key={`${wall.id}:${i}`}
+                    points={points(quad)}
+                    fill="currentColor"
+                    fillOpacity={0.75}
+                  />
+                )),
+              )}
+              {shapes.openings.map((o) =>
+                o.kind === 'window' ? (
+                  <line
+                    key={o.id}
+                    x1={o.a[0]}
+                    y1={o.a[1]}
+                    x2={o.b[0]}
+                    y2={o.b[1]}
+                    stroke="currentColor"
+                    strokeOpacity={0.45}
+                    strokeWidth={o.thickness * 0.35}
+                  />
+                ) : o.swing ? (
+                  <g
+                    key={o.id}
+                    fill="none"
+                    stroke="currentColor"
+                    strokeOpacity={0.5}
+                    strokeWidth={line}
                   >
-                    <MarkerQuickActions
-                      device={device}
-                      data={data}
-                      status={text.status}
-                      titleId={titleId}
-                      onCommand={handleCommand}
-                      onDetails={() => {
-                        setPopoverId(null);
-                        setDetailsId(device.id);
-                      }}
+                    <line
+                      x1={o.swing.hinge[0]}
+                      y1={o.swing.hinge[1]}
+                      x2={o.swing.open[0]}
+                      y2={o.swing.open[1]}
                     />
-                  </PopoverContent>
-                </Popover>
-              </div>
-            );
-          })}
+                    <path
+                      strokeDasharray={`${line * 3} ${line * 3}`}
+                      d={`M ${o.swing.closed[0]} ${o.swing.closed[1]} A ${o.swing.radius} ${o.swing.radius} 0 0 ${o.swing.sweep} ${o.swing.open[0]} ${o.swing.open[1]}`}
+                    />
+                  </g>
+                ) : null,
+              )}
+            </svg>
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0"
+            >
+              {shapes.rooms.map((room) => (
+                <div
+                  key={room.id}
+                  className="absolute -translate-x-1/2 -translate-y-1/2 text-center leading-tight"
+                  style={{ left: left(room.label[0]), top: top(room.label[1]) }}
+                >
+                  <p className="max-w-[8rem] truncate text-xs font-semibold text-foreground/80">
+                    {room.name}
+                  </p>
+                  <p className="text-[10px] text-muted-foreground">
+                    {t('home3d.room.area', { area: area(room.area) })}
+                  </p>
+                </div>
+              ))}
+            </div>
+            {shapes.devices.map(({ deviceId, at }) => {
+              const device = devicesById[deviceId];
+              if (!device || !ownIds.has(deviceId)) return null;
+              const data = devicesData[device.id]?.data ?? {};
+              const state = markerState(device, data);
+              const text = markerText(t, device, state);
+              const open = popoverId === device.id;
+              return (
+                <div
+                  key={device.id}
+                  className="absolute"
+                  style={{
+                    left: left(at[0]),
+                    top: top(at[1]),
+                    zIndex: open ? 30 : 10,
+                    transform: `translate(-50%, -${MARKER_ANCHOR}px)`,
+                  }}
+                >
+                  <Popover
+                    open={open}
+                    onOpenChange={(next) =>
+                      setPopoverId(next ? device.id : null)
+                    }
+                  >
+                    <PopoverTrigger asChild>
+                      <DeviceMarker
+                        device={device}
+                        state={state}
+                        label={text.label}
+                        chip={text.chip}
+                        showName={false}
+                        selected={open}
+                        editing={false}
+                      />
+                    </PopoverTrigger>
+                    <PopoverContent
+                      side="top"
+                      className="w-64 p-3"
+                      aria-labelledby={titleId}
+                    >
+                      <MarkerQuickActions
+                        device={device}
+                        data={data}
+                        status={text.status}
+                        titleId={titleId}
+                        onCommand={handleCommand}
+                        onDetails={() => {
+                          setPopoverId(null);
+                          setDetailsId(device.id);
+                        }}
+                      />
+                    </PopoverContent>
+                  </Popover>
+                </div>
+              );
+            })}
+          </div>
         </div>
         <p className="text-xs text-muted-foreground">{t('map.derived.hint')}</p>
       </section>
