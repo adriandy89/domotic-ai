@@ -13,6 +13,10 @@ import {
   CreateCommandDeviceDto,
   UpdateCommandNameDto,
   UpdatePositionDto,
+  criticalCommandKeys,
+  getAdapter,
+  mayControlDevices,
+  mayRunCriticalActions,
 } from '@app/models';
 import {
   DbService,
@@ -531,11 +535,22 @@ export class DeviceService {
     commandDTO,
     organization_id,
     user_id,
+    role,
   }: {
     commandDTO: CommandDeviceDto;
     organization_id: string;
     user_id: string;
+    role: string;
   }) {
+    // Same rules as the AI channels (executeOneCommand): USER and above
+    // switch devices, GUEST only views, locks and sirens need MANAGER/ADMIN.
+    if (!mayControlDevices(role)) {
+      return {
+        ok: false,
+        code: 'FORBIDDEN_ROLE',
+        error: 'Your role can view devices but not control them',
+      };
+    }
     // Only devices in a home the user belongs to, whatever their role;
     // throws without an organization or user (fail closed).
     const device = await this.dbService.device.findFirst({
@@ -544,7 +559,13 @@ export class DeviceService {
         disabled: false,
         ...memberDeviceWhere(organization_id, user_id),
       },
-      select: { unique_id: true, home: { select: { unique_id: true } } },
+      select: {
+        unique_id: true,
+        name: true,
+        protocol: true,
+        attributes: true,
+        home: { select: { unique_id: true } },
+      },
     });
     if (!device || !device.home) {
       return {
@@ -552,6 +573,22 @@ export class DeviceService {
         code: 'DEVICE_NOT_FOUND',
         error: 'Device not found, disabled or not in your homes',
       };
+    }
+    const command = commandDTO.command as Record<string, unknown>;
+    if (!mayRunCriticalActions(role)) {
+      // Checked on the raw command: on a lock or siren any key that is not
+      // a declared non-critical action counts as critical (fails closed).
+      const actions = getAdapter(device.protocol).getAvailableActions(
+        device.attributes,
+      );
+      const critical = criticalCommandKeys(command, actions);
+      if (critical.length > 0) {
+        return {
+          ok: false,
+          code: 'FORBIDDEN_ROLE',
+          error: `Only a MANAGER or ADMIN can operate locks and sirens (${critical.join(', ')} of ${device.name})`,
+        };
+      }
     }
     return await this.natsClient.sendMessage<
       {
@@ -577,7 +614,7 @@ export class DeviceService {
       homeUniqueId: device.home.unique_id,
       deviceUniqueId: device.unique_id,
       organizationId: organization_id,
-      command: commandDTO.command as Record<string, unknown>,
+      command,
       source: 'api',
       userId: user_id,
     });

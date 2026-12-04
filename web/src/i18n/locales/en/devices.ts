@@ -28,6 +28,8 @@ export const devices = {
     confirmRemove: 'Are you sure you want to remove this device?',
     commandFailed: 'Command rejected by the device',
     commandError: 'Failed to send command',
+    forbiddenRole:
+      'Only a manager or administrator can operate locks and sirens',
     remote: 'Remote control',
     favorite: 'Add to favourites',
     unfavorite: 'Remove from favourites',

@@ -3,6 +3,7 @@ import {
   NormalizeWarning,
   criticalCommandKeys,
   getAdapter,
+  mayControlDevices,
   mayRunCriticalActions,
 } from '@app/models';
 import { NatsClientService } from '@app/nats-client';
@@ -38,8 +39,9 @@ export async function executeOneCommand(
     organizationId: string;
     userId: string;
     /**
-     * The acting user's role. Locks and sirens need MANAGER/ADMIN (as the
-     * REST command endpoint); without a role they are refused.
+     * The acting user's role, with the same rules as REST: USER and above
+     * switch devices, GUEST only views, locks and sirens need MANAGER/ADMIN.
+     * Without a role nothing is sent.
      */
     role?: string;
     /** Audit source recorded in command_executions; defaults to 'ai'. */
@@ -56,6 +58,14 @@ export async function executeOneCommand(
     role,
     source = 'ai',
   } = deps;
+
+  if (!mayControlDevices(role)) {
+    return {
+      success: false,
+      code: 'FORBIDDEN_ROLE',
+      error: 'Your role can view devices but not control them.',
+    };
+  }
 
   // Only devices in a home the acting user belongs to (any role); throws
   // without an organization or user.

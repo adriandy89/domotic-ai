@@ -13,6 +13,7 @@ import { useDevicesStore } from '../store/useDevicesStore';
 import { useAuthStore } from '../store/useAuthStore';
 import { formatNumber } from '../lib/format';
 import { sendDeviceCommand } from '../lib/device-commands';
+import { devicePermissions } from '../lib/device-permissions';
 import {
   climateReadings,
   greetingPeriod,
@@ -68,6 +69,7 @@ export default function DashboardPage() {
   const { homes, homeIds, isLoading: homesLoading } = useHomesStore();
   const { devices, devicesData } = useDevicesStore();
   const userName = useAuthStore((s) => s.user?.name);
+  const { canControl } = devicePermissions(useAuthStore((s) => s.user?.role));
 
   // Data is already fetched on auth - no need to refetch on page navigation.
   // While the dashboard tab is visible, auto-refresh every 1 min (paused when
@@ -81,12 +83,14 @@ export default function DashboardPage() {
     usePricingStore.getState().refreshCurrentPrices(homesList);
   });
 
-  const handleCommand = useCallback(
+  const sendCommand = useCallback(
     (deviceId: string, command: Record<string, unknown>) => {
       void sendDeviceCommand(t, deviceId, command);
     },
     [t],
   );
+  // A GUEST only views: no handler, so the controls render disabled.
+  const handleCommand = canControl ? sendCommand : undefined;
 
   const deviceList = useMemo(() => Object.values(devices), [devices]);
   const issues = useMemo(

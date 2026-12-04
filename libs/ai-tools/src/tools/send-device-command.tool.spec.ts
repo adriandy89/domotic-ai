@@ -41,6 +41,7 @@ function setup(found: unknown) {
     natsClient: { sendMessage } as any,
     organizationId: 'org1',
     userId: 'u1',
+    role: 'USER' as string | undefined,
   };
   return { deps, findFirst, findUnique, sendMessage };
 }
@@ -158,6 +159,18 @@ describe('executeOneCommand role check (locks and sirens)', () => {
         'd2',
         command,
       );
+      expect(result).toMatchObject({ success: false, code: 'FORBIDDEN_ROLE' });
+      expect(sendMessage).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each(['GUEST', undefined, 'OWNER'])(
+    'leaves role %p read-only: not even a light, publishing nothing',
+    async (role) => {
+      const { deps, sendMessage } = setup(lamp);
+      const result = await executeOneCommand({ ...deps, role }, 'd1', {
+        state: 'ON',
+      });
       expect(result).toMatchObject({ success: false, code: 'FORBIDDEN_ROLE' });
       expect(sendMessage).not.toHaveBeenCalled();
     },

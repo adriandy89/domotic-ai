@@ -30,6 +30,8 @@ export const devices: DevicesNS = {
     confirmRemove: 'Voulez-vous vraiment retirer cet appareil ?',
     commandFailed: 'Commande rejetée par l’appareil',
     commandError: 'Échec de l’envoi de la commande',
+    forbiddenRole:
+      'Seul un gestionnaire ou un administrateur peut utiliser les serrures et les sirènes',
     remote: 'Télécommande',
     favorite: 'Ajouter aux favoris',
     unfavorite: 'Retirer des favoris',

@@ -31,6 +31,8 @@ import TvRemoteModal from './TvRemoteModal';
 import { DevicePrimary } from './DevicePrimary';
 import { BatteryMeter, SignalBars } from './DeviceMeters';
 import { useFavorites } from '../../store/useFavoritesStore';
+import { useAuthStore } from '../../store/useAuthStore';
+import { devicePermissions } from '../../lib/device-permissions';
 import type { Device, DeviceData } from '../../store/useDevicesStore';
 import {
   getDeviceExposes,
@@ -57,6 +59,7 @@ export default function DeviceCard({
 }: DeviceCardProps) {
   const { t } = useTranslation();
   const navigate = useNavigate();
+  const { canManage } = devicePermissions(useAuthStore((s) => s.user?.role));
   const [isExpanded, setIsExpanded] = useState(true);
   const [menuOpen, setMenuOpen] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
@@ -306,16 +309,18 @@ export default function DeviceCard({
           </div>
         )}
 
-        {/* IR Remote Controls */}
-        {exposes.some((e) => e.name === 'learn_ir_code') && (
+        {/* IR Remote Controls: sending needs control, learning needs MANAGER */}
+        {onCommand && exposes.some((e) => e.name === 'learn_ir_code') && (
           <div className="flex flex-col gap-2 px-3 pb-3">
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => setShowLearnIR(true)}
-            >
-              {t('devices.card.learnIR')}
-            </Button>
+            {canManage && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setShowLearnIR(true)}
+              >
+                {t('devices.card.learnIR')}
+              </Button>
+            )}
             <Button
               variant="default"
               size="sm"
@@ -339,6 +344,7 @@ export default function DeviceCard({
             <CommandSelector
               deviceId={device.id}
               commands={device.learned_commands || []}
+              canManage={canManage}
               isOpen={showCommands}
               onClose={() => setShowCommands(false)}
               onCommand={(cmd) => {

@@ -30,6 +30,8 @@ export const devices: DevicesNS = {
     confirmRemove: '¿Seguro que quieres quitar este dispositivo?',
     commandFailed: 'Comando rechazado por el dispositivo',
     commandError: 'No se pudo enviar el comando',
+    forbiddenRole:
+      'Solo un gestor o administrador puede usar cerraduras y sirenas',
     remote: 'Mando a distancia',
     favorite: 'Añadir a favoritos',
     unfavorite: 'Quitar de favoritos',

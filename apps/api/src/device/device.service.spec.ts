@@ -40,7 +40,45 @@ function makeService(device: unknown = null) {
   return { service, db, nats };
 }
 
-const lamp = { unique_id: '0xlamp', home: { unique_id: 'home-a' } };
+const zigbee = (expose: Record<string, unknown>) => ({
+  definition: { exposes: [expose] },
+});
+const lamp = {
+  unique_id: '0xlamp',
+  protocol: 'zigbee',
+  attributes: zigbee({
+    type: 'light',
+    features: [
+      {
+        type: 'binary',
+        name: 'state',
+        property: 'state',
+        access: 7,
+        value_on: 'ON',
+        value_off: 'OFF',
+      },
+    ],
+  }),
+  home: { unique_id: 'home-a' },
+};
+const doorLock = {
+  unique_id: '0xlock',
+  protocol: 'zigbee',
+  attributes: zigbee({
+    type: 'lock',
+    features: [
+      {
+        type: 'binary',
+        name: 'state',
+        property: 'state',
+        access: 7,
+        value_on: 'LOCK',
+        value_off: 'UNLOCK',
+      },
+    ],
+  }),
+  home: { unique_id: 'home-a' },
+};
 
 describe('DeviceService.sendCommand', () => {
   it('only reaches devices in a home the user belongs to', async () => {
@@ -50,6 +88,7 @@ describe('DeviceService.sendCommand', () => {
       commandDTO: { device_id: 'd1', command: { state: 'ON' } } as any,
       organization_id: 'org1',
       user_id: 'u1',
+      role: 'MANAGER',
     });
 
     expect(db.device.findFirst).toHaveBeenCalledWith(
@@ -75,6 +114,7 @@ describe('DeviceService.sendCommand', () => {
       commandDTO: { device_id: 'd-other', command: { state: 'ON' } } as any,
       organization_id: 'org1',
       user_id: 'u1',
+      role: 'MANAGER',
     });
 
     expect(result).toMatchObject({ ok: false, code: 'DEVICE_NOT_FOUND' });
@@ -89,11 +129,66 @@ describe('DeviceService.sendCommand', () => {
         commandDTO: { device_id: 'd1', command: { state: 'ON' } } as any,
         organization_id: 'org1',
         user_id: '',
+        role: 'MANAGER',
       }),
     ).rejects.toThrow();
     expect(db.device.findFirst).not.toHaveBeenCalled();
     expect(nats.sendMessage).not.toHaveBeenCalled();
   });
+});
+
+describe('DeviceService.sendCommand roles (same rules as the AI channels)', () => {
+  const send = (
+    service: DeviceService,
+    role: string,
+    command: Record<string, unknown>,
+  ) =>
+    service.sendCommand({
+      commandDTO: { device_id: 'd1', command } as any,
+      organization_id: 'org1',
+      user_id: 'u1',
+      role,
+    });
+
+  it('lets a USER switch a light', async () => {
+    const { service, nats } = makeService(lamp);
+    await expect(send(service, 'USER', { state: 'ON' })).resolves.toEqual({
+      ok: true,
+    });
+    expect(nats.sendMessage).toHaveBeenCalled();
+  });
+
+  it.each([
+    [{ state: 'UNLOCK' }],
+    [{ state_left: 'UNLOCK' }],
+    [{ write: { cluster: 'closuresDoorLock', payload: {} } }],
+  ])('refuses a USER the lock: %j', async (command) => {
+    const { service, nats } = makeService(doorLock);
+    await expect(send(service, 'USER', command)).resolves.toMatchObject({
+      ok: false,
+      code: 'FORBIDDEN_ROLE',
+    });
+    expect(nats.sendMessage).not.toHaveBeenCalled();
+  });
+
+  it.each(['MANAGER', 'ADMIN'])('lets a %s unlock', async (role) => {
+    const { service, nats } = makeService(doorLock);
+    await expect(send(service, role, { state: 'UNLOCK' })).resolves.toEqual({
+      ok: true,
+    });
+    expect(nats.sendMessage).toHaveBeenCalled();
+  });
+
+  it.each(['GUEST', 'unknown'])(
+    'leaves %s read-only even if it reached the endpoint',
+    async (role) => {
+      const { service, nats } = makeService(lamp);
+      await expect(send(service, role, { state: 'ON' })).resolves.toMatchObject(
+        { ok: false, code: 'FORBIDDEN_ROLE' },
+      );
+      expect(nats.sendMessage).not.toHaveBeenCalled();
+    },
+  );
 });
 
 describe('DeviceService.updatePosition', () => {

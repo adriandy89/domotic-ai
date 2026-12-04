@@ -184,8 +184,10 @@ export class DeviceController {
     }
   }
 
+  // USER and above switch devices (as on the AI channels); locks and
+  // sirens need MANAGER/ADMIN, checked by the service.
   @Post('command/send')
-  @Permissions([Role.MANAGER])
+  @Permissions([Role.USER, Role.MANAGER])
   @UseGuards(PermissionsGuard)
   async sendCommand(
     @Body() commandDTO: CommandDeviceDto,
@@ -195,6 +197,7 @@ export class DeviceController {
       commandDTO,
       organization_id: user.organization_id,
       user_id: user.id,
+      role: user.role,
     });
   }
 
@@ -245,8 +248,9 @@ export class DeviceController {
   }
 
   // ! Last Data
+  // Every role views the last readings of the homes they belong to.
   @Get('data/user')
-  @Permissions([Role.MANAGER])
+  @Permissions([Role.GUEST, Role.USER, Role.MANAGER])
   @UseGuards(PermissionsGuard)
   async findLastDeviceDataCurrentUser(@GetUserInfo() user: SessionUser) {
     try {

@@ -91,6 +91,20 @@ export function errorResponse(
   };
 }
 
+/**
+ * The Alexa ErrorResponse type for a failed device command (control or
+ * scene): the role refusal is told as such, so Alexa can say why.
+ */
+export function commandErrorType(
+  code: string | undefined,
+  hasValidationErrors: boolean,
+): string {
+  if (code === 'RATE_LIMITED') return 'RATE_LIMIT_EXCEEDED';
+  if (code === 'FORBIDDEN_ROLE') return 'INSUFFICIENT_PERMISSIONS';
+  if (hasValidationErrors) return 'INVALID_VALUE';
+  return 'ENDPOINT_UNREACHABLE';
+}
+
 export function discoverResponse(endpoints: AlexaDiscoveryEndpoint[]) {
   return {
     event: {

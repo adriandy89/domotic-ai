@@ -27,6 +27,11 @@ export async function sendDeviceCommand(
     });
     const data = res.data as CommandResponse | undefined;
     if (data && data.ok === false) {
+      if (data.code === 'FORBIDDEN_ROLE') {
+        // Locks and sirens need a MANAGER or ADMIN (the server decides).
+        toast.error(t('devices.card.forbiddenRole'));
+        return false;
+      }
       const detail =
         data.validationErrors?.map((e) => e.message).join(' · ') ||
         data.error ||

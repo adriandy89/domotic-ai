@@ -37,6 +37,7 @@ import {
 } from '../../lib/map-geometry';
 import { markerState, splitPlacement } from '../../lib/map-markers';
 import { planPermissions } from '../../lib/plan-permissions';
+import { devicePermissions } from '../../lib/device-permissions';
 import { useAuthStore } from '../../store/useAuthStore';
 import { useDevicesStore, type Device } from '../../store/useDevicesStore';
 import type { Home } from '../../store/useHomesStore';
@@ -87,7 +88,7 @@ function MarkerQuickActions({
   data: Record<string, unknown>;
   status: string;
   titleId: string;
-  onCommand: Command;
+  onCommand?: Command;
   onDetails: () => void;
 }) {
   const { t } = useTranslation();
@@ -102,8 +103,10 @@ function MarkerQuickActions({
       <DevicePrimary
         device={device}
         data={data}
-        onChange={(property, value) =>
-          onCommand(device.id, { [property]: value })
+        onChange={
+          onCommand
+            ? (property, value) => onCommand(device.id, { [property]: value })
+            : undefined
         }
       />
       <Button
@@ -152,6 +155,7 @@ export function HomeMap({ home }: HomeMapProps) {
   // Hide what the API would refuse for this role (it checks again).
   const role = useAuthStore((s) => s.user?.role);
   const { canEditPlan, canChangeImage } = planPermissions(role);
+  const { canControl } = devicePermissions(role);
   const [editing, setEditing] = useState(false);
   const [showNames, setShowNames] = useState(readShowNames);
   const [view, setView] = useState<PlanView>(IDENTITY_VIEW);
@@ -223,12 +227,14 @@ export function HomeMap({ home }: HomeMapProps) {
       panelRef.current?.scrollIntoView({ block: 'start' });
   }, [detailsId, isDesktop]);
 
-  const handleCommand = useCallback<Command>(
+  const sendCommand = useCallback<Command>(
     (deviceId, command) => {
       void sendDeviceCommand(t, deviceId, command);
     },
     [t],
   );
+  // A GUEST only views: no handler, so the controls render disabled.
+  const handleCommand = canControl ? sendCommand : undefined;
 
   const toPercent = (p: Point) => {
     const rect = viewportRef.current?.getBoundingClientRect();
