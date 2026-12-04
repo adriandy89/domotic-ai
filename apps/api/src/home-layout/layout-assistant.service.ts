@@ -3,6 +3,8 @@ import { DbService } from '@app/db';
 import { validateLayout } from '@app/home-layout';
 import {
   ASSISTANT_ERRORS,
+  LAYOUT_IMAGE_TTL_S,
+  layoutImageKey,
   mayEditLayout,
   type AssistantStreamItem,
   type LayoutAssistantDto,
@@ -39,8 +41,9 @@ export class LayoutQuotaError extends Error {
  * The API side of the 3D editor's design assistant: checks a message
  * before any model is called (role, membership, AI enabled, the draft and
  * its devices, the daily count — in that order, so a refused message spends
- * nothing) and streams the turn from ai-service. ai-service checks the
- * user, the home and the draft again.
+ * nothing), keeps an attached image for ai-service, and streams the turn
+ * from ai-service. ai-service checks the user, the home and the draft
+ * again.
  */
 @Injectable()
 export class HomeLayoutAssistantService {
@@ -132,8 +135,24 @@ export class HomeLayoutAssistantService {
       throw new LayoutQuotaError(secondsUntilUtcMidnight(now));
     }
 
+    const requestId = randomUUID();
+    // A photo of a plan is too big for NATS: it waits in Redis for its
+    // turn, under a key ai-service reads (and deletes) once.
+    let imageKey: string | undefined;
+    if (body.image) {
+      imageKey = layoutImageKey(requestId);
+      const stored = await this.cache.setnx(
+        imageKey,
+        { mediaType: body.image.mediaType, data: body.image.data },
+        LAYOUT_IMAGE_TTL_S,
+      );
+      if (!stored) {
+        throw new ServiceUnavailableException('The image could not be kept');
+      }
+    }
+
     return {
-      requestId: randomUUID(),
+      requestId,
       userId: user.id,
       homeId,
       message: body.message,
@@ -142,6 +161,7 @@ export class HomeLayoutAssistantService {
       ...(body.levelId ? { levelId: body.levelId } : {}),
       ...(body.locale ? { locale: body.locale } : {}),
       deviceKinds: body.deviceKinds ?? {},
+      ...(imageKey ? { imageKey } : {}),
     };
   }
 

@@ -99,14 +99,14 @@ describe('configureBodyParsers', () => {
       .expect(413);
   });
 
-  it('takes a 300 KB draft on POST to the design assistant', async () => {
+  it('takes a draft and a photo (up to 2 MB) on POST to the design assistant', async () => {
     await request(app.getHttpServer())
       .post('/api/v1/homes/h1/layout/assistant')
-      .send(payload(300))
+      .send(payload(1500))
       .expect(201, { keys: 1 });
     await request(app.getHttpServer())
       .post('/api/v1/homes/h1/layout/assistant')
-      .send(payload(600))
+      .send(payload(2100))
       .expect(413);
   });
 

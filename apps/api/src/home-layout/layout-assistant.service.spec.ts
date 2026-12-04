@@ -5,7 +5,12 @@
  * refused requests do not spend it).
  */
 import { applyOps, emptyLayout } from '@app/home-layout';
-import type { LayoutAssistantDto, SessionUser } from '@app/models';
+import {
+  LAYOUT_IMAGE_TTL_S,
+  layoutImageKey,
+  type LayoutAssistantDto,
+  type SessionUser,
+} from '@app/models';
 import { HttpException } from '@nestjs/common';
 import { of } from 'rxjs';
 import {
@@ -21,11 +26,13 @@ function setup({
   ai = { enabled: true },
   used = 1,
   homeDevices = [LIGHT],
+  stored = true,
 }: {
   member?: boolean;
   ai?: Record<string, unknown> | null;
   used?: number;
   homeDevices?: string[];
+  stored?: boolean;
 } = {}) {
   const db = {
     device: {
@@ -44,7 +51,10 @@ function setup({
       findUnique: jest.fn().mockResolvedValue({ attributes: ai ? { ai } : {} }),
     },
   };
-  const cache = { incrWithExpire: jest.fn().mockResolvedValue(used) };
+  const cache = {
+    incrWithExpire: jest.fn().mockResolvedValue(used),
+    setnx: jest.fn().mockResolvedValue(stored),
+  };
   const stream = jest.fn().mockReturnValue(of({ type: 'text', delta: 'a' }));
   const nats = { stream };
   const svc = new HomeLayoutAssistantService(
@@ -223,6 +233,46 @@ describe('HomeLayoutAssistantService.prepare', () => {
     const { svc } = setup({ used: -1 });
     expect(await status(svc.prepare('h1', user(), body()))).toMatchObject({
       status: 503,
+    });
+  });
+
+  describe('with a photo of a plan', () => {
+    const image = {
+      mediaType: 'image/jpeg' as const,
+      data: Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4, 5, 6, 7, 8])
+        .toString('base64')
+        .repeat(8),
+    };
+
+    it('keeps it in Redis for 10 minutes and sends only its key', async () => {
+      const { svc, cache } = setup();
+      const run = await svc.prepare('h1', user(), body({ image }));
+      const key = layoutImageKey(run.requestId);
+      expect(run.imageKey).toBe(key);
+      expect(cache.setnx).toHaveBeenCalledWith(key, image, LAYOUT_IMAGE_TTL_S);
+      // What goes over NATS carries no image.
+      expect(JSON.stringify(run)).not.toContain(image.data.slice(0, 16));
+      expect(run).not.toHaveProperty('image');
+    });
+
+    it('stores nothing for a message that is refused', async () => {
+      const { svc, cache } = setup({ used: AI_LAYOUT_DAILY_MESSAGES + 1 });
+      await svc.prepare('h1', user(), body({ image })).catch(() => undefined);
+      expect(cache.setnx).not.toHaveBeenCalled();
+    });
+
+    it('refuses the message when the image cannot be kept (503)', async () => {
+      const { svc } = setup({ stored: false });
+      expect(
+        await status(svc.prepare('h1', user(), body({ image }))),
+      ).toMatchObject({ status: 503 });
+    });
+
+    it('stores nothing and sends no key without an image', async () => {
+      const { svc, cache } = setup();
+      const run = await svc.prepare('h1', user(), body());
+      expect(cache.setnx).not.toHaveBeenCalled();
+      expect(run).not.toHaveProperty('imageKey');
     });
   });
 

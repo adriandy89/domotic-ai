@@ -165,6 +165,29 @@ export class CacheService implements OnModuleInit, OnModuleDestroy {
     }
   }
 
+  /**
+   * Reads a value and deletes it in one command (GETDEL): whatever is read
+   * this way is read once. Null when missing, or when Redis fails.
+   */
+  async getDel<T>(key: string): Promise<T | null> {
+    if (!this.client?.isReady) {
+      this.logger.error(
+        `Redis client [${this.serviceName}] is not ready for GETDEL.`,
+      );
+      return null;
+    }
+    try {
+      const value = await this.client.getDel(key);
+      return value ? (JSON.parse(value) as T) : null;
+    } catch (error: any) {
+      console.error(
+        `Error in GETDEL from Redis [${this.serviceName}], key: ${key}:`,
+        error,
+      );
+      return null;
+    }
+  }
+
   async setnx<T>(key: string, value: T, ttlSeconds?: number): Promise<boolean> {
     if (!this.client?.isReady) {
       this.logger.error(

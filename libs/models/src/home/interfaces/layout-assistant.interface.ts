@@ -46,7 +46,18 @@ export interface LayoutAssistantRun {
   locale?: string;
   /** Device id → kind hint from the editor (unknown kinds are `other`). */
   deviceKinds: Record<string, string>;
+  /**
+   * The attached image waits in Redis under this key (always
+   * `layoutImageKey(requestId)`), read once: never sent over NATS.
+   */
+  imageKey?: string;
 }
+
+/** Where the API keeps a turn's image for ai-service, read once. */
+export const layoutImageKey = (requestId: string) =>
+  `ai:layout:image:${requestId}`;
+/** How long an image waits for its turn (s). */
+export const LAYOUT_IMAGE_TTL_S = 600;
 
 /** Error codes of the assistant (chunk `error.code` and HTTP bodies). */
 export const ASSISTANT_ERRORS = {
@@ -57,6 +68,10 @@ export const ASSISTANT_ERRORS = {
   invalid: 'INVALID_LAYOUT',
   failed: 'ASSISTANT_FAILED',
   timeout: 'ASSISTANT_TIMEOUT',
+  /** The image was not there any more (expired, or already read). */
+  imageExpired: 'IMAGE_EXPIRED',
+  /** The model could not read the image (it may not take images). */
+  imageUnreadable: 'IMAGE_UNREADABLE',
 } as const;
 
 /**

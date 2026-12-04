@@ -82,3 +82,50 @@ describe('LayoutAssistantDto', () => {
     expect(await check(body)).toEqual([property]);
   });
 });
+
+describe('LayoutAssistantDto image', () => {
+  /** Base64 of bytes that start with a format's signature. */
+  const b64 = (head: number[], size = 300) =>
+    Buffer.concat([Buffer.from(head), Buffer.alloc(size, 7)]).toString(
+      'base64',
+    );
+  const JPEG = b64([0xff, 0xd8, 0xff, 0xe0]);
+  const PNG = b64([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+  const WEBP = b64([
+    ...Buffer.from('RIFF'),
+    0,
+    0,
+    0,
+    0,
+    ...Buffer.from('WEBP'),
+  ]);
+
+  it('accepts a JPEG, PNG or WebP photo of a plan', async () => {
+    for (const [mediaType, data] of [
+      ['image/jpeg', JPEG],
+      ['image/png', PNG],
+      ['image/webp', WEBP],
+    ]) {
+      expect(await check({ ...ok, image: { mediaType, data } })).toEqual([]);
+    }
+  });
+
+  it.each([
+    ['another type', { mediaType: 'image/gif', data: JPEG }],
+    ['bytes of another format', { mediaType: 'image/png', data: JPEG }],
+    ['not base64', { mediaType: 'image/jpeg', data: `${JPEG.slice(0, 40)}$%` }],
+    [
+      'a data URL',
+      { mediaType: 'image/jpeg', data: `data:image/jpeg;base64,${JPEG}` },
+    ],
+    ['nothing', { mediaType: 'image/jpeg', data: '' }],
+    [
+      'more than 1 MB of base64',
+      { mediaType: 'image/jpeg', data: b64([0xff, 0xd8, 0xff], 800_000) },
+    ],
+    ['extra fields', { mediaType: 'image/jpeg', data: JPEG, url: 'x' }],
+    ['a string', 'image/jpeg'],
+  ])('refuses %s', async (_label, image) => {
+    expect(await check({ ...ok, image })).toEqual(['image']);
+  });
+});

@@ -37,8 +37,9 @@ import {
 /**
  * The 3D layout of a home and its saved versions. Reading the layout: any
  * member of the home. Writing, deleting and the history: MANAGER (ADMIN
- * passes), member of the home. Bodies up to 512 KB on the PUT and the
- * assistant's POST only (see security/body-limits.ts); each save writes the layout and a revision, so
+ * passes), member of the home. Bodies up to 512 KB on the PUT and 2 MB on
+ * the assistant's POST (a photo of a plan) only (see
+ * security/body-limits.ts); each save writes the layout and a revision, so
  * saves are limited well below the default rate (the editor saves by hand).
  */
 @ApiTags('Home layout')
