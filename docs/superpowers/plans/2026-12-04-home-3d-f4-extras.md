@@ -3,6 +3,106 @@
 Branch `feat/home-3d-f4` (from `feat/home-3d-f3`). Each sub-phase ends green
 (`make verify`) and gets its own commits.
 
+## Status (2026-12-04)
+
+- **Done:**
+  - T1–T16, tests first; one or more commits per sub-phase (F4a–F4f) and
+    one per layer for the review fixes.
+  - `make verify-full` exit 0 before the review fixes:
+    - backend 1209 tests in 97 suites;
+    - web 582 tests in 63 files;
+    - both vendor drifts in sync;
+    - the 7 app builds and the web build;
+    - stack-client 44 + 56 tests.
+  - After the review fixes:
+    - backend `tsc` clean, 1226 tests in 99 suites;
+    - web `tsc -b` clean, 590 tests in 63 files;
+    - edge `tsc` and 44 tests on the re-vendored protocols.
+  - ESLint: `web/src` still 126 problems; touched backend files at or below
+    their baseline (`hadiscovery.adapter.ts` 3 → 1).
+  - Harness screenshots:
+    - lenses (temperature, security in dark mode, Zigbee signal);
+    - derived plan (light, dark, 390 px);
+    - replay bar;
+    - room action dialog;
+    - image attach (a 3000×2000 PNG becomes a 1600×1067 JPEG of 39 KB).
+- **Deviations from this plan:**
+  - **Replay:** no `DISTINCT ON` query for the state before `from`. Each
+    logged change carries `prev_value`, and a property with no change in the
+    window keeps its live value.
+  - **`REPLAY_FIELDS`:** adds `brightness` and `position` (lights and
+    covers).
+  - **Hourly readings:** read newest first, so a cut drops the oldest hours.
+    `truncated` covers both caps.
+  - **Image errors:** two new codes, `IMAGE_EXPIRED` (the key was read or
+    expired) and `IMAGE_UNREADABLE` (the model failed or returned no plan).
+    The plan reads that `INVALID_LAYOUT` covers both.
+  - **The vision step** is a third agent, `org-<id>-plan-reader`, with no
+    tools and no memory, not a bare model call.
+    - The model gets an unbounded schema (`MODEL_PLAN_SCHEMA`).
+    - `readImagePlan` trims names and notes, clamps areas to the layout
+      limits, and drops extra rooms and neighbours.
+  - **Storing the image:**
+    - The API stores the image **before** it counts the message. A refused
+      message (quota or counter) deletes it, and a 503 spends nothing.
+    - The API also drops it when the turn ends.
+    - The TTL is 120 s, not 600.
+- **Security review:** fixed with tests.
+  - **High:**
+    - **"Turn off the entrance" could unlock the door.** The zigbee and
+      HA-discovery normalizers turned `"off"` into a lock's `UNLOCK`.
+    - **Now a lock takes LOCK/UNLOCK literally:** `"off"`, `"on"` and
+      `"toggle"` fail validation. This lives in `protocols/shared/lock.ts`
+      and is re-vendored to the edge.
+    - **`get-rooms` marks critical devices.** Locks, sirens, alarms and
+      unknown protocols get `critical: true`, and its description says never
+      to include them in a room-wide action and that names are data. The
+      cause predates F4 (it is also on `main`).
+  - **Medium:** covers in room actions included garage doors, gates and
+    valves. Now only a zigbee `cover` state counts, and `isSafetyDevice`
+    leaves out locks, alarms, sirens, doors, gates and valves.
+  - **Low:**
+    - the image no longer outlives a failed turn in the shared Redis;
+    - `get-rooms` locates only the user's own placements;
+    - `get-rooms` checks the layout's organization;
+    - the replay leaves out disabled devices.
+- **Code review:** fixed with tests.
+  - **Medium:**
+    - the security lens missed non-zigbee locks;
+    - "all closed / nobody home" read as "no data": `LensView.sources`
+      separates them;
+    - covers (as above).
+  - **Low:**
+    - a failed image read was recorded twice in `ai_usage`;
+    - the 503 that spent quota;
+    - the strict schema that lost a whole plan;
+    - the replay redrew the view on every tick: `replayFrameTime` keys it
+      on scene changes;
+    - the room action dialog never retried and kept a stale layout: it now
+      reloads on every opening and offers a retry;
+    - the hourly cut was silent;
+    - a lens hid an alert's red floor: `roomFloorColor` puts the alert
+      first.
+- **Visual check:**
+  - lens room labels sat under the device markers (now z 20);
+  - lens values ignored the page language (`19.6` in Spanish);
+  - the derived plan crushed its markers at 390 px: it now keeps
+    36 rem and scrolls sideways.
+- **Open decisions:**
+  - `bulk-send-device-command` still accepts critical devices. The reviewer
+    suggested refusing them in bulk, but that changes a tool on `main` ("lock
+    every lock" would need one call per lock). Not done.
+  - The plan JSON read from an image stays in the architect's thread memory,
+    as the user's message does. The image itself is never stored.
+  - An image sent straight to the API (not through the browser canvas) keeps
+    its EXIF on its way to the model provider.
+- **Not verified (Docker is unavailable in this WSL session):**
+  - the e2e below;
+  - a real vision model's reading of a sketch;
+  - `structuredOutput` against providers with strict JSON schema;
+  - a component test of the room action dialog (web has no component test
+    set-up; its logic is in `room-actions.ts`, tested).
+
 ## Tasks
 
 ### F4a — Rooms for the home agent
