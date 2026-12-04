@@ -60,7 +60,7 @@ export default function PricePreview({ homeId, refreshKey }: PricePreviewProps) 
         </p>
       </div>
       <div className="flex items-center gap-1.5 text-sm">
-        <TrendingDown className="h-4 w-4 text-emerald-500" />
+        <TrendingDown className="h-4 w-4 text-success" />
         <span className="text-muted-foreground">
           {t('settings.pricePreview.todayMin')}
         </span>
@@ -69,7 +69,7 @@ export default function PricePreview({ homeId, refreshKey }: PricePreviewProps) 
         </span>
       </div>
       <div className="flex items-center gap-1.5 text-sm">
-        <TrendingUp className="h-4 w-4 text-red-500" />
+        <TrendingUp className="h-4 w-4 text-destructive" />
         <span className="text-muted-foreground">
           {t('settings.pricePreview.todayMax')}
         </span>

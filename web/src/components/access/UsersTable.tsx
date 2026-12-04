@@ -128,7 +128,6 @@ export default function UsersTable({ onDataChange }: UsersTableProps) {
   const [showEditModal, setShowEditModal] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<UserData | null>(null);
   const [editTarget, setEditTarget] = useState<UserData | null>(null);
-  const [openMenuId, setOpenMenuId] = useState<string | null>(null);
   const [showLinkModal, setShowLinkModal] = useState(false);
   const [linkTarget, setLinkTarget] = useState<UserData | null>(null);
   const { user: currentUser } = useAuthStore();
@@ -290,19 +289,16 @@ export default function UsersTable({ onDataChange }: UsersTableProps) {
       channels: user.channels || [],
     });
     setShowEditModal(true);
-    setOpenMenuId(null);
   };
 
   const openDelete = (user: UserData) => {
     setDeleteTarget(user);
     setShowDeleteModal(true);
-    setOpenMenuId(null);
   };
 
   const openLink = (user: UserData) => {
     setLinkTarget(user);
     setShowLinkModal(true);
-    setOpenMenuId(null);
   };
 
   const openAdd = () => {
@@ -333,7 +329,6 @@ export default function UsersTable({ onDataChange }: UsersTableProps) {
         setTelegramCode(response.data.code);
         setBotLink(response.data.botLink || null);
         setShowTelegramModal(true);
-        setOpenMenuId(null);
       } else {
         console.error('Failed to generate Telegram code:', response.data.error);
         // Optionally show toast or alert here
@@ -643,10 +638,6 @@ export default function UsersTable({ onDataChange }: UsersTableProps) {
                         {user.is_org_admin ? (
                           currentUser?.id === user.id ? (
                             <DropdownMenu
-                              open={openMenuId === user.id}
-                              onOpenChange={(open) =>
-                                setOpenMenuId(open ? user.id : null)
-                              }
                               trigger={
                                 <Button
                                   variant="ghost"
@@ -679,10 +670,6 @@ export default function UsersTable({ onDataChange }: UsersTableProps) {
                           )
                         ) : (
                           <DropdownMenu
-                            open={openMenuId === user.id}
-                            onOpenChange={(open) =>
-                              setOpenMenuId(open ? user.id : null)
-                            }
                             trigger={
                               <Button
                                 variant="ghost"
@@ -1195,7 +1182,7 @@ export default function UsersTable({ onDataChange }: UsersTableProps) {
               </div>
             </div>
 
-            <div className="bg-blue-50 dark:bg-blue-950/20 p-4 rounded-lg text-sm text-blue-800 dark:text-blue-200 w-full">
+            <div className="bg-info/10 p-4 rounded-lg text-sm text-info w-full">
               <p className="font-semibold mb-1">
                 {t('access.users.telegram_modal.instructions')}
               </p>
@@ -1227,7 +1214,7 @@ export default function UsersTable({ onDataChange }: UsersTableProps) {
             {botLink && (
               <Button
                 onClick={() => window.open(botLink, '_blank')}
-                className="sm:flex-1 gap-2 bg-[#229ED9] hover:bg-[#1f8rbc] text-white"
+                className="sm:flex-1 gap-2 bg-[#229ED9] hover:bg-[#229ED9]/90 text-white"
               >
                 <ExternalLink className="h-4 w-4" />
                 {t('access.users.telegram_modal.openBot')}

@@ -56,9 +56,10 @@ const FREQ_META: Record<
   ScheduleFrequency,
   { icon: React.ElementType; color: string }
 > = {
-  ONCE: { icon: Clock, color: 'bg-blue-500/10 text-blue-500' },
-  DAILY: { icon: Repeat, color: 'bg-emerald-500/10 text-emerald-500' },
-  CUSTOM: { icon: CalendarDays, color: 'bg-violet-500/10 text-violet-500' },
+  ONCE: { icon: Clock, color: 'bg-info/10 text-info' },
+  DAILY: { icon: Repeat, color: 'bg-success/10 text-success' },
+  // Neutral: chart colours are too light for small text in some styles.
+  CUSTOM: { icon: CalendarDays, color: 'bg-muted text-foreground' },
 };
 
 export default function ScheduleCard({
@@ -129,7 +130,7 @@ export default function ScheduleCard({
       <Card
         className={cn(
           'bg-card/50 hover:bg-card/70 transition-all duration-300 border-border/50 hover:border-primary/30 group relative h-full flex flex-col',
-          schedule.active && 'border-emerald-500/30 hover:border-emerald-500/50',
+          schedule.active && 'border-success/30 hover:border-success/50',
         )}
       >
         <CardHeader className="p-4 pb-2">
@@ -189,7 +190,7 @@ export default function ScheduleCard({
                       setShowDeleteDialog(true);
                       setShowActions(false);
                     }}
-                    className="flex items-center gap-2 w-full px-3 py-2 text-sm text-red-500 hover:bg-red-500/10 rounded-md transition-colors"
+                    className="flex items-center gap-2 w-full px-3 py-2 text-sm text-destructive hover:bg-destructive/10 rounded-md transition-colors"
                   >
                     <Trash2 className="h-4 w-4" />
                     {t('common.delete')}
@@ -205,7 +206,7 @@ export default function ScheduleCard({
             {/* Stats */}
             <div className="flex-1 flex items-center gap-3 flex-wrap">
               <div className="flex items-center gap-1.5 text-sm">
-                <Zap className="w-4 h-4 text-blue-500" />
+                <Zap className="w-4 h-4 text-info" />
                 <span className="text-muted-foreground">
                   {schedule._count?.actions ?? 0}
                 </span>
@@ -226,7 +227,7 @@ export default function ScheduleCard({
               className={cn(
                 'w-14 h-14 rounded-full flex flex-col items-center justify-center cursor-pointer transition-all duration-300',
                 schedule.active
-                  ? 'bg-linear-to-b from-emerald-400 to-emerald-600 shadow-[0_0_20px_rgba(52,211,153,0.4)] hover:shadow-[0_0_25px_rgba(52,211,153,0.6)]'
+                  ? 'bg-linear-to-b from-success/80 to-success shadow-[0_0_20px_color-mix(in_oklab,var(--success)_40%,transparent)] hover:shadow-[0_0_25px_color-mix(in_oklab,var(--success)_60%,transparent)]'
                   : 'bg-linear-to-b from-muted to-muted-foreground/50 opacity-60 hover:opacity-80',
                 isToggling && 'opacity-50 scale-95',
               )}
@@ -234,13 +235,18 @@ export default function ScheduleCard({
               disabled={isToggling}
               variant="ghost"
             >
-              <div className="flex flex-col items-center gap-0.5">
-                {schedule.active ? (
-                  <Power className="w-5 h-5 text-white" />
-                ) : (
-                  <PowerOff className="w-5 h-5 text-white" />
+              <div
+                className={cn(
+                  'flex flex-col items-center gap-0.5',
+                  schedule.active ? 'text-success-foreground' : 'text-foreground',
                 )}
-                <span className="text-[10px] text-white font-medium">
+              >
+                {schedule.active ? (
+                  <Power className="w-5 h-5" />
+                ) : (
+                  <PowerOff className="w-5 h-5" />
+                )}
+                <span className="text-[10px] font-medium">
                   {schedule.active ? 'ON' : 'OFF'}
                 </span>
               </div>

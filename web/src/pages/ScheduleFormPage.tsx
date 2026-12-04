@@ -498,7 +498,7 @@ export default function ScheduleFormPage() {
                   <div className="flex-1 space-y-2">
                     {isNotif ? (
                       <div className="grid grid-cols-1 md:grid-cols-[auto_1fr] gap-2 items-start">
-                        <div className="flex items-center gap-2 px-3 py-2 rounded-md bg-amber-500/10 text-amber-500 text-sm font-medium whitespace-nowrap">
+                        <div className="flex items-center gap-2 px-3 py-2 rounded-md bg-warning/10 text-warning text-sm font-medium whitespace-nowrap">
                           <Bell className="w-4 h-4" />
                           {t('schedules.form.notification')}
                         </div>
@@ -671,7 +671,7 @@ export default function ScheduleFormPage() {
         <Card className="bg-card/40 border-border">
           <CardHeader>
             <CardTitle className="text-lg flex items-center gap-2">
-              <Bell className="w-5 h-5 text-amber-500" />
+              <Bell className="w-5 h-5 text-warning" />
               {t('schedules.form.notificationChannels')}
             </CardTitle>
           </CardHeader>

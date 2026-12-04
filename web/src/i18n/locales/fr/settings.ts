@@ -7,6 +7,7 @@ export const settings: SettingsNS = {
     general: 'Général',
     notifications: 'Notifications',
     integrations: 'Intégrations',
+    appearance: 'Apparence',
     energy: 'Énergie',
   },
   language: {
@@ -15,6 +16,47 @@ export const settings: SettingsNS = {
     label: 'Langue',
     updated: 'Langue mise à jour',
     error: 'Impossible de mettre à jour la langue',
+  },
+  appearance: {
+    title: 'Apparence',
+    description:
+      'Choisissez le mode de couleur et le style visuel. Enregistré uniquement sur cet appareil.',
+    mode: 'Mode',
+    modeHint: 'Système suit le réglage clair ou sombre de votre appareil.',
+    style: 'Style',
+    styleHint: 'Chaque style existe en version claire et sombre.',
+    styles: {
+      ocean: {
+        name: 'Océan',
+        description: 'Cyan et violet, verre dépoli. Le look classique.',
+      },
+      aurora: {
+        name: 'Aurore',
+        description:
+          'Indigo et rose sur un maillage dégradé, arrondi et premium.',
+      },
+      forest: {
+        name: 'Forêt',
+        description: 'Émeraude et pierre chaude, solide et apaisant.',
+      },
+      sunset: {
+        name: 'Coucher de soleil',
+        description: 'Ambre et corail, chaleureux et accueillant.',
+      },
+      graphite: {
+        name: 'Graphite',
+        description: 'Monochrome et plat, minimaliste et épuré.',
+      },
+      neon: {
+        name: 'Néon',
+        description: 'Magenta et citron vert, lueurs et grille de points.',
+      },
+      contrast: {
+        name: 'Contraste élevé',
+        description:
+          'Contraste maximal, bordures épaisses et police très lisible.',
+      },
+    },
   },
 
   sessions: {

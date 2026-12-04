@@ -127,7 +127,6 @@ export default function DevicesTable({ onDataChange }: DevicesTableProps) {
   const [showEditModal, setShowEditModal] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<DeviceData | null>(null);
   const [editTarget, setEditTarget] = useState<DeviceData | null>(null);
-  const [openMenuId, setOpenMenuId] = useState<string | null>(null);
   const [formData, setFormData] = useState({
     name: '',
     unique_id: '',
@@ -282,13 +281,11 @@ export default function DevicesTable({ onDataChange }: DevicesTableProps) {
       home_id: device.home_id || '',
     });
     setShowEditModal(true);
-    setOpenMenuId(null);
   };
 
   const openDelete = (device: DeviceData) => {
     setDeleteTarget(device);
     setShowDeleteModal(true);
-    setOpenMenuId(null);
   };
 
   const openAdd = () => {
@@ -700,10 +697,6 @@ export default function DevicesTable({ onDataChange }: DevicesTableProps) {
                       </TableCell>
                       <TableCell>
                         <DropdownMenu
-                          open={openMenuId === device.id}
-                          onOpenChange={(open) =>
-                            setOpenMenuId(open ? device.id : null)
-                          }
                           trigger={
                             <Button
                               variant="ghost"

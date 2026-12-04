@@ -8,6 +8,7 @@ import RuleCard from '../components/rule/RuleCard';
 import { Card, CardContent } from '../components/ui/card';
 import { Button } from '../components/ui/button';
 import { ruleHasCareSignals } from '../lib/rule-templates';
+import { PageHeader } from '../components/layout/PageHeader';
 
 export default function RulesPage() {
   const { t } = useTranslation();
@@ -40,21 +41,19 @@ export default function RulesPage() {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <div>
-          <h2 className="text-3xl font-bold tracking-tight text-foreground">
-            {t('rules.title')}
-          </h2>
-          <p className="text-muted-foreground mt-1">{t('rules.subtitle')}</p>
-        </div>
-        <Button
-          className="flex items-center gap-2"
-          onClick={() => navigate('/rules/new')}
-        >
-          <Plus className="w-4 h-4" />
-          {t('rules.new')}
-        </Button>
-      </div>
+      <PageHeader
+        title={t('rules.title')}
+        description={t('rules.subtitle')}
+        actions={
+          <Button
+            className="flex items-center gap-2"
+            onClick={() => navigate('/rules/new')}
+          >
+            <Plus className="w-4 h-4" />
+            {t('rules.new')}
+          </Button>
+        }
+      />
 
       {/* Stats Summary */}
       {rules.length > 0 && (
@@ -71,7 +70,7 @@ export default function RulesPage() {
           </Card>
           <Card className="bg-card/40 border-border">
             <CardContent className="p-4 text-center">
-              <div className="text-2xl font-bold text-emerald-500">
+              <div className="text-2xl font-bold text-success">
                 {rules.filter((r) => r.active).length}
               </div>
               <div className="text-xs text-muted-foreground">
@@ -91,7 +90,7 @@ export default function RulesPage() {
           </Card>
           <Card className="bg-card/40 border-border">
             <CardContent className="p-4 text-center">
-              <div className="text-2xl font-bold text-amber-500">
+              <div className="text-2xl font-bold text-warning">
                 {rules.reduce((acc, r) => acc + r._count.conditions, 0)}
               </div>
               <div className="text-xs text-muted-foreground">

@@ -154,7 +154,7 @@ export function ScheduleEditModal({
                         'px-3 h-9 text-xs font-semibold transition-colors',
                         rule.action === act
                           ? act === 'ON'
-                            ? 'bg-emerald-500/20 text-emerald-500'
+                            ? 'bg-success/20 text-success'
                             : 'bg-muted text-foreground'
                           : 'text-muted-foreground hover:bg-accent/40',
                       )}

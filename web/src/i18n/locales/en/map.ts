@@ -1,6 +1,86 @@
 export const map = {
   notFound: 'Home not found',
   backToHomes: 'Go back to Homes',
+  tabs: {
+    label: 'Home views',
+    plan: 'Floor plan',
+    threeD: '3D',
+  },
+  threeD: {
+    title: '3D view coming soon',
+    description:
+      'A 3D model of the home with its devices will live here. Meanwhile, the floor plan shows where everything is.',
+    toPlan: 'Open the floor plan',
+  },
+  plan: {
+    label: 'Floor plan',
+    imageAlt: 'Floor plan of {{name}}',
+    noImage: 'This home has no floor plan yet.',
+    chooseImage: 'Choose a floor plan',
+  },
+  toolbar: {
+    label: 'Floor plan tools',
+    edit: 'Edit plan',
+    done: 'Done',
+    undo: 'Undo',
+    changeImage: 'Change floor plan',
+    zoomIn: 'Zoom in',
+    zoomOut: 'Zoom out',
+    fit: 'Fit to view',
+    names: 'Show names',
+  },
+  hint: {
+    view: 'Tap a device for quick actions.',
+    edit: 'Drag a device to move it. Long-press or right-click an empty spot to add one. Arrow keys move the selected device; Delete removes it.',
+    placing: 'Tap the plan where {{name}} goes.',
+  },
+  cancel: 'Cancel',
+  placeCenter: 'Place in the centre',
+  list: {
+    title: 'Devices',
+    search: 'Search devices',
+    placed: 'On the plan',
+    unplaced: 'Not placed',
+    none: 'No devices in this home.',
+    nonePlaced: 'No device is on the plan yet.',
+    noMatches: 'No devices match.',
+    allPlaced: 'Every device is on the plan.',
+    place: 'Place',
+    placeLabel: 'Place {{name}} on the plan',
+    removeLabel: 'Remove {{name}} from the plan',
+    locate: 'Show {{name}} on the plan',
+  },
+  marker: {
+    lowBattery: 'low battery',
+    alert: 'alert',
+    details: 'Details',
+  },
+  details: {
+    title: 'Device details',
+    close: 'Close details',
+    removeFromPlan: 'Remove from plan',
+  },
+  add: {
+    title: 'Add a device here',
+    none: 'Every device is already on the plan.',
+  },
+  errors: {
+    saveFailed: "Couldn't save the device position. The change was undone.",
+  },
+  image: {
+    title: 'Choose a floor plan',
+    description: 'Pick one of the floor plans or use your own image URL.',
+    gallery: 'Floor plans',
+    option: 'Floor plan {{n}}',
+    customUrl: 'Or your own image URL',
+    customPlaceholder: 'https://example.com/floor-plan.jpg',
+    previewAlt: 'Preview of the chosen floor plan',
+    noImage: 'No image selected',
+    loadFailed: "This image couldn't be loaded. Check the URL.",
+    invalidUrl: 'Use an image URL that starts with https:// or http://.',
+    required: 'Choose a floor plan or enter an image URL.',
+    saveFailed: "Couldn't save the floor plan. Try again.",
+  },
 };
 
 export type MapNS = typeof map;

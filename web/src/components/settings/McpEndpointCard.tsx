@@ -344,7 +344,8 @@ export default function McpEndpointCard() {
         open={!!revealToken}
         onOpenChange={(open) => !open && setRevealToken(null)}
       >
-        <DialogContent className="max-w-lg">
+        {/* Shown once: only its own button closes it. */}
+        <DialogContent className="max-w-lg" dismiss="none">
           <DialogHeader>
             <DialogTitle>{t('settings.mcp.tokenCreated')}</DialogTitle>
             <DialogDescription>
@@ -431,7 +432,7 @@ export default function McpEndpointCard() {
               {t('settings.mcp.urlPasteHint')}
             </p>
 
-            <p className="text-xs text-amber-600 dark:text-amber-400">
+            <p className="text-xs text-warning">
               {t('settings.mcp.treatLikePassword')}
             </p>
           </div>

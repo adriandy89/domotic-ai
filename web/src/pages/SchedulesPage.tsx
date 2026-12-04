@@ -15,6 +15,7 @@ import { useHomesStore } from '../store/useHomesStore';
 import ScheduleCard from '../components/schedule/ScheduleCard';
 import { Card, CardContent } from '../components/ui/card';
 import { Button } from '../components/ui/button';
+import { PageHeader } from '../components/layout/PageHeader';
 
 export default function SchedulesPage() {
   const { t } = useTranslation();
@@ -58,21 +59,19 @@ export default function SchedulesPage() {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <div>
-          <h2 className="text-3xl font-bold tracking-tight text-foreground">
-            {t('schedules.title')}
-          </h2>
-          <p className="text-muted-foreground mt-1">{t('schedules.subtitle')}</p>
-        </div>
-        <Button
-          className="flex items-center gap-2"
-          onClick={() => navigate('/schedules/new')}
-        >
-          <Plus className="w-4 h-4" />
-          {t('schedules.new')}
-        </Button>
-      </div>
+      <PageHeader
+        title={t('schedules.title')}
+        description={t('schedules.subtitle')}
+        actions={
+          <Button
+            className="flex items-center gap-2"
+            onClick={() => navigate('/schedules/new')}
+          >
+            <Plus className="w-4 h-4" />
+            {t('schedules.new')}
+          </Button>
+        }
+      />
 
       {/* Stats Summary */}
       {schedules.length > 0 && (
@@ -89,7 +88,7 @@ export default function SchedulesPage() {
           </Card>
           <Card className="bg-card/40 border-border">
             <CardContent className="p-4 text-center">
-              <div className="text-2xl font-bold text-emerald-500">
+              <div className="text-2xl font-bold text-success">
                 {schedules.filter((s) => s.active).length}
               </div>
               <div className="text-xs text-muted-foreground">
@@ -99,7 +98,7 @@ export default function SchedulesPage() {
           </Card>
           <Card className="bg-card/40 border-border">
             <CardContent className="p-4 text-center">
-              <div className="flex items-center justify-center gap-1 text-2xl font-bold text-violet-500">
+              <div className="flex items-center justify-center gap-1 text-2xl font-bold text-chart-1">
                 <Repeat className="w-5 h-5" />
                 {recurrentCount}
               </div>
@@ -110,7 +109,7 @@ export default function SchedulesPage() {
           </Card>
           <Card className="bg-card/40 border-border">
             <CardContent className="p-4 text-center">
-              <div className="flex items-center justify-center gap-1 text-2xl font-bold text-blue-500">
+              <div className="flex items-center justify-center gap-1 text-2xl font-bold text-info">
                 <Clock className="w-5 h-5" />
                 {onceCount}
               </div>

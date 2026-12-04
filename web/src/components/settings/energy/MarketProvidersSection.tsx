@@ -119,7 +119,7 @@ const MarketProvidersSection = forwardRef<HTMLDivElement>((_props, ref) => {
           </>
         )}
         {error && (
-          <p className="text-red-500 text-sm bg-red-500/10 p-2 rounded">
+          <p className="text-destructive text-sm bg-destructive/10 p-2 rounded">
             {error}
           </p>
         )}

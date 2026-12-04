@@ -20,35 +20,35 @@ import { formatNumber } from '../../lib/format';
 // Map WMO weather codes to lucide icons and descriptions
 const getWeatherInfo = (code: number) => {
   const info: Record<number, { icon: React.ElementType; color: string; labelKey: string }> = {
-    0: { icon: Sun, color: 'text-amber-500', labelKey: 'clearSky' },
-    1: { icon: CloudSun, color: 'text-amber-500', labelKey: 'mainlyClear' },
-    2: { icon: CloudSun, color: 'text-blue-400', labelKey: 'partlyCloudy' },
-    3: { icon: Cloud, color: 'text-slate-400', labelKey: 'overcast' },
-    45: { icon: CloudFog, color: 'text-slate-400', labelKey: 'foggy' },
-    48: { icon: CloudFog, color: 'text-slate-400', labelKey: 'depositingRimeFog' },
-    51: { icon: CloudDrizzle, color: 'text-blue-300', labelKey: 'lightDrizzle' },
-    53: { icon: CloudDrizzle, color: 'text-blue-400', labelKey: 'moderateDrizzle' },
-    55: { icon: CloudDrizzle, color: 'text-blue-500', labelKey: 'denseDrizzle' },
-    61: { icon: CloudRain, color: 'text-blue-400', labelKey: 'slightRain' },
-    63: { icon: CloudRain, color: 'text-blue-500', labelKey: 'moderateRain' },
-    65: { icon: CloudRain, color: 'text-blue-600', labelKey: 'heavyRain' },
-    66: { icon: CloudRain, color: 'text-cyan-400', labelKey: 'lightFreezingRain' },
-    67: { icon: CloudRain, color: 'text-cyan-500', labelKey: 'heavyFreezingRain' },
-    71: { icon: CloudSnow, color: 'text-cyan-200', labelKey: 'slightSnowFall' },
-    73: { icon: CloudSnow, color: 'text-cyan-300', labelKey: 'moderateSnowFall' },
-    75: { icon: CloudSnow, color: 'text-cyan-400', labelKey: 'heavySnowFall' },
-    77: { icon: CloudSnow, color: 'text-cyan-200', labelKey: 'snowGrains' },
-    80: { icon: CloudRain, color: 'text-blue-400', labelKey: 'slightRainShowers' },
-    81: { icon: CloudRain, color: 'text-blue-500', labelKey: 'moderateRainShowers' },
-    82: { icon: CloudRain, color: 'text-blue-600', labelKey: 'violentRainShowers' },
-    85: { icon: CloudSnow, color: 'text-cyan-300', labelKey: 'slightSnowShowers' },
-    86: { icon: CloudSnow, color: 'text-cyan-400', labelKey: 'heavySnowShowers' },
-    95: { icon: CloudLightning, color: 'text-amber-400', labelKey: 'thunderstorm' },
-    96: { icon: CloudLightning, color: 'text-amber-500', labelKey: 'thunderstormSlightHail' },
-    99: { icon: CloudLightning, color: 'text-amber-600', labelKey: 'thunderstormHeavyHail' },
+    0: { icon: Sun, color: 'text-warning', labelKey: 'clearSky' },
+    1: { icon: CloudSun, color: 'text-warning', labelKey: 'mainlyClear' },
+    2: { icon: CloudSun, color: 'text-info', labelKey: 'partlyCloudy' },
+    3: { icon: Cloud, color: 'text-muted-foreground', labelKey: 'overcast' },
+    45: { icon: CloudFog, color: 'text-muted-foreground', labelKey: 'foggy' },
+    48: { icon: CloudFog, color: 'text-muted-foreground', labelKey: 'depositingRimeFog' },
+    51: { icon: CloudDrizzle, color: 'text-info', labelKey: 'lightDrizzle' },
+    53: { icon: CloudDrizzle, color: 'text-info', labelKey: 'moderateDrizzle' },
+    55: { icon: CloudDrizzle, color: 'text-info', labelKey: 'denseDrizzle' },
+    61: { icon: CloudRain, color: 'text-info', labelKey: 'slightRain' },
+    63: { icon: CloudRain, color: 'text-info', labelKey: 'moderateRain' },
+    65: { icon: CloudRain, color: 'text-info', labelKey: 'heavyRain' },
+    66: { icon: CloudRain, color: 'text-info', labelKey: 'lightFreezingRain' },
+    67: { icon: CloudRain, color: 'text-info', labelKey: 'heavyFreezingRain' },
+    71: { icon: CloudSnow, color: 'text-info', labelKey: 'slightSnowFall' },
+    73: { icon: CloudSnow, color: 'text-info', labelKey: 'moderateSnowFall' },
+    75: { icon: CloudSnow, color: 'text-info', labelKey: 'heavySnowFall' },
+    77: { icon: CloudSnow, color: 'text-info', labelKey: 'snowGrains' },
+    80: { icon: CloudRain, color: 'text-info', labelKey: 'slightRainShowers' },
+    81: { icon: CloudRain, color: 'text-info', labelKey: 'moderateRainShowers' },
+    82: { icon: CloudRain, color: 'text-info', labelKey: 'violentRainShowers' },
+    85: { icon: CloudSnow, color: 'text-info', labelKey: 'slightSnowShowers' },
+    86: { icon: CloudSnow, color: 'text-info', labelKey: 'heavySnowShowers' },
+    95: { icon: CloudLightning, color: 'text-warning', labelKey: 'thunderstorm' },
+    96: { icon: CloudLightning, color: 'text-warning', labelKey: 'thunderstormSlightHail' },
+    99: { icon: CloudLightning, color: 'text-warning', labelKey: 'thunderstormHeavyHail' },
   };
 
-  return info[code] || { icon: Cloud, color: 'text-slate-400', labelKey: 'unknown' };
+  return info[code] || { icon: Cloud, color: 'text-muted-foreground', labelKey: 'unknown' };
 };
 
 export default function HomesWeatherCard({ className }: { className?: string }) {
@@ -85,7 +85,7 @@ export default function HomesWeatherCard({ className }: { className?: string }) 
   return (
     <Card className={`bg-card/40 border-border ${className || ''}`}>
       <CardHeader>
-        <CardTitle className="flex items-center gap-2 text-lg text-sky-400">
+        <CardTitle className="flex items-center gap-2 text-lg text-info">
           <ThermometerSun className="h-5 w-5" />
           {t('dashboard.weather.title', 'Clima Exterior por Hogar')}
         </CardTitle>

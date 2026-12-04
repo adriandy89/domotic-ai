@@ -269,7 +269,7 @@ export default function EnergyReportPage() {
           previous={previousEnergy}
           inverse
           icon={<Zap className="w-4 h-4" />}
-          accentColor="#8b5cf6"
+          accentColor="var(--chart-1)"
         />
         <KPICard
           label={
@@ -293,7 +293,7 @@ export default function EnergyReportPage() {
           current={cost}
           previous={previousCost}
           inverse
-          accentColor="#10b981"
+          accentColor="var(--chart-3)"
         />
         <KPICard
           label={t('reports.energy.avgPower')}
@@ -303,13 +303,13 @@ export default function EnergyReportPage() {
           previous={previousAggregate?.power_avg ?? null}
           inverse
           sparkline={powerSparkline}
-          accentColor="#22d3ee"
+          accentColor="var(--chart-2)"
         />
         <KPICard
           label={t('reports.energy.peakPower')}
           value={formatWithUnit(aggregate?.power_max, 'W', 0)}
           subtitle={t('reports.energy.maxInPeriod')}
-          accentColor="#ef4444"
+          accentColor="var(--chart-5)"
         />
       </div>
 
@@ -330,7 +330,7 @@ export default function EnergyReportPage() {
                 key: 'power',
                 label: t('reports.energy.series.power'),
                 unit: 'W',
-                color: '#22d3ee',
+                color: 'var(--chart-2)',
               },
             ]}
             type="area"
@@ -357,7 +357,7 @@ export default function EnergyReportPage() {
                 key: 'energy',
                 label: t('reports.energy.series.energy'),
                 unit: 'kWh',
-                color: '#8b5cf6',
+                color: 'var(--chart-1)',
               },
             ]}
             yUnit="kWh"
@@ -387,7 +387,7 @@ export default function EnergyReportPage() {
                   key: 'cost',
                   label: t('reports.energy.series.cost'),
                   unit: currency,
-                  color: '#10b981',
+                  color: 'var(--chart-3)',
                 },
               ]}
               yUnit={currency}
@@ -438,7 +438,7 @@ export default function EnergyReportPage() {
                   key: 'energy',
                   label: t('reports.energy.series.energy'),
                   unit: 'kWh',
-                  color: '#f59e0b',
+                  color: 'var(--chart-4)',
                 },
               ]}
               layout="vertical"

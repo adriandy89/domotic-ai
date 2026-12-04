@@ -45,10 +45,10 @@ function bandColor(
   value: number | null | undefined,
   thr: { good: number; warn: number },
 ): string {
-  if (value == null) return '#6b7280';
-  if (value <= thr.good) return '#10b981';
-  if (value <= thr.warn) return '#f59e0b';
-  return '#ef4444';
+  if (value == null) return 'var(--muted-foreground)';
+  if (value <= thr.good) return 'var(--success)';
+  if (value <= thr.warn) return 'var(--warning)';
+  return 'var(--destructive)';
 }
 
 export default function AirQualityReportPage() {
@@ -188,7 +188,7 @@ export default function AirQualityReportPage() {
                       key: m.metric,
                       label: m.label,
                       unit: thr.unit,
-                      color: '#22d3ee',
+                      color: 'var(--chart-2)',
                     },
                   ]}
                   yUnit={thr.unit}
@@ -196,12 +196,12 @@ export default function AirQualityReportPage() {
                     {
                       value: thr.good,
                       label: t('reports.airQuality.good'),
-                      color: '#10b981',
+                      color: 'var(--success)',
                     },
                     {
                       value: thr.warn,
                       label: t('reports.airQuality.warn'),
-                      color: '#ef4444',
+                      color: 'var(--destructive)',
                     },
                   ]}
                   height={220}

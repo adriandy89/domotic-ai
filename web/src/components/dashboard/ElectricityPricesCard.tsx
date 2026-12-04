@@ -18,9 +18,9 @@ import {
 } from '../ui/card';
 
 const TONE_DOT: Record<PriceTone, string> = {
-  cheap: '#10b981',
-  mid: '#f59e0b',
-  expensive: '#ef4444',
+  cheap: 'var(--success)',
+  mid: 'var(--warning)',
+  expensive: 'var(--destructive)',
 };
 
 /**
@@ -59,7 +59,7 @@ export default function ElectricityPricesCard({
     <Card className={`bg-card/40 border-border ${className || ''}`}>
       <CardHeader>
         <CardTitle className="flex items-center gap-2 text-lg">
-          <Zap className="h-5 w-5 text-amber-400" />
+          <Zap className="h-5 w-5 text-warning" />
           {t('dashboard.electricity.title')}
         </CardTitle>
         <CardDescription>{t('dashboard.electricity.subtitle')}</CardDescription>

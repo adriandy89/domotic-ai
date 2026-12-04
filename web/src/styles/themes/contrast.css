@@ -1,0 +1,106 @@
+/*
+ * Theme style "Alto contraste" (contrast) — generated from the approved preview palette
+ * (docs/superpowers/specs/2026-12-03-web-visual-themes-design.md). Colours are OKLCH.
+ * Light tokens on [data-style], dark tokens on [data-style][data-theme='dark'].
+ */
+[data-style='contrast'] {
+  --radius: 0.5rem;
+  --border-w: 2px;
+  --app-font: 'Atkinson Hyperlegible', ui-sans-serif, system-ui, sans-serif;
+  --app-font-display: 'Atkinson Hyperlegible', ui-sans-serif, system-ui, sans-serif;
+  --app-font-mono: 'Atkinson Hyperlegible', ui-monospace, SFMono-Regular, monospace;
+  --app-tracking: 0;
+  --app-display-weight: 700;
+  --app-word-spacing: 0em;
+  color-scheme: light;
+  --background: oklch(1 0 0);
+  --foreground: oklch(0 0 0);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0 0 0);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0 0 0);
+  --primary: oklch(0.426 0.235 263.7);
+  --primary-foreground: oklch(1 0 0);
+  --secondary: oklch(0.955 0 0);
+  --secondary-foreground: oklch(0 0 0);
+  --muted: oklch(0.955 0 0);
+  --muted-foreground: oklch(0.289 0 0);
+  --accent: oklch(0.955 0 0);
+  --accent-foreground: oklch(0 0 0);
+  --destructive: oklch(0.475 0.195 29.2);
+  --destructive-foreground: oklch(1 0 0);
+  --success: oklch(0.405 0.138 142.5);
+  --success-foreground: oklch(1 0 0);
+  --warning: oklch(0.415 0.091 68.9);
+  --warning-foreground: oklch(1 0 0);
+  --info: oklch(0.426 0.235 263.7);
+  --info-foreground: oklch(1 0 0);
+  --border: oklch(0 0 0);
+  --input: oklch(0 0 0);
+  --ring: oklch(0.426 0.235 263.7);
+  --brand-from: oklch(0.426 0.235 263.7);
+  --brand-to: oklch(0.426 0.235 263.7);
+  --sidebar: oklch(1 0 0);
+  --sidebar-foreground: oklch(0 0 0);
+  --chart-1: oklch(0.426 0.235 263.7);
+  --chart-2: oklch(0.475 0.195 29.2);
+  --chart-3: oklch(0.405 0.138 142.5);
+  --chart-4: oklch(0.415 0.091 68.9);
+  --chart-5: oklch(0.428 0.217 303.2);
+  --chart-6: oklch(0.488 0.084 205.9);
+  --chart-7: oklch(0 0 0);
+  --chart-8: oklch(0.531 0.202 5.6);
+  --surface-alpha: 100%;
+  --surface-blur: 0px;
+  --app-shadow: 0 0 #0000;
+  --app-glow: 0 0 #0000;
+  --app-bg-image: none;
+  --app-bg-size: auto;
+}
+
+[data-style='contrast'][data-theme='dark'] {
+  color-scheme: dark;
+  --background: oklch(0 0 0);
+  --foreground: oklch(1 0 0);
+  --card: oklch(0 0 0);
+  --card-foreground: oklch(1 0 0);
+  --popover: oklch(0 0 0);
+  --popover-foreground: oklch(1 0 0);
+  --primary: oklch(0.881 0.181 94);
+  --primary-foreground: oklch(0 0 0);
+  --secondary: oklch(0.2 0 0);
+  --secondary-foreground: oklch(1 0 0);
+  --muted: oklch(0.2 0 0);
+  --muted-foreground: oklch(0.907 0 0);
+  --accent: oklch(0.2 0 0);
+  --accent-foreground: oklch(1 0 0);
+  --destructive: oklch(0.712 0.181 22.8);
+  --destructive-foreground: oklch(0 0 0);
+  --success: oklch(0.883 0.227 147.8);
+  --success-foreground: oklch(0 0 0);
+  --warning: oklch(0.812 0.17 76.4);
+  --warning-foreground: oklch(0 0 0);
+  --info: oklch(0.776 0.135 234.7);
+  --info-foreground: oklch(0 0 0);
+  --border: oklch(1 0 0);
+  --input: oklch(1 0 0);
+  --ring: oklch(0.881 0.181 94);
+  --brand-from: oklch(0.881 0.181 94);
+  --brand-to: oklch(0.881 0.181 94);
+  --sidebar: oklch(0 0 0);
+  --sidebar-foreground: oklch(1 0 0);
+  --chart-1: oklch(0.881 0.181 94);
+  --chart-2: oklch(0.776 0.135 234.7);
+  --chart-3: oklch(0.883 0.227 147.8);
+  --chart-4: oklch(0.712 0.181 22.8);
+  --chart-5: oklch(0.781 0.15 310);
+  --chart-6: oklch(1 0 0);
+  --chart-7: oklch(0.812 0.17 76.4);
+  --chart-8: oklch(0.789 0.155 344.9);
+  --surface-alpha: 100%;
+  --surface-blur: 0px;
+  --app-shadow: 0 0 #0000;
+  --app-glow: 0 0 #0000;
+  --app-bg-image: none;
+  --app-bg-size: auto;
+}

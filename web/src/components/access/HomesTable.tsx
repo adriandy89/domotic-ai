@@ -138,7 +138,6 @@ export default function HomesTable({ onDataChange }: HomesTableProps) {
   const [showEditModal, setShowEditModal] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<HomeData | null>(null);
   const [editTarget, setEditTarget] = useState<HomeData | null>(null);
-  const [openMenuId, setOpenMenuId] = useState<string | null>(null);
   const [showLinkModal, setShowLinkModal] = useState(false);
   const [linkTarget, setLinkTarget] = useState<HomeData | null>(null);
   const [formData, setFormData] = useState({
@@ -319,19 +318,16 @@ export default function HomesTable({ onDataChange }: HomesTableProps) {
       timezone: home.timezone ?? null,
     });
     setShowEditModal(true);
-    setOpenMenuId(null);
   };
 
   const openDelete = (home: HomeData) => {
     setDeleteTarget(home);
     setShowDeleteModal(true);
-    setOpenMenuId(null);
   };
 
   const openLink = (home: HomeData) => {
     setLinkTarget(home);
     setShowLinkModal(true);
-    setOpenMenuId(null);
   };
 
   const openAdd = () => {
@@ -734,10 +730,6 @@ export default function HomesTable({ onDataChange }: HomesTableProps) {
                       </TableCell>
                       <TableCell>
                         <DropdownMenu
-                          open={openMenuId === home.id}
-                          onOpenChange={(open) =>
-                            setOpenMenuId(open ? home.id : null)
-                          }
                           trigger={
                             <Button
                               variant="ghost"
@@ -855,7 +847,7 @@ export default function HomesTable({ onDataChange }: HomesTableProps) {
                                         }
                                       >
                                         {copiedField === `host-${home.id}` ? (
-                                          <Check className="h-3 w-3 text-emerald-500" />
+                                          <Check className="h-3 w-3 text-success" />
                                         ) : (
                                           <Copy className="h-3 w-3" />
                                         )}
@@ -909,7 +901,7 @@ export default function HomesTable({ onDataChange }: HomesTableProps) {
                                           >
                                             {copiedField ===
                                             `user-${home.id}` ? (
-                                              <Check className="h-3 w-3 text-emerald-500" />
+                                              <Check className="h-3 w-3 text-success" />
                                             ) : (
                                               <Copy className="h-3 w-3" />
                                             )}
@@ -965,7 +957,7 @@ export default function HomesTable({ onDataChange }: HomesTableProps) {
                                           >
                                             {copiedField ===
                                             `pass-${home.id}` ? (
-                                              <Check className="h-3 w-3 text-emerald-500" />
+                                              <Check className="h-3 w-3 text-success" />
                                             ) : (
                                               <Copy className="h-3 w-3" />
                                             )}
@@ -1021,7 +1013,7 @@ export default function HomesTable({ onDataChange }: HomesTableProps) {
                                           >
                                             {copiedField ===
                                             `client-${home.id}` ? (
-                                              <Check className="h-3 w-3 text-emerald-500" />
+                                              <Check className="h-3 w-3 text-success" />
                                             ) : (
                                               <Copy className="h-3 w-3" />
                                             )}
@@ -1077,7 +1069,7 @@ export default function HomesTable({ onDataChange }: HomesTableProps) {
                                           >
                                             {copiedField ===
                                             `topic-${home.id}` ? (
-                                              <Check className="h-3 w-3 text-emerald-500" />
+                                              <Check className="h-3 w-3 text-success" />
                                             ) : (
                                               <Copy className="h-3 w-3" />
                                             )}
@@ -1139,7 +1131,7 @@ export default function HomesTable({ onDataChange }: HomesTableProps) {
                                       >
                                         {copiedField ===
                                         `mcp-host-${home.id}` ? (
-                                          <Check className="h-3 w-3 text-emerald-500" />
+                                          <Check className="h-3 w-3 text-success" />
                                         ) : (
                                           <Copy className="h-3 w-3" />
                                         )}
@@ -1193,7 +1185,7 @@ export default function HomesTable({ onDataChange }: HomesTableProps) {
                                           >
                                             {copiedField ===
                                             `mcp-user-${home.id}` ? (
-                                              <Check className="h-3 w-3 text-emerald-500" />
+                                              <Check className="h-3 w-3 text-success" />
                                             ) : (
                                               <Copy className="h-3 w-3" />
                                             )}
@@ -1249,7 +1241,7 @@ export default function HomesTable({ onDataChange }: HomesTableProps) {
                                           >
                                             {copiedField ===
                                             `mcp-pass-${home.id}` ? (
-                                              <Check className="h-3 w-3 text-emerald-500" />
+                                              <Check className="h-3 w-3 text-success" />
                                             ) : (
                                               <Copy className="h-3 w-3" />
                                             )}
@@ -1307,7 +1299,7 @@ export default function HomesTable({ onDataChange }: HomesTableProps) {
                                           >
                                             {copiedField ===
                                             `mcp-client-${home.id}` ? (
-                                              <Check className="h-3 w-3 text-emerald-500" />
+                                              <Check className="h-3 w-3 text-success" />
                                             ) : (
                                               <Copy className="h-3 w-3" />
                                             )}
@@ -1363,7 +1355,7 @@ export default function HomesTable({ onDataChange }: HomesTableProps) {
                                           >
                                             {copiedField ===
                                             `mcp-topic-${home.id}` ? (
-                                              <Check className="h-3 w-3 text-emerald-500" />
+                                              <Check className="h-3 w-3 text-success" />
                                             ) : (
                                               <Copy className="h-3 w-3" />
                                             )}

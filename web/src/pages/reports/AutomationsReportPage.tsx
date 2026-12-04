@@ -39,26 +39,26 @@ export default function AutomationsReportPage() {
         <KPICard
           label={t('reports.automations.ruleExecutions')}
           value={String(report?.totals.rule_executions ?? 0)}
-          accentColor="#8b5cf6"
+          accentColor="var(--chart-1)"
           icon={<CalendarClock className="w-4 h-4" />}
         />
         <KPICard
           label={t('reports.automations.ruleErrors')}
           value={String(report?.totals.rule_executions_failed ?? 0)}
-          accentColor="#ef4444"
+          accentColor="var(--destructive)"
           inverse
           icon={<XCircle className="w-4 h-4" />}
         />
         <KPICard
           label={t('reports.automations.commandsSent')}
           value={String(report?.totals.commands_total ?? 0)}
-          accentColor="#22d3ee"
+          accentColor="var(--chart-2)"
           icon={<Zap className="w-4 h-4" />}
         />
         <KPICard
           label={t('reports.automations.commandFailures')}
           value={String(report?.totals.commands_failed ?? 0)}
-          accentColor="#f59e0b"
+          accentColor="var(--warning)"
           inverse
           icon={<CheckCircle2 className="w-4 h-4" />}
         />
@@ -82,12 +82,12 @@ export default function AutomationsReportPage() {
               {
                 key: 'triggered',
                 label: t('reports.automations.series.conditionsMet'),
-                color: '#8b5cf6',
+                color: 'var(--chart-1)',
               },
               {
                 key: 'executed',
                 label: t('reports.automations.series.executed'),
-                color: '#10b981',
+                color: 'var(--chart-3)',
               },
             ]}
             xFormat={(v) => new Date(v).toLocaleDateString()}
@@ -116,22 +116,22 @@ export default function AutomationsReportPage() {
               {
                 key: 'api',
                 label: t('reports.automations.series.api'),
-                color: '#22d3ee',
+                color: 'var(--chart-2)',
               },
               {
                 key: 'ai',
                 label: t('reports.automations.series.ai'),
-                color: '#8b5cf6',
+                color: 'var(--chart-1)',
               },
               {
                 key: 'rule',
                 label: t('reports.automations.series.rule'),
-                color: '#10b981',
+                color: 'var(--chart-3)',
               },
               {
                 key: 'schedule',
                 label: t('reports.automations.series.schedule'),
-                color: '#f59e0b',
+                color: 'var(--chart-4)',
               },
             ]}
             xFormat={(v) => new Date(v).toLocaleDateString()}
@@ -163,7 +163,7 @@ export default function AutomationsReportPage() {
                   {
                     key: 'executions',
                     label: t('reports.automations.series.executions'),
-                    color: '#8b5cf6',
+                    color: 'var(--chart-1)',
                   },
                 ]}
                 layout="vertical"
@@ -195,7 +195,7 @@ export default function AutomationsReportPage() {
                   {
                     key: 'commands',
                     label: t('reports.automations.series.commands'),
-                    color: '#22d3ee',
+                    color: 'var(--chart-2)',
                   },
                 ]}
                 layout="vertical"

@@ -1,5 +1,6 @@
 import { useDevicesStore } from '../store/useDevicesStore';
 import { useHomesStore } from '../store/useHomesStore';
+import { createValueStore } from './value-store';
 
 // SSE Message types matching backend
 export interface SSEMessage<T = unknown> {
@@ -58,6 +59,8 @@ class SSEService {
   private isConnecting = false;
   private shouldReconnect = true;
   private customHandlers: Partial<SSEEventHandler> = {};
+  /** Open/closed state, observable so the UI can react to drops/reconnects. */
+  private readonly connection = createValueStore(false);
 
   private get baseUrl(): string {
     return import.meta.env.VITE_API_URL || 'http://localhost:3017/api/v1';
@@ -85,6 +88,7 @@ class SSEService {
         this.reconnectAttempts = 0;
         this.reconnectDelay = 1000;
         this.isConnecting = false;
+        this.connection.set(true);
       };
 
       this.eventSource.onmessage = (event) => {
@@ -247,11 +251,15 @@ class SSEService {
     }
 
     this.isConnecting = false;
+    this.connection.set(false);
   }
 
-  isConnected(): boolean {
-    return this.eventSource?.readyState === EventSource.OPEN;
-  }
+  /** Stable reference: usable directly as a `useSyncExternalStore` snapshot. */
+  isConnected = (): boolean => this.connection.get();
+
+  /** Stable reference: usable directly as a `useSyncExternalStore` subscribe. */
+  subscribeConnection = (listener: () => void): (() => void) =>
+    this.connection.subscribe(listener);
 
   // Register custom event handlers
   on<T extends keyof SSEEventHandler>(

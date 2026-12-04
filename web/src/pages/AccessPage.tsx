@@ -19,6 +19,7 @@ import HomesTable from '../components/access/HomesTable';
 import DevicesTable from '../components/access/DevicesTable';
 import UsersTable from '../components/access/UsersTable';
 import { useHomesStore } from '../store/useHomesStore';
+import { PageHeader } from '../components/layout/PageHeader';
 
 interface HomeStatistics {
   totalHomes: number;
@@ -107,8 +108,8 @@ export default function AccessPage() {
       value: stats?.homes?.totalHomes ?? '-',
       enabledCount: stats?.homes?.enabledHomes ?? null,
       maxValue: stats?.homes?.maxHomes ?? null,
-      color: 'text-cyan-400',
-      bgColor: 'bg-cyan-500/10',
+      color: 'text-primary',
+      bgColor: 'bg-primary/10',
     },
     {
       tab: 'devices',
@@ -116,8 +117,8 @@ export default function AccessPage() {
       value: stats?.devices?.totalDevices ?? '-',
       enabledCount: stats?.devices?.enabledDevices ?? null,
       maxValue: stats?.devices?.maxDevices ?? null,
-      color: 'text-emerald-400',
-      bgColor: 'bg-emerald-500/10',
+      color: 'text-success',
+      bgColor: 'bg-success/10',
     },
     {
       tab: 'users',
@@ -125,22 +126,18 @@ export default function AccessPage() {
       value: stats?.users?.totalUsers ?? '-',
       enabledCount: stats?.users?.enabledUsers ?? null,
       maxValue: stats?.users?.maxUsers ?? null,
-      color: 'text-purple-400',
-      bgColor: 'bg-purple-500/10',
+      color: 'text-chart-1',
+      bgColor: 'bg-chart-1/10',
     },
   ];
 
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex items-center justify-between">
-        <div>
-          <h2 className="text-3xl font-bold tracking-tight text-foreground">
-            {t('access.title')}
-          </h2>
-          <p className="text-muted-foreground">{t('access.subtitle')}</p>
-        </div>
-      </div>
+      <PageHeader
+        title={t('access.title')}
+        description={t('access.subtitle')}
+      />
 
       {/* Summary Cards */}
       <div className="grid gap-4 md:grid-cols-3">
@@ -148,9 +145,7 @@ export default function AccessPage() {
           <Card
             key={item.tab}
             className={`bg-card/40 border-border cursor-pointer hover:border-primary/30 transition-all duration-300 ${
-              activeTab === item.tab
-                ? 'border-primary/50 shadow-[0_0_10px_rgba(var(--primary),0.1)]'
-                : ''
+              activeTab === item.tab ? 'border-primary/50 shadow-glow' : ''
             }`}
             onClick={() => setActiveTab(item.tab)}
           >
@@ -183,7 +178,7 @@ export default function AccessPage() {
                         className={`shrink-0 rounded-full border px-2 py-0.5 text-[11px] font-medium leading-none ${
                           typeof item.value === 'number' &&
                           item.value >= item.maxValue
-                            ? 'border-amber-500/30 bg-amber-500/10 text-amber-500'
+                            ? 'border-warning/30 bg-warning/10 text-warning'
                             : 'border-border/60 bg-muted/60 text-muted-foreground'
                         }`}
                         title={t('access.summary.limit', {

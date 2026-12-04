@@ -1,391 +1,762 @@
-import { useMemo, useState, useRef } from 'react';
-import { useDevicesStore } from '../../store/useDevicesStore';
-import type { Device } from '../../store/useDevicesStore';
+import {
+  Check,
+  Image as ImageIcon,
+  Maximize,
+  Pencil,
+  Tag,
+  Undo2,
+  ZoomIn,
+  ZoomOut,
+} from 'lucide-react';
+import * as React from 'react';
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
+import { useTranslation } from 'react-i18next';
+import { useMediaQuery } from '../../hooks/useMediaQuery';
+import { getDeviceIcon } from '../../lib/device-capabilities';
+import { sendDeviceCommand } from '../../lib/device-commands';
+import {
+  IDENTITY_VIEW,
+  MAX_ZOOM,
+  MIN_ZOOM,
+  centerOn,
+  clientToPercent,
+  isInView,
+  nudgePosition,
+  withGrabOffset,
+  zoomAt,
+  type PlanView,
+  type Point,
+  type Size,
+} from '../../lib/map-geometry';
+import { markerState, splitPlacement } from '../../lib/map-markers';
+import { planPermissions } from '../../lib/plan-permissions';
+import { useAuthStore } from '../../store/useAuthStore';
+import { useDevicesStore, type Device } from '../../store/useDevicesStore';
 import type { Home } from '../../store/useHomesStore';
 import { useHomesStore } from '../../store/useHomesStore';
-import { DeviceMarker } from './DeviceMarker';
-import { MapContextMenu } from './MapContextMenu';
-import { HomeImageSelector } from './HomeImageSelector';
-import { Edit, Eye, Image, MapPinOff } from 'lucide-react';
+import DeviceImage from '../device/DeviceImage';
+import { DevicePrimary } from '../device/DevicePrimary';
 import { Button } from '../ui/button';
 import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogFooter,
-} from '../ui/dialog';
-import DeviceCard from '../device/DeviceCard';
-import { api } from '../../lib/api';
+  Popover,
+  PopoverAnchor,
+  PopoverContent,
+  PopoverTrigger,
+} from '../ui/popover';
+import { DeviceMarker } from './DeviceMarker';
+import { HomeImageSelector } from './HomeImageSelector';
+import { markerText } from './marker-text';
+import { PlanDetailsPanel, PlanDeviceList } from './PlanSidePanel';
+import { PlanViewport } from './PlanViewport';
+import { NUDGE_SAVE_DELAY_MS, usePlanActions } from './usePlanActions';
+
+const SHOW_NAMES_KEY = 'plan-show-names';
+/** Distance (px) from a marker's top to its icon centre: the anchor. */
+const MARKER_ANCHOR = 22;
+const ZOOM_STEP = 1.4;
+/** How far (px) inside the edge a focused marker must show. */
+const REVEAL_MARGIN = 24;
+
+function readShowNames(): boolean {
+  try {
+    return localStorage.getItem(SHOW_NAMES_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+type Command = (deviceId: string, command: Record<string, unknown>) => void;
+
+/** A marker's popover: its main control, then a way to the full details. */
+function MarkerQuickActions({
+  device,
+  data,
+  status,
+  titleId,
+  onCommand,
+  onDetails,
+}: {
+  device: Device;
+  data: Record<string, unknown>;
+  status: string;
+  titleId: string;
+  onCommand: Command;
+  onDetails: () => void;
+}) {
+  const { t } = useTranslation();
+  return (
+    <div className="space-y-3">
+      <div className="min-w-0">
+        <p id={titleId} className="truncate font-semibold text-foreground">
+          {device.name || device.unique_id}
+        </p>
+        {status && <p className="text-xs text-muted-foreground">{status}</p>}
+      </div>
+      <DevicePrimary
+        device={device}
+        data={data}
+        onChange={(property, value) =>
+          onCommand(device.id, { [property]: value })
+        }
+      />
+      <Button
+        variant="outline"
+        size="sm"
+        className="w-full"
+        onClick={onDetails}
+      >
+        {t('map.marker.details')}
+      </Button>
+    </div>
+  );
+}
 
 interface HomeMapProps {
   home: Home;
 }
 
+/**
+ * The 2D floor plan of a home: markers with live state over the plan image,
+ * quick actions per device, and an edit mode to place, move (drag, arrow
+ * keys) and remove devices, with undo. A side panel lists the devices on
+ * and off the plan, or shows the selected one's full card.
+ */
 export function HomeMap({ home }: HomeMapProps) {
-  const containerRef = useRef<HTMLDivElement>(null);
-  // Subscribe to the slices we render — reading via .getState() inside JSX
-  // bypasses Zustand reactivity, so the modal/markers can show stale data
-  // when SSE pushes a new sensor.data event.
+  const { t } = useTranslation();
   const devicesById = useDevicesStore((s) => s.devices);
   const devicesByHome = useDevicesStore((s) => s.devicesByHome);
   const devicesData = useDevicesStore((s) => s.devicesData);
-  const updateDevice = useDevicesStore((s) => s.updateDevice);
-  const { updateHome } = useHomesStore();
+  const updateHome = useHomesStore((s) => s.updateHome);
+  const isDesktop = useMediaQuery('(min-width: 1024px)');
 
-  const devices = useMemo(() => {
-    const ids = devicesByHome[home.id] || [];
-    return ids.map((id) => devicesById[id]).filter(Boolean) as Device[];
-  }, [devicesById, devicesByHome, home.id]);
+  const devices = useMemo(
+    () =>
+      (devicesByHome[home.id] ?? [])
+        .map((id) => devicesById[id])
+        .filter((d): d is Device => Boolean(d)),
+    [devicesById, devicesByHome, home.id],
+  );
+  const { placed, unplaced } = useMemo(
+    () => splitPlacement(devices),
+    [devices],
+  );
 
-  const [isEditMode, setIsEditMode] = useState(false);
+  const actions = usePlanActions();
+  // Hide what the API would refuse for this role (it checks again).
+  const role = useAuthStore((s) => s.user?.role);
+  const { canEditPlan, canChangeImage } = planPermissions(role);
+  const [editing, setEditing] = useState(false);
+  const [showNames, setShowNames] = useState(readShowNames);
+  const [view, setView] = useState<PlanView>(IDENTITY_VIEW);
+  const [size, setSize] = useState<Size>({ width: 0, height: 0 });
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [popoverId, setPopoverId] = useState<string | null>(null);
+  const [detailsId, setDetailsId] = useState<string | null>(null);
+  const [placingId, setPlacingId] = useState<string | null>(null);
+  const [addAt, setAddAt] = useState<{ pos: Point; client: Point } | null>(
+    null,
+  );
+  const [dragPos, setDragPos] = useState<{ id: string; pos: Point } | null>(
+    null,
+  );
   const [showImageSelector, setShowImageSelector] = useState(false);
-  const [showDeviceModal, setShowDeviceModal] = useState(false);
-  const [contextMenu, setContextMenu] = useState<{
-    x: number; // Pixels (UI)
-    y: number; // Pixels (UI)
-    mapX: number; // Percentages (Logic)
-    mapY: number; // Percentages (Logic)
-  } | null>(null);
-  const [selectedDeviceId, setSelectedDeviceId] = useState<string | null>(null);
 
-  // Dragging state
-  const draggingRef = useRef<{
+  const viewportRef = useRef<HTMLDivElement>(null);
+  const panelRef = useRef<HTMLElement>(null);
+  const editButtonRef = useRef<HTMLButtonElement>(null);
+  const markerRefs = useRef(new Map<string, HTMLButtonElement>());
+  const drag = useRef<{
     id: string;
-    startX: number;
-    startY: number;
+    pointerId: number;
+    start: Point;
+    moved: boolean;
+    /** Pointer minus marker point (%), where the marker was grabbed. */
+    grab: Point;
   } | null>(null);
-  const hasDraggedRef = useRef(false);
+  const placeCenterRef = useRef<HTMLButtonElement>(null);
+  const planAreaRef = useRef<HTMLDivElement>(null);
+  // Focus to move once React has rendered the element (a new marker…).
+  const focusAfterRender = useRef<(() => void) | null>(null);
+  const hintId = useId();
+  const addTitleId = useId();
+  const popoverTitleId = useId();
 
-  // Filter devices for map and unassigned list
-  const assignedDevices = devices.filter((d: Device) => d.show_on_map);
-  const unassignedDevices = devices.filter((d: Device) => !d.show_on_map);
+  const placing = placingId ? devicesById[placingId] : undefined;
+  const detailsDevice = detailsId ? devicesById[detailsId] : undefined;
 
-  const handleContextMenu = (e: React.MouseEvent) => {
-    e.preventDefault();
-    if (!isEditMode || !containerRef.current) return;
+  useEffect(() => {
+    const focus = focusAfterRender.current;
+    focusAfterRender.current = null;
+    focus?.();
+  });
 
-    const rect = containerRef.current.getBoundingClientRect();
-    const mapX = ((e.clientX - rect.left) / rect.width) * 100;
-    const mapY = ((e.clientY - rect.top) / rect.height) * 100;
+  useEffect(() => {
+    try {
+      localStorage.setItem(SHOW_NAMES_KEY, showNames ? '1' : '0');
+    } catch {
+      // Storage unavailable: the choice lasts for this visit.
+    }
+  }, [showNames]);
 
-    setContextMenu({
-      x: e.clientX,
-      y: e.clientY,
-      mapX,
-      mapY,
-    });
-    setSelectedDeviceId(null);
-  };
-
-  const handleAddDevice = async (device: Device) => {
-    if (!contextMenu) return;
-
-    const updates = {
-      show_on_map: true,
-      x: contextMenu.mapX,
-      y: contextMenu.mapY,
+  // Escape leaves place mode.
+  useEffect(() => {
+    if (!placingId) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      setPlacingId(null);
+      focusAfterRender.current = () => editButtonRef.current?.focus();
     };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [placingId]);
 
-    // Optimistic update
-    updateDevice(device.id, updates);
-    setContextMenu(null);
+  // On narrow screens the panel sits under the plan: bring it into view.
+  useEffect(() => {
+    if (detailsId && !isDesktop)
+      panelRef.current?.scrollIntoView({ block: 'start' });
+  }, [detailsId, isDesktop]);
 
-    try {
-      const response = await api.put<{ ok: boolean; data: any }>(
-        `/devices/position/${device.id}`,
-        updates,
-      );
-      if (response.data?.ok && response.data?.data) {
-        updateDevice(device.id, response.data.data);
-      }
-    } catch (error: any) {
-      console.error('Failed to update device map position', error);
-      // Revert on error could be implemented here
-    }
+  const handleCommand = useCallback<Command>(
+    (deviceId, command) => {
+      void sendDeviceCommand(t, deviceId, command);
+    },
+    [t],
+  );
+
+  const toPercent = (p: Point) => {
+    const rect = viewportRef.current?.getBoundingClientRect();
+    return rect ? clientToPercent(p, rect, view) : null;
   };
 
-  const handleRemoveDevice = async (device: Device, e?: React.MouseEvent) => {
-    e?.preventDefault(); // Prevent context menu
-    if (!isEditMode && e) return; // Only check edit mode if from context menu
-
-    // Right click on device in edit mode removes it
-    const updates = { show_on_map: false };
-    updateDevice(device.id, updates);
-
-    try {
-      const response = await api.put<{ ok: boolean; data: Device }>(
-        `/devices/position/${device.id}`,
-        updates,
-      );
-      if (response.data?.ok && response.data?.data) {
-        updateDevice(device.id, response.data.data);
-      }
-    } catch (error: any) {
-      console.error('Failed to remove device from map', error);
-    }
+  const stopEditing = () => {
+    setEditing(false);
+    setPlacingId(null);
+    setAddAt(null);
+    actions.clearHistory();
   };
 
-  const handleCommand = async (
-    deviceId: string,
-    command: Record<string, unknown>,
+  const startPlacing = (id: string) => {
+    setEditing(true);
+    setPopoverId(null);
+    setDetailsId(null);
+    setPlacingId(id);
+    // Keyboard users go on from the banner ("Place in the centre"); the
+    // plan and the banner under it come into view together.
+    focusAfterRender.current = () => {
+      planAreaRef.current?.scrollIntoView({ block: 'nearest' });
+      placeCenterRef.current?.focus({ preventScroll: true });
+    };
+  };
+
+  function cancelPlacing() {
+    setPlacingId(null);
+    focusAfterRender.current = () => editButtonRef.current?.focus();
+  }
+
+  /** Place the device being placed, then hand it to the arrow keys. */
+  const placeAt = (pos: Point) => {
+    if (!placingId) return;
+    const id = placingId;
+    actions.placeDevice(id, pos);
+    setSelectedId(id);
+    setPlacingId(null);
+    focusAfterRender.current = () =>
+      markerRefs.current.get(id)?.focus({ preventScroll: true });
+  };
+
+  const placeAtCenter = () => {
+    const rect = viewportRef.current?.getBoundingClientRect();
+    const pos =
+      rect &&
+      clientToPercent(
+        { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 },
+        rect,
+        view,
+      );
+    if (pos) placeAt(pos);
+  };
+
+  /** A marker focused from the keyboard is panned into view when zoomed. */
+  const revealMarker = (device: Device, el: HTMLElement) => {
+    if (view.scale <= 1 || size.width === 0) return;
+    if (!el.matches(':focus-visible')) return;
+    const pos = { x: device.x ?? 0, y: device.y ?? 0 };
+    if (!isInView(pos, size, view, REVEAL_MARGIN))
+      setView(centerOn(view, pos, size));
+  };
+
+  const removeFromPlan = (id: string) => {
+    actions.unplaceDevice(id);
+    if (selectedId === id) setSelectedId(null);
+  };
+
+  const locate = (id: string) => {
+    const device = devicesById[id];
+    if (!device) return;
+    setSelectedId(id);
+    if (view.scale > 1 && size.width > 0)
+      setView(centerOn(view, { x: device.x ?? 0, y: device.y ?? 0 }, size));
+    viewportRef.current?.scrollIntoView({ block: 'nearest' });
+    markerRefs.current.get(id)?.focus({ preventScroll: true });
+  };
+
+  const zoomBy = (factor: number) =>
+    setView((v) =>
+      zoomAt(v, factor, { x: size.width / 2, y: size.height / 2 }, size),
+    );
+
+  const onBackgroundTap = (pos: Point) => {
+    if (placingId) {
+      placeAt(pos);
+      return;
+    }
+    setSelectedId(null);
+  };
+
+  // ── Marker drag (edit mode) ───────────────────────────────────────────────
+
+  const onMarkerPointerDown = (
+    id: string,
+    e: React.PointerEvent<HTMLButtonElement>,
   ) => {
-    try {
-      await api.post('/devices/command/send', {
-        device_id: deviceId,
-        command,
-      });
-      console.log('Command sent:', deviceId, command);
-    } catch (error: any) {
-      console.error('Failed to send command:', error);
-    }
-  };
-
-  const handleDeviceMouseDown = (device: Device, e: React.MouseEvent) => {
-    if (!isEditMode) return;
-    e.preventDefault();
-    e.stopPropagation(); // Prevent map context menu
-
-    hasDraggedRef.current = false; // Reset drag flag
-    draggingRef.current = {
-      id: device.id,
-      startX: e.clientX,
-      startY: e.clientY,
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    // One marker at a time: a second finger must not take over the drag.
+    if (drag.current) return;
+    const device = devicesById[id];
+    const at = toPercent({ x: e.clientX, y: e.clientY });
+    if (!device || !at) return;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    drag.current = {
+      id,
+      pointerId: e.pointerId,
+      start: { x: e.clientX, y: e.clientY },
+      moved: false,
+      grab: { x: at.x - (device.x ?? 0), y: at.y - (device.y ?? 0) },
     };
-
-    // Add global listeners
-    window.addEventListener('mousemove', handleGlobalMouseMove);
-    window.addEventListener('mouseup', handleGlobalMouseUp);
+    setSelectedId(id);
   };
 
-  const handleGlobalMouseMove = (e: MouseEvent) => {
-    if (!draggingRef.current || !containerRef.current) return;
-
-    const rect = containerRef.current.getBoundingClientRect();
-
-    // Calculate new position in percentage relative to container
-    // Clamp between 0 and 100
-    let x = ((e.clientX - rect.left) / rect.width) * 100;
-    let y = ((e.clientY - rect.top) / rect.height) * 100;
-
-    x = Math.max(0, Math.min(100, x));
-    y = Math.max(0, Math.min(100, y));
-
-    hasDraggedRef.current = true; // Mark that we've actually dragged
-
-    // Update store optimistically for smooth drag
-    updateDevice(draggingRef.current.id, { x, y });
+  const onMarkerPointerMove = (e: React.PointerEvent<HTMLButtonElement>) => {
+    const d = drag.current;
+    if (!d || d.pointerId !== e.pointerId) return;
+    if (
+      !d.moved &&
+      Math.hypot(e.clientX - d.start.x, e.clientY - d.start.y) < 4
+    )
+      return;
+    d.moved = true;
+    const pos = toPercent({ x: e.clientX, y: e.clientY });
+    if (pos) setDragPos({ id: d.id, pos: withGrabOffset(pos, d.grab) });
   };
 
-  const handleGlobalMouseUp = async () => {
-    if (!draggingRef.current) return;
-
-    const deviceId = draggingRef.current.id;
-    const device = useDevicesStore.getState().getDeviceById(deviceId);
-
-    // Clean up
-    draggingRef.current = null;
-    window.removeEventListener('mousemove', handleGlobalMouseMove);
-    window.removeEventListener('mouseup', handleGlobalMouseUp);
-
-    if (device) {
-      try {
-        const response = await api.put<{ ok: boolean; data: Device }>(
-          `/devices/position/${device.id}`,
-          { x: device.x, y: device.y },
-        );
-        if (response.data?.ok && response.data?.data) {
-          updateDevice(device.id, response.data.data);
-        }
-      } catch (error: any) {
-        console.error('Failed to save device position', error);
-      }
+  const onMarkerPointerUp = (e: React.PointerEvent<HTMLButtonElement>) => {
+    const d = drag.current;
+    if (!d || d.pointerId !== e.pointerId) return;
+    drag.current = null;
+    if (d.moved) {
+      const pos = toPercent({ x: e.clientX, y: e.clientY });
+      if (pos) actions.moveDevice(d.id, withGrabOffset(pos, d.grab));
     }
+    setDragPos(null);
   };
+
+  const onMarkerPointerCancel = () => {
+    drag.current = null;
+    setDragPos(null);
+  };
+
+  const onMarkerKeyDown = (
+    device: Device,
+    e: React.KeyboardEvent<HTMLButtonElement>,
+  ) => {
+    if (e.key === 'Delete' || e.key === 'Backspace') {
+      e.preventDefault();
+      removeFromPlan(device.id);
+      editButtonRef.current?.focus();
+      return;
+    }
+    const next = nudgePosition(
+      { x: device.x ?? 0, y: device.y ?? 0 },
+      e.key,
+      e.shiftKey,
+    );
+    if (!next) return;
+    e.preventDefault();
+    actions.moveDevice(device.id, next, NUDGE_SAVE_DELAY_MS);
+  };
+
+  // A zero-size anchor where the add menu was asked for.
+  const addAnchor = useMemo(
+    () => ({
+      current: {
+        getBoundingClientRect: () =>
+          DOMRect.fromRect({
+            x: addAt?.client.x ?? 0,
+            y: addAt?.client.y ?? 0,
+            width: 0,
+            height: 0,
+          }),
+      },
+    }),
+    [addAt],
+  );
+
+  const hint = editing ? t('map.hint.edit') : t('map.hint.view');
 
   return (
-    <div className="flex flex-col gap-2 w-full h-full">
-      <div
-        ref={containerRef}
-        className="relative w-full aspect-[5/3] group select-none rounded-xl overflow-hidden border border-border bg-card/40 backdrop-blur-xl shadow-lg"
-        onContextMenu={handleContextMenu}
-        onClick={() => {
-          setContextMenu(null);
-          setSelectedDeviceId(null);
-        }}
+    <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_20rem] xl:grid-cols-[minmax(0,1fr)_24rem]">
+      <section aria-label={t('map.plan.label')} className="min-w-0 space-y-2">
+        <div
+          role="group"
+          aria-label={t('map.toolbar.label')}
+          className="flex flex-wrap items-center gap-2"
+        >
+          {canEditPlan && (
+            <Button
+              ref={editButtonRef}
+              variant={editing ? 'default' : 'outline'}
+              size="sm"
+              onClick={() => (editing ? stopEditing() : setEditing(true))}
+            >
+              {editing ? (
+                <Check className="mr-1.5 h-4 w-4" aria-hidden="true" />
+              ) : (
+                <Pencil className="mr-1.5 h-4 w-4" aria-hidden="true" />
+              )}
+              {editing ? t('map.toolbar.done') : t('map.toolbar.edit')}
+            </Button>
+          )}
+          {editing && (
+            <>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={actions.undo}
+                disabled={!actions.canUndo}
+              >
+                <Undo2 className="mr-1.5 h-4 w-4" aria-hidden="true" />
+                {t('map.toolbar.undo')}
+              </Button>
+              {canChangeImage && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setShowImageSelector(true)}
+                >
+                  <ImageIcon className="mr-1.5 h-4 w-4" aria-hidden="true" />
+                  {t('map.toolbar.changeImage')}
+                </Button>
+              )}
+            </>
+          )}
+          <div className="ml-auto flex items-center gap-1">
+            <Button
+              variant={showNames ? 'secondary' : 'ghost'}
+              size="sm"
+              aria-pressed={showNames}
+              aria-label={t('map.toolbar.names')}
+              title={t('map.toolbar.names')}
+              onClick={() => setShowNames((v) => !v)}
+            >
+              <Tag className="h-4 w-4" aria-hidden="true" />
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon"
+              className="h-9 w-9"
+              aria-label={t('map.toolbar.zoomOut')}
+              title={t('map.toolbar.zoomOut')}
+              disabled={view.scale <= MIN_ZOOM}
+              onClick={() => zoomBy(1 / ZOOM_STEP)}
+            >
+              <ZoomOut className="h-4 w-4" />
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon"
+              className="h-9 w-9"
+              aria-label={t('map.toolbar.zoomIn')}
+              title={t('map.toolbar.zoomIn')}
+              disabled={view.scale >= MAX_ZOOM}
+              onClick={() => zoomBy(ZOOM_STEP)}
+            >
+              <ZoomIn className="h-4 w-4" />
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon"
+              className="h-9 w-9"
+              aria-label={t('map.toolbar.fit')}
+              title={t('map.toolbar.fit')}
+              disabled={view.scale === 1}
+              onClick={() => setView(IDENTITY_VIEW)}
+            >
+              <Maximize className="h-4 w-4" />
+            </Button>
+          </div>
+        </div>
+
+        <div ref={planAreaRef}>
+          <PlanViewport
+            ref={viewportRef}
+            imageUrl={home.image}
+            imageAlt={t('map.plan.imageAlt', { name: home.name })}
+            view={view}
+            onViewChange={setView}
+            onSizeChange={setSize}
+            editing={editing}
+            placing={!!placing}
+            onBackgroundTap={onBackgroundTap}
+            onAddAt={(pos, client) => setAddAt({ pos, client })}
+            onDropDevice={(id, pos) => {
+              // The drag payload can come from anywhere (another tab, another
+              // home): only this home's unplaced devices may land here.
+              if (!unplaced.some((d) => d.id === id)) return;
+              actions.placeDevice(id, pos);
+              setSelectedId(id);
+            }}
+            isBusy={() => drag.current !== null}
+            empty={
+              <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 p-4 text-center text-sm text-muted-foreground">
+                <ImageIcon className="h-8 w-8" aria-hidden="true" />
+                <p>{t('map.plan.noImage')}</p>
+                {canChangeImage && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setShowImageSelector(true)}
+                  >
+                    {t('map.plan.chooseImage')}
+                  </Button>
+                )}
+              </div>
+            }
+          >
+            {placed.map((device) => {
+              const data = devicesData[device.id]?.data ?? {};
+              const state = markerState(device, data);
+              const text = markerText(t, device, state);
+              const dragging = dragPos?.id === device.id;
+              const pos = dragging
+                ? dragPos.pos
+                : { x: device.x ?? 0, y: device.y ?? 0 };
+              const selected = selectedId === device.id;
+              const marker = (
+                <DeviceMarker
+                  ref={(el) => {
+                    if (el) markerRefs.current.set(device.id, el);
+                    else markerRefs.current.delete(device.id);
+                  }}
+                  device={device}
+                  state={state}
+                  label={text.label}
+                  chip={text.chip}
+                  showName={showNames}
+                  selected={selected}
+                  editing={editing}
+                  dragging={dragging}
+                  aria-describedby={editing ? hintId : undefined}
+                  onFocus={(e) => {
+                    if (editing) setSelectedId(device.id);
+                    revealMarker(device, e.currentTarget);
+                  }}
+                  {...(editing && {
+                    onPointerDown: (e) => onMarkerPointerDown(device.id, e),
+                    onPointerMove: onMarkerPointerMove,
+                    onPointerUp: onMarkerPointerUp,
+                    onPointerCancel: onMarkerPointerCancel,
+                    onKeyDown: (e) => onMarkerKeyDown(device, e),
+                  })}
+                />
+              );
+              return (
+                <div
+                  key={device.id}
+                  data-marker
+                  className="absolute"
+                  style={{
+                    left: `${pos.x}%`,
+                    top: `${pos.y}%`,
+                    zIndex: selected || dragging ? 30 : 10,
+                    // The icon centre sits on the stored point; markers keep
+                    // their size whatever the zoom.
+                    transform: `translate(-50%, -${MARKER_ANCHOR}px) scale(${1 / view.scale})`,
+                    transformOrigin: `50% ${MARKER_ANCHOR}px`,
+                  }}
+                >
+                  {editing ? (
+                    marker
+                  ) : (
+                    <Popover
+                      open={popoverId === device.id}
+                      onOpenChange={(open) => {
+                        setPopoverId(open ? device.id : null);
+                        if (open) setSelectedId(device.id);
+                      }}
+                    >
+                      <PopoverTrigger asChild>{marker}</PopoverTrigger>
+                      <PopoverContent
+                        side="top"
+                        className="w-64 p-3"
+                        aria-labelledby={popoverTitleId}
+                      >
+                        <MarkerQuickActions
+                          device={device}
+                          data={data}
+                          status={text.status}
+                          titleId={popoverTitleId}
+                          onCommand={handleCommand}
+                          onDetails={() => {
+                            setPopoverId(null);
+                            setDetailsId(device.id);
+                          }}
+                        />
+                      </PopoverContent>
+                    </Popover>
+                  )}
+                </div>
+              );
+            })}
+          </PlanViewport>
+          {/* Under the plan, not above it: the plan must not move under
+              the finger that is about to place the device. */}
+          {placing && (
+            <div
+              role="status"
+              className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-primary/40 bg-primary/10 px-3 py-2 text-sm text-foreground"
+            >
+              <span>
+                {t('map.hint.placing', {
+                  name: placing.name || placing.unique_id,
+                })}
+              </span>
+              <div className="flex shrink-0 gap-1">
+                <Button
+                  ref={placeCenterRef}
+                  variant="outline"
+                  size="sm"
+                  onClick={placeAtCenter}
+                >
+                  {t('map.placeCenter')}
+                </Button>
+                <Button variant="ghost" size="sm" onClick={cancelPlacing}>
+                  {t('map.cancel')}
+                </Button>
+              </div>
+            </div>
+          )}
+        </div>
+
+        <p id={hintId} className="text-xs text-muted-foreground">
+          {hint}
+        </p>
+      </section>
+
+      <aside
+        ref={panelRef}
+        className="h-fit rounded-xl border border-border bg-card/40 p-3 lg:sticky lg:top-4 lg:max-h-[calc(100dvh-8rem)] lg:overflow-y-auto"
       >
-        {home.image ? (
-          <img
-            src={home.image}
-            alt="Floor Plan"
-            className="absolute inset-0 w-full h-full object-cover pointer-events-none rounded-md"
+        {detailsDevice ? (
+          <PlanDetailsPanel
+            device={detailsDevice}
+            deviceData={devicesData[detailsDevice.id]}
+            onClose={() => {
+              const id = detailsDevice.id;
+              setDetailsId(null);
+              // Back to the marker it was opened from.
+              markerRefs.current.get(id)?.focus({ preventScroll: true });
+            }}
+            onRemove={
+              canEditPlan
+                ? (id) => {
+                    removeFromPlan(id);
+                    setDetailsId(null);
+                    editButtonRef.current?.focus();
+                  }
+                : undefined
+            }
+            onCommand={handleCommand}
           />
         ) : (
-          <div className="absolute inset-0 flex items-center justify-center text-muted-foreground pointer-events-none">
-            No floor plan image available
-          </div>
+          <PlanDeviceList
+            devices={devices}
+            devicesData={devicesData}
+            editing={editing}
+            selectedId={selectedId}
+            onLocate={locate}
+            onPlace={canEditPlan ? startPlacing : undefined}
+            onRemove={removeFromPlan}
+            onCommand={handleCommand}
+          />
         )}
+      </aside>
 
-        {assignedDevices.map((device: Device) => {
-          const deviceData = devicesData[device.id];
-          return (
-            <DeviceMarker
-              key={device.id}
-              device={device}
-              data={deviceData?.data}
-              timestamp={deviceData?.timestamp}
-              isSelected={selectedDeviceId === device.id}
-              onClick={(e) => {
-                e.stopPropagation();
-                // Only open modal if we didn't drag
-                if (!hasDraggedRef.current) {
-                  setSelectedDeviceId(device.id);
-                  setShowDeviceModal(true);
-                }
-              }}
-              onContextMenu={(e) => handleRemoveDevice(device, e)}
-              onMouseDown={(e) => handleDeviceMouseDown(device, e)}
-            />
-          );
-        })}
-
-        {isEditMode && unassignedDevices.length > 0 && !contextMenu && (
-          <div className="absolute top-2 left-1/2 -translate-x-1/2 bg-black/60 text-white text-xs px-3 py-1 rounded-full pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity">
-            Right click to add devices
-          </div>
-        )}
-      </div>
-
-      {/* Context Menu - rendered outside map container for proper fixed positioning */}
-      {contextMenu && isEditMode && (
-        <MapContextMenu
-          x={contextMenu.x}
-          y={contextMenu.y}
-          unassignedDevices={unassignedDevices}
-          onSelect={handleAddDevice}
-          onClose={() => setContextMenu(null)}
-        />
-      )}
-
-      <div className="text-xs text-muted-foreground text-center">
-        {isEditMode
-          ? 'Right-click on map to add devices. Right-click on existing device to remove. Drag to move.'
-          : 'Interact with devices to view details.'}
-      </div>
-      <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-2 bg-card/40 border border-border p-2 rounded-xl backdrop-blur-xl">
-        <div className="flex items-center justify-between sm:justify-around w-full gap-2">
-          <span className="text-xs font-medium">
-            {isEditMode ? (
-              <span className="text-primary font-bold">Editing</span>
-            ) : (
-              <span className="text-muted-foreground">Viewing</span>
-            )}
-          </span>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => setShowImageSelector(true)}
-            className="flex items-center gap-1 text-xs"
+      {/* Edit mode: long-press or right-click an empty spot. */}
+      <Popover
+        open={!!addAt}
+        onOpenChange={(open) => {
+          if (!open) setAddAt(null);
+        }}
+      >
+        <PopoverAnchor virtualRef={addAnchor} />
+        <PopoverContent
+          align="start"
+          className="w-64 p-2"
+          aria-labelledby={addTitleId}
+        >
+          <p
+            id={addTitleId}
+            className="px-2 py-1 text-sm font-semibold text-foreground"
           >
-            <Image className="w-3 h-3" />
-            <span className="hidden sm:inline">Change </span>Floor Plan
-          </Button>
-          <Button
-            variant={isEditMode ? 'default' : 'outline'}
-            size="sm"
-            onClick={() => {
-              setIsEditMode(!isEditMode);
-              setContextMenu(null);
-            }}
-            className="flex items-center gap-1 text-xs"
-          >
-            {isEditMode ? (
-              <Edit className="w-3 h-3" />
-            ) : (
-              <Eye className="w-3 h-3" />
-            )}
-            {isEditMode ? 'Done' : 'Edit'}
-          </Button>
-        </div>
-      </div>
+            {t('map.add.title')}
+          </p>
+          {unplaced.length === 0 ? (
+            <p className="px-2 py-3 text-sm text-muted-foreground">
+              {t('map.add.none')}
+            </p>
+          ) : (
+            <ul className="max-h-64 overflow-y-auto">
+              {unplaced.map((device) => (
+                <li key={device.id}>
+                  <button
+                    type="button"
+                    className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-muted focus-visible:bg-muted focus-visible:outline-none"
+                    onClick={() => {
+                      if (addAt) actions.placeDevice(device.id, addAt.pos);
+                      setSelectedId(device.id);
+                      setAddAt(null);
+                    }}
+                  >
+                    <DeviceImage
+                      device={device}
+                      className="h-7 w-7 shrink-0 rounded-md"
+                      FallbackIcon={getDeviceIcon(device)}
+                    />
+                    <span className="truncate">
+                      {device.name || device.unique_id}
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </PopoverContent>
+      </Popover>
 
-      {/* Home Image Selector Modal */}
       <HomeImageSelector
         homeId={home.id}
         currentImage={home.image}
         isOpen={showImageSelector}
         onClose={() => setShowImageSelector(false)}
-        onImageChange={(newImage) => {
-          updateHome(home.id, { image: newImage });
-        }}
+        onImageChange={(image) => updateHome(home.id, { image })}
       />
-
-      {/* Device Detail Modal */}
-      <Dialog
-        open={showDeviceModal && !!selectedDeviceId}
-        onOpenChange={(open) => {
-          setShowDeviceModal(open);
-          if (!open) setSelectedDeviceId(null);
-        }}
-      >
-        <DialogContent className="sm:max-w-[450px] max-h-[90vh] overflow-hidden flex flex-col p-0">
-          <DialogHeader className="p-4 pb-0">
-            <DialogTitle className="text-lg">Device Details</DialogTitle>
-          </DialogHeader>
-
-          {selectedDeviceId &&
-            (() => {
-              const selectedDevice = assignedDevices.find(
-                (d) => d.id === selectedDeviceId,
-              );
-              // Read from the subscribed slice so the modal updates live.
-              const selectedDeviceData = devicesData[selectedDeviceId];
-
-              if (!selectedDevice) return null;
-
-              return (
-                <div className="flex-1 overflow-y-auto px-4 pb-2">
-                  <DeviceCard
-                    device={selectedDevice}
-                    deviceData={selectedDeviceData ?? undefined}
-                    onCommand={handleCommand}
-                  />
-                </div>
-              );
-            })()}
-
-          <DialogFooter className="p-4 pt-2 border-t border-border gap-2">
-            <Button
-              variant="destructive"
-              size="sm"
-              onClick={() => {
-                const device = assignedDevices.find(
-                  (d) => d.id === selectedDeviceId,
-                );
-                if (device) {
-                  handleRemoveDevice(device);
-                  setShowDeviceModal(false);
-                  setSelectedDeviceId(null);
-                }
-              }}
-              className="flex items-center gap-2"
-            >
-              <MapPinOff className="w-4 h-4" />
-              Remove from Map
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => {
-                setShowDeviceModal(false);
-                setSelectedDeviceId(null);
-              }}
-            >
-              Close
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
     </div>
   );
 }

@@ -1,13 +1,40 @@
+import * as DropdownMenuPrimitive from '@radix-ui/react-dropdown-menu';
+import { Check } from 'lucide-react';
 import * as React from 'react';
-import { createPortal } from 'react-dom';
+import { rememberOpener } from '../../lib/focus-return';
 import { cn } from '../../lib/utils';
 
+/*
+ * Dropdown menu on Radix (focus management, arrow keys, typeahead, Escape,
+ * collision-aware placement) behind the original controlled API:
+ * <DropdownMenu open onOpenChange trigger align>…<DropdownMenuItem onClick>.
+ * `trigger` must be a single element that forwards its ref (e.g. <Button>).
+ */
+
 interface DropdownMenuProps {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
   trigger: React.ReactNode;
   children: React.ReactNode;
   align?: 'left' | 'right';
+  side?: 'top' | 'right' | 'bottom' | 'left';
+  className?: string;
+  /** Accessible name for the menu (defaults to the trigger's). */
+  'aria-label'?: string;
+  /** Call `e.preventDefault()` to keep focus where an item moved it. */
+  onCloseAutoFocus?: (event: Event) => void;
+}
+
+/** The menu's trigger, remembered when an item opens a dialog. */
+const TriggerContext =
+  React.createContext<React.RefObject<HTMLButtonElement | null> | null>(null);
+
+function useRememberTrigger(onSelect?: (event: Event) => void) {
+  const trigger = React.useContext(TriggerContext);
+  return (event: Event) => {
+    rememberOpener(trigger?.current ?? null);
+    onSelect?.(event);
+  };
 }
 
 export function DropdownMenu({
@@ -16,98 +43,120 @@ export function DropdownMenu({
   trigger,
   children,
   align = 'right',
+  side = 'bottom',
+  className,
+  'aria-label': ariaLabel,
+  onCloseAutoFocus,
 }: DropdownMenuProps) {
-  const triggerRef = React.useRef<HTMLDivElement>(null);
-  const menuRef = React.useRef<HTMLDivElement>(null);
-  const [position, setPosition] = React.useState({ top: 0, left: 0 });
-
-  React.useEffect(() => {
-    if (open && triggerRef.current) {
-      const rect = triggerRef.current.getBoundingClientRect();
-      setPosition({
-        top: rect.bottom + window.scrollY + 4,
-        left:
-          align === 'right'
-            ? rect.right + window.scrollX
-            : rect.left + window.scrollX,
-      });
-    }
-  }, [open, align]);
-
-  React.useEffect(() => {
-    const handleClickOutside = (event: MouseEvent) => {
-      if (
-        menuRef.current &&
-        !menuRef.current.contains(event.target as Node) &&
-        triggerRef.current &&
-        !triggerRef.current.contains(event.target as Node)
-      ) {
-        onOpenChange(false);
-      }
-    };
-
-    const handleEscape = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        onOpenChange(false);
-      }
-    };
-
-    if (open) {
-      document.addEventListener('mousedown', handleClickOutside);
-      document.addEventListener('keydown', handleEscape);
-    }
-
-    return () => {
-      document.removeEventListener('mousedown', handleClickOutside);
-      document.removeEventListener('keydown', handleEscape);
-    };
-  }, [open, onOpenChange]);
-
+  const triggerRef = React.useRef<HTMLButtonElement>(null);
   return (
-    <>
-      <div ref={triggerRef} onClick={() => onOpenChange(!open)}>
+    <DropdownMenuPrimitive.Root
+      open={open}
+      onOpenChange={onOpenChange}
+      modal={false}
+    >
+      <DropdownMenuPrimitive.Trigger asChild ref={triggerRef}>
         {trigger}
-      </div>
-      {open &&
-        createPortal(
-          <div
-            ref={menuRef}
-            className={cn(
-              'fixed z-[100] bg-popover border border-border rounded-md shadow-lg py-1 min-w-[140px]',
-            )}
-            style={{
-              top: position.top,
-              left: align === 'right' ? position.left - 140 : position.left,
-            }}
-          >
+      </DropdownMenuPrimitive.Trigger>
+      <DropdownMenuPrimitive.Portal>
+        <DropdownMenuPrimitive.Content
+          align={align === 'right' ? 'end' : 'start'}
+          side={side}
+          sideOffset={4}
+          collisionPadding={8}
+          aria-label={ariaLabel}
+          onCloseAutoFocus={onCloseAutoFocus}
+          className={cn(
+            'z-[100] min-w-[160px] overflow-hidden rounded-lg border border-border bg-popover p-1 text-popover-foreground shadow-lg',
+            'data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95',
+            className,
+          )}
+        >
+          <TriggerContext.Provider value={triggerRef}>
             {children}
-          </div>,
-          document.body,
-        )}
-    </>
+          </TriggerContext.Provider>
+        </DropdownMenuPrimitive.Content>
+      </DropdownMenuPrimitive.Portal>
+    </DropdownMenuPrimitive.Root>
   );
 }
 
-interface DropdownMenuItemProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
+const itemBase =
+  'relative flex w-full cursor-pointer select-none items-center gap-2 rounded-md px-3 py-2 text-sm outline-none transition-colors focus:bg-muted data-[highlighted]:bg-muted data-[disabled]:pointer-events-none data-[disabled]:opacity-50';
+
+interface DropdownMenuItemProps extends Omit<
+  React.ComponentPropsWithoutRef<typeof DropdownMenuPrimitive.Item>,
+  'asChild'
+> {
   variant?: 'default' | 'destructive';
 }
 
 export function DropdownMenuItem({
   className,
   variant = 'default',
-  children,
+  onSelect,
   ...props
 }: DropdownMenuItemProps) {
+  const handleSelect = useRememberTrigger(onSelect);
   return (
-    <button
+    <DropdownMenuPrimitive.Item
       className={cn(
-        'w-full px-3 py-2 text-sm text-left hover:bg-muted flex items-center gap-2',
+        itemBase,
         variant === 'destructive' && 'text-destructive',
         className,
       )}
+      onSelect={handleSelect}
+      {...props}
+    />
+  );
+}
+
+export function DropdownMenuLabel({
+  className,
+  ...props
+}: React.ComponentPropsWithoutRef<typeof DropdownMenuPrimitive.Label>) {
+  return (
+    <DropdownMenuPrimitive.Label
+      className={cn(
+        'px-3 py-1.5 text-xs font-medium text-muted-foreground',
+        className,
+      )}
+      {...props}
+    />
+  );
+}
+
+export function DropdownMenuSeparator({
+  className,
+  ...props
+}: React.ComponentPropsWithoutRef<typeof DropdownMenuPrimitive.Separator>) {
+  return (
+    <DropdownMenuPrimitive.Separator
+      className={cn('-mx-1 my-1 h-px bg-border', className)}
+      {...props}
+    />
+  );
+}
+
+export const DropdownMenuRadioGroup = DropdownMenuPrimitive.RadioGroup;
+
+export function DropdownMenuRadioItem({
+  className,
+  children,
+  onSelect,
+  ...props
+}: React.ComponentPropsWithoutRef<typeof DropdownMenuPrimitive.RadioItem>) {
+  const handleSelect = useRememberTrigger(onSelect);
+  return (
+    <DropdownMenuPrimitive.RadioItem
+      className={cn(itemBase, 'pr-8', className)}
+      onSelect={handleSelect}
       {...props}
     >
       {children}
-    </button>
+      <DropdownMenuPrimitive.ItemIndicator className="absolute right-2 flex items-center">
+        <Check className="h-4 w-4 text-primary" />
+      </DropdownMenuPrimitive.ItemIndicator>
+    </DropdownMenuPrimitive.RadioItem>
   );
 }

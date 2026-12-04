@@ -45,19 +45,19 @@ export default function AiUsageReportPage() {
             prompt: formatNumber(report?.totals.prompt_tokens, 0),
             completion: formatNumber(report?.totals.completion_tokens, 0),
           })}
-          accentColor="#8b5cf6"
+          accentColor="var(--chart-1)"
           icon={<Bot className="w-4 h-4" />}
         />
         <KPICard
           label={t('reports.aiUsage.conversations')}
           value={String(report?.totals.conversations ?? 0)}
-          accentColor="#22d3ee"
+          accentColor="var(--chart-2)"
           icon={<MessageSquare className="w-4 h-4" />}
         />
         <KPICard
           label={t('reports.aiUsage.toolCalls')}
           value={formatNumber(report?.totals.tool_calls, 0)}
-          accentColor="#10b981"
+          accentColor="var(--chart-3)"
           icon={<Wrench className="w-4 h-4" />}
         />
         <KPICard
@@ -66,7 +66,7 @@ export default function AiUsageReportPage() {
           subtitle={t('reports.aiUsage.avgLatency', {
             ms: formatNumber(report?.totals.avg_latency_ms, 0),
           })}
-          accentColor="#f59e0b"
+          accentColor="var(--chart-4)"
           inverse
           icon={<Clock className="w-4 h-4" />}
         />
@@ -89,12 +89,12 @@ export default function AiUsageReportPage() {
               {
                 key: 'tokens',
                 label: t('reports.aiUsage.series.tokens'),
-                color: '#8b5cf6',
+                color: 'var(--chart-1)',
               },
               {
                 key: 'calls',
                 label: t('reports.aiUsage.series.calls'),
-                color: '#22d3ee',
+                color: 'var(--chart-2)',
               },
             ]}
             type="area"
@@ -179,7 +179,7 @@ export default function AiUsageReportPage() {
                   {
                     key: 'tokens',
                     label: t('reports.aiUsage.series.tokens'),
-                    color: '#8b5cf6',
+                    color: 'var(--chart-1)',
                   },
                 ]}
                 layout="vertical"

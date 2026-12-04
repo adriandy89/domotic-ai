@@ -66,6 +66,8 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: Typecheck
         run: pnpm exec tsc -b
+      - name: Tests
+        run: pnpm test
       - name: Build
         run: pnpm exec vite build
       - name: Lint (informativo)

@@ -126,7 +126,7 @@ export function ScheduleFeature({ expose, value, onChange }: ScheduleFeatureProp
                   <span
                     className={
                       next.entry.action === 'ON'
-                        ? 'text-emerald-500'
+                        ? 'text-success'
                         : 'text-foreground'
                     }
                   >
@@ -166,7 +166,7 @@ export function ScheduleFeature({ expose, value, onChange }: ScheduleFeatureProp
                 className={cn(
                   'text-[10px] font-semibold px-1.5 py-px rounded uppercase',
                   entry.action === 'ON'
-                    ? 'bg-emerald-500/15 text-emerald-500'
+                    ? 'bg-success/15 text-success'
                     : 'bg-muted/60 text-muted-foreground',
                 )}
               >

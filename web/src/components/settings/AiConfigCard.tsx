@@ -270,7 +270,7 @@ export default function AiConfigCard() {
               </p>
               <div className="flex items-center gap-2">
                 <span
-                  className={`h-2 w-2 rounded-full ${aiConfig.enabled ? 'bg-green-500' : 'bg-red-500'}`}
+                  className={`h-2 w-2 rounded-full ${aiConfig.enabled ? 'bg-success' : 'bg-destructive'}`}
                 />
                 <span className="text-xs text-muted-foreground">
                   {aiConfig.enabled ? t('common.enabled') : t('common.disabled')}

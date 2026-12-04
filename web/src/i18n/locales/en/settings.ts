@@ -5,6 +5,7 @@ export const settings = {
     general: 'General',
     notifications: 'Notifications',
     integrations: 'Integrations',
+    appearance: 'Appearance',
     energy: 'Energy',
   },
   language: {
@@ -14,6 +15,45 @@ export const settings = {
     label: 'Language',
     updated: 'Language updated',
     error: 'Could not update language',
+  },
+  appearance: {
+    title: 'Appearance',
+    description:
+      'Choose the colour mode and the visual style. Saved on this device only.',
+    mode: 'Mode',
+    modeHint: 'System follows the light or dark setting of your device.',
+    style: 'Style',
+    styleHint: 'Each style has a light and a dark version.',
+    styles: {
+      ocean: {
+        name: 'Ocean',
+        description: 'Cyan and violet with soft glass. The classic look.',
+      },
+      aurora: {
+        name: 'Aurora',
+        description: 'Indigo and pink over a gradient mesh, rounded and premium.',
+      },
+      forest: {
+        name: 'Forest',
+        description: 'Emerald and warm stone, solid and calm.',
+      },
+      sunset: {
+        name: 'Sunset',
+        description: 'Amber and coral, warm and cosy.',
+      },
+      graphite: {
+        name: 'Graphite',
+        description: 'Monochrome and flat, minimal and focused.',
+      },
+      neon: {
+        name: 'Neon',
+        description: 'Magenta and lime with glows and a dot grid.',
+      },
+      contrast: {
+        name: 'High contrast',
+        description: 'Maximum contrast, thick borders and a highly legible font.',
+      },
+    },
   },
 
   sessions: {

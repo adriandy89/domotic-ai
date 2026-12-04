@@ -1,8 +1,15 @@
-import { useCallback, useState, useEffect } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import convert from 'color-convert';
 import type { DeviceExpose } from '../../store/useDevicesStore';
 import { ScheduleFeature } from './ScheduleFeature';
+import { enumValueLabel } from '../../lib/enum-label';
+import { Slider } from '../ui/slider';
+import { SegmentedControl } from '../ui/segmented-control';
+import { formatWithUnit } from '../../lib/format';
+import { binaryState } from '../../lib/device-primary';
+import { BinaryToggle } from './BinaryToggle';
+import { TONE_TEXT, binaryReadingLabels } from './readings';
 
 // Feature access modes (bitmask)
 const FeatureAccessMode = {
@@ -34,27 +41,23 @@ export function BinaryFeature({ expose, value, onChange }: FeatureProps) {
       ? value === expose.value_on
       : value === true || value === 'ON';
 
-  const handleChange = useCallback(() => {
-    if (!canSet) return;
-    const newValue = isOn ? valueOff : valueOn;
-    onChange(expose.property, newValue);
-  }, [canSet, isOn, valueOn, valueOff, expose.property, onChange]);
-
-  // For contact sensors, the zigbee2mqtt convention is ON = open, OFF = closed,
-  // so the labels follow the semantic meaning of isOn (not the raw value).
-  const isContact = expose.name === 'contact' || expose.property === 'contact';
-  const displayOn = isContact ? t('devices.features.open') : 'ON';
-  const displayOff = isContact ? t('devices.features.closed') : 'OFF';
+  // Known sensors read as what they mean (contact: open/closed, occupancy:
+  // detected/clear…). zigbee2mqtt's contact convention is ON = open, so the
+  // labels follow isOn, not the raw value.
+  const semantic =
+    binaryReadingLabels(expose.name) ?? binaryReadingLabels(expose.property);
+  const displayOn = t(semantic?.on ?? 'devices.reading.on');
+  const displayOff = t(semantic?.off ?? 'devices.reading.off');
 
   if (!canSet) {
-    // For contact sensors, isOn means "open" (alert state) — color it amber
-    // so it visually matches the marker's red glow on the map.
-    const stateColor = isContact
+    // A known sensor in its alert state (open door, leak) takes the alert
+    // tone; its idle state is green. A generic binary: green when on.
+    const stateColor = semantic
       ? isOn
-        ? 'text-amber-500'
-        : 'text-emerald-500'
+        ? TONE_TEXT[semantic.activeTone]
+        : 'text-success'
       : isOn
-        ? 'text-emerald-500'
+        ? 'text-success'
         : 'text-muted-foreground';
     return (
       <div className="flex items-center justify-between py-1 px-2 bg-background/30 rounded">
@@ -68,33 +71,24 @@ export function BinaryFeature({ expose, value, onChange }: FeatureProps) {
     );
   }
 
+  const state = binaryState(expose, value);
   return (
-    <div className="flex items-center justify-between py-1 px-2 bg-background/30 rounded hover:bg-background/50 transition-colors">
+    <div className="flex items-center justify-between gap-2 rounded-md bg-background/30 px-2 py-1.5 transition-colors hover:bg-background/50">
       <span className="text-xs text-muted-foreground">
         {expose.label || expose.name}
       </span>
-      <div className="flex items-center gap-1">
-        <button
-          onClick={() => onChange(expose.property, valueOff)}
-          className={`text-[10px] px-1.5 py-0.5 rounded ${!isOn ? 'bg-primary/20 text-primary' : 'text-muted-foreground hover:text-foreground'}`}
+      <div className="flex items-center gap-2">
+        <span
+          className={`text-xs font-medium ${state ? 'text-primary' : 'text-muted-foreground'}`}
+          aria-hidden="true"
         >
-          {displayOff}
-        </button>
-        <label className="relative inline-flex items-center cursor-pointer">
-          <input
-            type="checkbox"
-            checked={isOn}
-            onChange={handleChange}
-            className="sr-only peer"
-          />
-          <div className="w-7 h-4 bg-muted-foreground/30 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-3 after:w-3 after:transition-all peer-checked:bg-emerald-500"></div>
-        </label>
-        <button
-          onClick={() => onChange(expose.property, valueOn)}
-          className={`text-[10px] px-1.5 py-0.5 rounded ${isOn ? 'bg-primary/20 text-primary' : 'text-muted-foreground hover:text-foreground'}`}
-        >
-          {displayOn}
-        </button>
+          {state === null ? t('common.na') : state ? displayOn : displayOff}
+        </span>
+        <BinaryToggle
+          isOn={state}
+          label={expose.label || expose.name}
+          onSet={(on) => onChange(expose.property, on ? valueOn : valueOff)}
+        />
       </div>
     </div>
   );
@@ -112,16 +106,25 @@ export function NumericFeature({ expose, value, onChange }: FeatureProps) {
 
   // Use local state to avoid sending commands while dragging
   const [currentValue, setCurrentValue] = useState(numValue);
+  // The last value sent, until the device reports: Enter then blur (or a
+  // second Enter) must not send it twice.
+  const lastSent = useRef<number | null>(null);
 
   // Update local state when prop value changes
   useEffect(() => {
     setCurrentValue(numValue);
+    lastSent.current = null;
   }, [numValue]);
 
-  const handleCommit = () => {
-    if (currentValue !== numValue) {
-      onChange(expose.property, currentValue);
+  const commit = (v: number) => {
+    // An emptied field goes back to the device's value.
+    if (!Number.isFinite(v)) {
+      setCurrentValue(numValue);
+      return;
     }
+    if (v === numValue || v === lastSent.current) return;
+    lastSent.current = v;
+    onChange(expose.property, v);
   };
 
   if (!canSet) {
@@ -130,43 +133,45 @@ export function NumericFeature({ expose, value, onChange }: FeatureProps) {
         <span className="text-xs text-muted-foreground">
           {expose.label || expose.name}
         </span>
-        <span className="text-xs font-medium text-foreground">
-          {value === undefined ? t('common.na') : `${numValue}${unit}`}
+        <span className="text-xs font-medium text-foreground tabular-nums">
+          {value === undefined
+            ? t('common.na')
+            : formatWithUnit(numValue, unit || undefined)}
         </span>
       </div>
     );
   }
 
+  const label = expose.label || expose.name;
   return (
-    <div className="py-1 px-2 bg-background/30 rounded space-y-1">
-      <div className="flex items-center justify-between">
-        <span className="text-xs text-muted-foreground">
-          {expose.label || expose.name}
-        </span>
+    <div className="space-y-1 rounded-md bg-background/30 px-2 py-1.5">
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-xs text-muted-foreground">{label}</span>
         <div className="flex items-center gap-1">
           <input
             type="number"
-            value={currentValue}
+            value={Number.isFinite(currentValue) ? currentValue : ''}
             min={min}
             max={max}
             step={step}
+            aria-label={label}
             onChange={(e) => setCurrentValue(parseFloat(e.target.value))}
-            onBlur={handleCommit}
-            className="w-16 h-5 text-xs text-right bg-background border border-border rounded px-1 focus:outline-none focus:ring-1 focus:ring-primary"
+            onBlur={() => commit(currentValue)}
+            // Enter commits through blur, so it sends once.
+            onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
+            className="h-6 w-16 rounded border border-border bg-background px-1 text-right text-xs tabular-nums focus:outline-none focus:ring-1 focus:ring-primary"
           />
-          <span className="text-[10px] text-muted-foreground">{unit}</span>
+          {unit && <span className="text-xs text-muted-foreground">{unit}</span>}
         </div>
       </div>
-      <input
-        type="range"
-        value={currentValue}
+      <Slider
+        value={[Number.isFinite(currentValue) ? currentValue : min]}
         min={min}
         max={max}
         step={step}
-        onChange={(e) => setCurrentValue(parseFloat(e.target.value))}
-        onMouseUp={handleCommit}
-        onTouchEnd={handleCommit}
-        className="w-full h-1.5 bg-muted-foreground/20 rounded-lg appearance-none cursor-pointer accent-primary"
+        thumbLabel={label}
+        onValueChange={([v]) => setCurrentValue(v)}
+        onValueCommit={([v]) => commit(v)}
       />
     </div>
   );
@@ -186,33 +191,38 @@ export function EnumFeature({ expose, value, onChange }: FeatureProps) {
           {expose.label || expose.name}
         </span>
         <span className="text-xs font-medium text-foreground">
-          {currentValue ?? t('common.na')}
+          {currentValue != null ? enumValueLabel(t, currentValue) : t('common.na')}
         </span>
       </div>
     );
   }
 
-  // Use buttons for small enums, dropdown for larger
-  if (values.length <= 4) {
+  // Segmented control for small enums, dropdown for larger. Values can be
+  // numbers at runtime: compare and key by their string form, but send the
+  // original value back.
+  if (values.length > 0 && values.length <= 4) {
+    const label = expose.label || expose.name;
     return (
-      <div className="py-1 px-2 bg-background/30 rounded space-y-1">
-        <span className="text-xs text-muted-foreground">
-          {expose.label || expose.name}
-        </span>
-        <div className="flex flex-wrap gap-0.5">
-          {values.map((val) => (
-            <button
-              key={val}
-              onClick={() => onChange(expose.property, val)}
-              className={`text-[10px] px-1.5 py-0.5 rounded transition-colors ${currentValue === val
-                ? 'bg-primary text-primary-foreground'
-                : 'bg-muted/50 text-muted-foreground hover:bg-muted'
-                }`}
-            >
-              {val}
-            </button>
-          ))}
-        </div>
+      <div className="space-y-1 rounded-md bg-background/30 px-2 py-1.5">
+        <span className="block text-xs text-muted-foreground">{label}</span>
+        <SegmentedControl
+          size="sm"
+          aria-label={label}
+          className="flex w-full"
+          // Each pick is a device command: arrows must not send one per step.
+          activation="manual"
+          value={currentValue == null ? '' : String(currentValue)}
+          onValueChange={(v) =>
+            onChange(
+              expose.property,
+              values.find((val) => String(val) === v) ?? v,
+            )
+          }
+          options={values.map((val) => ({
+            value: String(val),
+            label: enumValueLabel(t, val),
+          }))}
+        />
       </div>
     );
   }
@@ -223,16 +233,23 @@ export function EnumFeature({ expose, value, onChange }: FeatureProps) {
         {expose.label || expose.name}
       </span>
       <select
-        value={currentValue || ''}
-        onChange={(e) => onChange(expose.property, e.target.value)}
-        className="h-5 text-xs bg-background border border-border rounded px-1 focus:outline-none focus:ring-1 focus:ring-primary"
+        value={currentValue == null ? '' : String(currentValue)}
+        aria-label={expose.label || expose.name}
+        onChange={(e) =>
+          onChange(
+            expose.property,
+            values.find((val) => String(val) === e.target.value) ??
+              e.target.value,
+          )
+        }
+        className="h-7 max-w-[60%] rounded-md border border-border bg-background px-1.5 text-xs focus:outline-none focus:ring-1 focus:ring-primary"
       >
         <option value="" disabled>
           {t('devices.features.select')}
         </option>
         {values.map((val) => (
-          <option key={val} value={val}>
-            {val}
+          <option key={String(val)} value={String(val)}>
+            {enumValueLabel(t, val)}
           </option>
         ))}
       </select>
@@ -548,7 +565,7 @@ export function CommandCompositeFeature({ expose, onChange, data }: FeatureProps
       <div className="flex justify-end pt-1">
         <button
           onClick={() => onChange(expose.property, combined)}
-          className="text-[11px] font-medium px-2.5 py-1 rounded bg-primary text-primary-foreground hover:bg-primary/90 transition-colors"
+          className="text-xs font-medium px-2.5 py-1 rounded bg-primary text-primary-foreground hover:bg-primary/90 transition-colors"
         >
           {t('devices.features.apply')}
         </button>

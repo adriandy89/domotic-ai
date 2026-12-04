@@ -66,6 +66,21 @@ export const common: CommonNS = {
   confirmDelete:
     'Voulez-vous vraiment supprimer « {{name}} » ? Cette action est irréversible.',
 
+  themeMenu: 'Thème',
+  errorBoundary: {
+    title: 'Un problème est survenu',
+    description:
+      "Cette partie de la page n'a pas pu se charger. Vous pouvez réessayer ou revenir au tableau de bord.",
+    retry: 'Réessayer',
+    home: 'Aller au tableau de bord',
+  },
+  themeMode: {
+    light: 'Clair',
+    dark: 'Sombre',
+    system: 'Système',
+    moreStyles: 'Plus de styles…',
+  },
+
   channel: {
     EMAIL: 'E-mail',
     SMS: 'SMS',

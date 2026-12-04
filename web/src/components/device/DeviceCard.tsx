@@ -1,28 +1,36 @@
 import { useMemo, useCallback, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
-  Battery,
-  Wifi,
   Power,
   AlertTriangle,
   Trash2,
   ChevronDown,
-  ChevronUp,
   BarChart3,
   Edit,
   MoreVertical,
+  Star,
   Tv as TvIcon,
+  WifiOff,
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { formatRelativeTime } from '../../lib/format';
 import { Card, CardContent } from '../ui/card';
 import { Button } from '../ui/button';
+import {
+  DropdownMenu,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+} from '../ui/dropdown-menu';
+import { Tooltip } from '../ui/tooltip';
 import { cn } from '../../lib/utils';
 import { Feature } from './Feature';
 import DeviceImage from './DeviceImage';
 import LearnIRModal from './LearnIRModal';
 import CommandSelector from './CommandSelector';
 import TvRemoteModal from './TvRemoteModal';
+import { DevicePrimary } from './DevicePrimary';
+import { BatteryMeter, SignalBars } from './DeviceMeters';
+import { useFavorites } from '../../store/useFavoritesStore';
 import type { Device, DeviceData } from '../../store/useDevicesStore';
 import {
   getDeviceExposes,
@@ -40,14 +48,6 @@ interface DeviceCardProps {
   onRemove?: (deviceId: string) => void;
 }
 
-// Get battery status color
-function getBatteryColor(battery?: number): string {
-  if (battery === undefined) return 'text-muted-foreground';
-  if (battery <= 10) return 'text-red-500';
-  if (battery <= 30) return 'text-amber-500';
-  return 'text-emerald-500';
-}
-
 export default function DeviceCard({
   device,
   deviceData,
@@ -58,7 +58,7 @@ export default function DeviceCard({
   const { t } = useTranslation();
   const navigate = useNavigate();
   const [isExpanded, setIsExpanded] = useState(true);
-  const [showActions, setShowActions] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
   const [editName, setEditName] = useState(device.name);
   const [showLearnIR, setShowLearnIR] = useState(false);
@@ -91,6 +91,11 @@ export default function DeviceCard({
     lastUpdateTimestamp ?? (data.last_seen as string | number | undefined);
 
   const footer = getDeviceFooterMeta(device, data);
+  const offline = footer.online === false;
+  const favorites = useFavorites();
+  const isFavorite = favorites.ids.includes(device.id);
+  const displayName = device.name || device.unique_id;
+  const propertiesId = `device-${device.id}-properties`;
   const { vendor, model, description } = getDeviceMeta(device);
   const isMedia = useMemo(() => isMediaDevice(device), [device]);
 
@@ -112,127 +117,180 @@ export default function DeviceCard({
   }, [onRename, editName, device.id, device.name]);
 
   return (
-    <Card className="bg-card/50 hover:bg-card/70 transition-all duration-300 border-border/50 hover:border-primary/30 group relative h-full">
-      <CardContent className="p-0 h-full flex flex-col">
+    <Card
+      className={cn(
+        'group relative bg-card/50 transition-colors duration-300 border-border/50 hover:border-primary/30',
+        offline && 'bg-card/30',
+      )}
+    >
+      <CardContent className="p-0 flex flex-col">
         {/* Header */}
-        <div className="p-3 border-b border-border/30">
+        <div className="p-3 pb-2">
           <div className="flex items-start gap-3">
-            {/* Device Image */}
             <DeviceImage
               device={device}
-              className="h-10 w-10 rounded-lg shrink-0"
+              className={cn(
+                'h-11 w-11 rounded-lg shrink-0',
+                offline && 'opacity-60 grayscale',
+              )}
               FallbackIcon={getDeviceIcon(device)}
             />
 
-            {/* Device Info */}
             <div className="flex-1 min-w-0">
               {isEditing ? (
-                <div className="flex items-center gap-2">
-                  <input
-                    type="text"
-                    value={editName}
-                    onChange={(e) => setEditName(e.target.value)}
-                    onKeyDown={(e) => e.key === 'Enter' && handleRename()}
-                    onBlur={handleRename}
-                    autoFocus
-                    className="flex-1 h-7 text-sm bg-background border border-border rounded px-2 focus:outline-none focus:ring-1 focus:ring-primary"
-                  />
-                </div>
+                <input
+                  type="text"
+                  value={editName}
+                  aria-label={t('devices.card.rename')}
+                  onChange={(e) => setEditName(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') handleRename();
+                    if (e.key === 'Escape') {
+                      setEditName(device.name);
+                      setIsEditing(false);
+                    }
+                  }}
+                  onBlur={handleRename}
+                  autoFocus
+                  className="w-full h-7 text-sm bg-background border border-border rounded px-2 focus:outline-none focus:ring-1 focus:ring-primary"
+                />
               ) : (
-                <div className="font-semibold text-foreground truncate flex items-center gap-1.5">
-                  {footer.online !== undefined && (
-                    <span
-                      className={cn(
-                        'h-2 w-2 rounded-full shrink-0',
-                        footer.online ? 'bg-emerald-500' : 'bg-muted-foreground/40',
-                      )}
-                      title={footer.online ? t('common.online') : t('common.offline')}
+                <h3 className="flex items-center gap-1.5 font-semibold leading-tight text-foreground">
+                  <span className="truncate" title={displayName}>
+                    {displayName}
+                  </span>
+                  {isFavorite && (
+                    <Star
+                      className="h-3.5 w-3.5 shrink-0 fill-warning text-warning"
+                      aria-label={t('devices.card.favoriteBadge')}
                     />
                   )}
-                  <span className="truncate">{device.name || device.unique_id}</span>
-                </div>
+                </h3>
               )}
-              <p className="text-xs text-muted-foreground truncate">
-                {vendor} • {model}
-              </p>
-              {description && (
-                <p
-                  className="text-xs text-muted-foreground/70 truncate mt-0.5"
-                  title={description}
+              <p className="mt-0.5 flex items-center gap-1.5 text-xs text-muted-foreground">
+                {footer.online !== undefined && (
+                  <span
+                    className={cn(
+                      'inline-flex items-center gap-1 font-medium',
+                      footer.online ? 'text-success' : 'text-muted-foreground',
+                    )}
+                  >
+                    {footer.online ? (
+                      <span
+                        className="h-1.5 w-1.5 rounded-full bg-success"
+                        aria-hidden="true"
+                      />
+                    ) : (
+                      <WifiOff className="h-3 w-3" aria-hidden="true" />
+                    )}
+                    {footer.online
+                      ? t('devices.card.online')
+                      : t('devices.card.offline')}
+                  </span>
+                )}
+                {footer.online !== undefined && (
+                  <span aria-hidden="true">·</span>
+                )}
+                <span
+                  className="truncate"
+                  title={t('devices.card.lastSeen', {
+                    time: lastSeen
+                      ? formatRelativeTime(lastSeen)
+                      : t('devices.card.never'),
+                  })}
                 >
-                  {description}
-                </p>
-              )}
-              <p className="text-xs text-muted-foreground/60 mt-1">
-                {t('devices.card.lastSeen', {
-                  time: lastSeen
+                  {lastSeen
                     ? formatRelativeTime(lastSeen)
-                    : t('devices.card.never'),
-                })}
+                    : t('devices.card.never')}
+                </span>
+              </p>
+              <p
+                className="mt-0.5 truncate text-xs text-muted-foreground/80"
+                title={description ?? undefined}
+              >
+                {vendor} · {model}
               </p>
             </div>
 
-            {/* Action buttons */}
-            <div className="flex items-center gap-1 shrink-0">
-              {(onRename && onRemove) && (
+            <DropdownMenu
+              open={menuOpen}
+              onOpenChange={setMenuOpen}
+              aria-label={t('devices.card.actions')}
+              // Renaming focuses the inline input: don't pull focus back.
+              onCloseAutoFocus={(e) => {
+                if (isEditing) e.preventDefault();
+              }}
+              trigger={
                 <Button
                   variant="ghost"
                   size="icon"
-                  className="h-7 w-7"
-                  onClick={() => setShowActions(!showActions)}
-                  title={t('devices.card.actions')}
+                  className="-mr-1 -mt-1 h-8 w-8 shrink-0"
+                  aria-label={t('devices.card.actions')}
                 >
                   <MoreVertical className="h-4 w-4" />
                 </Button>
-              )}
-            </div>
-          </div>
-
-          {/* Action dropdown */}
-          {showActions && (
-            <div className="absolute right-4 top-14 z-10 bg-card border border-border rounded-lg shadow-lg p-1 min-w-[140px]">
-              <button
-                onClick={() => {
-                  navigate(`/devices/${device.id}`);
-                  setShowActions(false);
-                }}
-                className="flex items-center gap-2 w-full px-3 py-2 text-sm text-foreground hover:bg-accent rounded-md transition-colors"
-              >
+              }
+            >
+              <DropdownMenuItem onSelect={() => navigate(`/devices/${device.id}`)}>
                 <BarChart3 className="h-4 w-4" />
                 {t('devices.card.history')}
-              </button>
-              <button
-                onClick={() => {
-                  setIsEditing(true);
-                  setShowActions(false);
-                }}
-                className="flex items-center gap-2 w-full px-3 py-2 text-sm text-foreground hover:bg-accent rounded-md transition-colors"
-              >
-                <Edit className="h-4 w-4" />
-                {t('devices.card.rename')}
-              </button>
-              <button
-                onClick={() => {
-                  onRemove?.(device.id);
-                  setShowActions(false);
-                }}
-                className="flex items-center gap-2 w-full px-3 py-2 text-sm text-red-500 hover:bg-red-500/10 rounded-md transition-colors"
-              >
-                <Trash2 className="h-4 w-4" />
-                {t('devices.card.remove')}
-              </button>
-            </div>
-          )}
+              </DropdownMenuItem>
+              {favorites.canEdit && (
+                <DropdownMenuItem onSelect={() => favorites.toggle(device.id)}>
+                  <Star
+                    className={cn(
+                      'h-4 w-4',
+                      isFavorite && 'fill-warning text-warning',
+                    )}
+                  />
+                  {isFavorite
+                    ? t('devices.card.unfavorite')
+                    : t('devices.card.favorite')}
+                </DropdownMenuItem>
+              )}
+              {onRename && (
+                <DropdownMenuItem
+                  onSelect={() => {
+                    setEditName(device.name);
+                    setIsEditing(true);
+                  }}
+                >
+                  <Edit className="h-4 w-4" />
+                  {t('devices.card.rename')}
+                </DropdownMenuItem>
+              )}
+              {onRemove && (
+                <>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem
+                    variant="destructive"
+                    onSelect={() => onRemove(device.id)}
+                  >
+                    <Trash2 className="h-4 w-4" />
+                    {t('devices.card.remove')}
+                  </DropdownMenuItem>
+                </>
+              )}
+            </DropdownMenu>
+          </div>
         </div>
+
+        {/* Headline: main switch and key readings */}
+        <DevicePrimary
+          device={device}
+          data={data}
+          onChange={onCommand ? handleChange : undefined}
+          className="px-3 pb-3"
+        />
 
         {/* Media remote (TVs and other media devices) */}
         {isMedia && onCommand && (
-          <div className="px-3 py-2 border-b border-border/30">
+          <div className="px-3 pb-3">
             <Button
               variant="outline"
               size="sm"
               onClick={() => setShowRemote(true)}
-              className="w-full text-xs h-7"
+              className="w-full"
             >
               <TvIcon className="h-3.5 w-3.5 mr-1.5" />
               {t('devices.card.remote')}
@@ -250,12 +308,11 @@ export default function DeviceCard({
 
         {/* IR Remote Controls */}
         {exposes.some((e) => e.name === 'learn_ir_code') && (
-          <div className="px-3 py-4 flex flex-col gap-4 border-b border-border/30">
+          <div className="flex flex-col gap-2 px-3 pb-3">
             <Button
               variant="outline"
               size="sm"
               onClick={() => setShowLearnIR(true)}
-              className="text-xs h-7"
             >
               {t('devices.card.learnIR')}
             </Button>
@@ -263,7 +320,6 @@ export default function DeviceCard({
               variant="default"
               size="sm"
               onClick={() => setShowCommands(true)}
-              className="text-xs h-7 bg-emerald-600 hover:bg-emerald-700 text-white"
             >
               {t('devices.card.learnedCommands', {
                 count: device.learned_commands?.length || 0,
@@ -294,29 +350,35 @@ export default function DeviceCard({
           </div>
         )}
 
-        {/* Features/Exposes */}
+        {/* Properties (collapsible) */}
         {mainExposes.length > 0 && (
-          <div className="p-2 flex-1">
-            <div className="flex items-center justify-between mb-2">
-              <span className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
-                {t('devices.card.properties', { count: mainExposes.length })}
-              </span>
-              <button
-                onClick={() => setIsExpanded(!isExpanded)}
-                className="text-muted-foreground hover:text-foreground transition-colors"
-              >
-                {isExpanded ? (
-                  <ChevronUp className="h-4 w-4" />
-                ) : (
-                  <ChevronDown className="h-4 w-4" />
+          <div className="border-t border-border/30 px-2 py-2">
+            <button
+              type="button"
+              onClick={() => setIsExpanded(!isExpanded)}
+              aria-expanded={isExpanded}
+              aria-controls={propertiesId}
+              className="flex w-full items-center justify-between rounded-md px-1 py-1 text-xs font-medium uppercase tracking-wide text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              {t('devices.card.properties', { count: mainExposes.length })}
+              <ChevronDown
+                className={cn(
+                  'h-4 w-4 transition-transform',
+                  isExpanded && 'rotate-180',
                 )}
-              </button>
-            </div>
+                aria-hidden="true"
+              />
+              <span className="sr-only">
+                {isExpanded
+                  ? t('devices.card.hideProperties')
+                  : t('devices.card.showProperties')}
+              </span>
+            </button>
 
             {isExpanded && (
               <div
-                className="space-y-0 max-h-[390px] overflow-y-auto"
-                style={{ scrollbarWidth: 'thin' }}
+                id={propertiesId}
+                className="mt-1 max-h-[390px] space-y-1 overflow-y-auto custom-scrollbar"
               >
                 {mainExposes.map((expose, i) => (
                   <Feature
@@ -330,83 +392,57 @@ export default function DeviceCard({
                     data={data}
                   />
                 ))}
-
-                {mainExposes.length === 0 && (
-                  <p className="text-sm text-muted-foreground text-center py-4">
-                    {t('devices.card.noProperties')}
-                  </p>
-                )}
               </div>
             )}
           </div>
         )}
 
-        {/* Footer with badges - pushed to bottom */}
-        <div className="mt-auto px-3 py-2 bg-background/20 border-t border-border/30">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-3">
-              {/* Link / signal quality (linkquality for zigbee, wifi_rssi for HA) */}
-              <div
-                className={cn('flex items-center gap-1', footer.signal.color)}
-                title={t('devices.card.signal', { label: footer.signal.label })}
-              >
-                <Wifi className="h-3.5 w-3.5" />
-                <span className="text-xs font-medium">{footer.signal.value}</span>
-              </div>
+        {/* Footer: signal, battery, power source, warnings */}
+        <div className="mt-auto border-t border-border/30 bg-background/20 px-3 py-2">
+          <div className="flex items-center gap-3">
+            {/* Link / signal quality (linkquality for zigbee, wifi_rssi for HA) */}
+            <SignalBars
+              signal={footer.signal}
+              detail={t('devices.card.networkType', {
+                type: t(`devices.networkRole.${footer.typeLabel}`, {
+                  defaultValue: footer.typeLabel,
+                }),
+              })}
+            />
 
-              {/* Battery (if applicable) */}
-              {footer.hasBattery && (
-                <div
-                  className={cn(
-                    'flex items-center gap-1',
-                    getBatteryColor(footer.battery),
-                  )}
-                  title={t('devices.card.battery')}
-                >
-                  <Battery className="h-3.5 w-3.5" />
-                  <span className="text-xs font-medium">
-                    {footer.battery !== undefined
-                      ? `${footer.battery}%`
-                      : t('common.na')}
-                  </span>
-                </div>
-              )}
+            {footer.hasBattery && footer.battery !== undefined && (
+              <BatteryMeter level={footer.battery} />
+            )}
 
-              {/* Power source indicator for mains */}
-              {footer.isMains && (
-                <div
-                  className="flex items-center gap-1 text-cyan-500"
-                  title={t('devices.card.acPowered')}
+            {footer.isMains && (
+              <Tooltip content={t('devices.card.acPowered')}>
+                <span
+                  className="inline-flex items-center text-muted-foreground"
+                  role="img"
+                  aria-label={t('devices.card.acPowered')}
                 >
                   <Power className="h-3.5 w-3.5" />
-                  <span className="text-xs font-medium">AC</span>
-                </div>
-              )}
-            </div>
+                </span>
+              </Tooltip>
+            )}
 
-            {/* Device type badge */}
-            <span className="text-xs px-2 py-0.5 bg-muted/50 rounded text-muted-foreground">
-              {footer.typeLabel}
-            </span>
-          </div>
-
-          {/* Warning indicators */}
-          {(data.battery_low === true ||
-            data.tamper === true ||
-            data.device_fault === true) && (
-              <div className="mt-2 flex items-center gap-1 text-amber-500">
-                <AlertTriangle className="h-3.5 w-3.5" />
-                <span className="text-xs">
+            {(data.battery_low === true ||
+              data.tamper === true ||
+              data.device_fault === true) && (
+              <span className="ml-auto inline-flex min-w-0 items-center gap-1 text-warning">
+                <AlertTriangle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span className="truncate text-xs font-medium">
                   {[
                     data.battery_low === true && t('devices.card.lowBattery'),
                     data.tamper === true && t('devices.card.tamperAlert'),
                     data.device_fault === true && t('devices.card.deviceFault'),
                   ]
                     .filter(Boolean)
-                    .join(' • ')}
+                    .join(' · ')}
                 </span>
-              </div>
+              </span>
             )}
+          </div>
         </div>
       </CardContent>
     </Card>

@@ -21,6 +21,7 @@ import {
   DialogFooter,
   DialogTitle,
 } from '../components/ui/dialog';
+import { PageHeader } from '../components/layout/PageHeader';
 
 const APPLIANCE_TYPES = ['washing_machine', 'dishwasher', 'dryer', 'other'];
 
@@ -121,39 +122,34 @@ export default function ApplianceMonitorsPage() {
   ) => setForm((f) => ({ ...f, [key]: value }));
 
   return (
-    <div className="p-4 md:p-6 space-y-4">
-      <div className="flex items-center justify-between gap-3 flex-wrap">
-        <div className="flex items-center gap-2">
-          <WashingMachine className="h-6 w-6 text-primary" />
-          <h1 className="text-2xl font-semibold text-foreground">
-            {t('applianceMonitors.title')}
-          </h1>
-        </div>
-        <div className="flex items-center gap-2">
-          {homeList.length > 1 && (
-            <select
-              className={selectClass + ' w-auto'}
-              value={selectedHomeId ?? ''}
-              onChange={(e) => setSelectedHomeId(e.target.value || null)}
-            >
-              <option value="">{t('applianceMonitors.allHomes')}</option>
-              {homeList.map((h) => (
-                <option key={h.id} value={h.id}>
-                  {h.name}
-                </option>
-              ))}
-            </select>
-          )}
-          <Button onClick={openCreate} disabled={homeList.length === 0}>
-            <Plus className="h-4 w-4 mr-1" />
-            {t('applianceMonitors.new')}
-          </Button>
-        </div>
-      </div>
-
-      <p className="text-sm text-muted-foreground max-w-3xl">
-        {t('applianceMonitors.description')}
-      </p>
+    <div className="space-y-6">
+      <PageHeader
+        icon={WashingMachine}
+        title={t('applianceMonitors.title')}
+        description={t('applianceMonitors.description')}
+        actions={
+          <>
+            {homeList.length > 1 && (
+              <select
+                className={selectClass + ' w-auto'}
+                value={selectedHomeId ?? ''}
+                onChange={(e) => setSelectedHomeId(e.target.value || null)}
+              >
+                <option value="">{t('applianceMonitors.allHomes')}</option>
+                {homeList.map((h) => (
+                  <option key={h.id} value={h.id}>
+                    {h.name}
+                  </option>
+                ))}
+              </select>
+            )}
+            <Button onClick={openCreate} disabled={homeList.length === 0}>
+              <Plus className="h-4 w-4 mr-1" />
+              {t('applianceMonitors.new')}
+            </Button>
+          </>
+        }
+      />
 
       {error && <p className="text-sm text-destructive">{error}</p>}
 

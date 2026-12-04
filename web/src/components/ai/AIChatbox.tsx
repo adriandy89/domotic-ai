@@ -11,6 +11,7 @@ import {
   X,
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { api } from '../../lib/api';
 import { cn } from '../../lib/utils';
 import { useAuthStore } from '../../store/useAuthStore';
@@ -39,20 +40,29 @@ const SPEECH_LANG_KEY = 'domotic-ai-speech-lang';
 const MAX_MESSAGES = 50;
 const MAX_RECORDING_TIME = 10000; // 10 seconds
 
-// Available speech languages
+// Available speech languages ('auto' = browser language). Names are rendered
+// in the UI language with Intl.DisplayNames.
 const SPEECH_LANGUAGES = [
-  { code: 'auto', label: 'Auto (Browser)' },
-  { code: 'en-US', label: 'English (US)' },
-  { code: 'en-GB', label: 'English (UK)' },
-  { code: 'es-ES', label: 'Spanish (Spain)' },
-  { code: 'es-MX', label: 'Spanish (Mexico)' },
-  { code: 'fr-FR', label: 'French' },
-  { code: 'de-DE', label: 'German' },
-  { code: 'it-IT', label: 'Italian' },
-  { code: 'pt-BR', label: 'Portuguese (Brazil)' },
-  { code: 'zh-CN', label: 'Chinese (Simplified)' },
-  { code: 'ja-JP', label: 'Japanese' },
+  'auto',
+  'en-US',
+  'en-GB',
+  'es-ES',
+  'es-MX',
+  'fr-FR',
+  'de-DE',
+  'it-IT',
+  'pt-BR',
+  'zh-CN',
+  'ja-JP',
 ];
+
+function speechLanguageName(code: string, uiLanguage: string): string {
+  try {
+    return new Intl.DisplayNames([uiLanguage], { type: 'language' }).of(code) ?? code;
+  } catch {
+    return code;
+  }
+}
 
 // Get browser language or fallback
 const getBrowserLanguage = (): string => {
@@ -130,6 +140,7 @@ const clearConversation = (userId: string) => {
 };
 
 export default function AIChatbox() {
+  const { t, i18n } = useTranslation();
   const { user } = useAuthStore();
   const [isOpen, setIsOpen] = useState(false);
   const { homes, selectedHomeId, homeIds } = useHomesStore();
@@ -245,8 +256,7 @@ export default function AIChatbox() {
       console.error('Error sending message:', error);
       const errorMessage: ChatMessage = {
         id: crypto.randomUUID(),
-        content:
-          'Sorry, there was an error processing your message. Please try again.',
+        content: t('chat.error'),
         role: 'assistant',
         timestamp: new Date().toISOString(),
       };
@@ -323,23 +333,25 @@ export default function AIChatbox() {
     <>
       {/* Chat Window */}
       <div
+        // Hidden panel stays mounted for the transition: keep it out of the tab order.
+        inert={!isOpen}
         className={cn(
-          'fixed bottom-24 right-6 z-50 w-[360px] max-w-[calc(100vw-2rem)] transition-all duration-300 ease-out',
+          'fixed bottom-36 right-4 md:bottom-24 md:right-6 z-50 w-[360px] max-w-[calc(100vw-2rem)] transition-all duration-300 ease-out',
           isOpen
             ? 'opacity-100 translate-y-0 pointer-events-auto'
             : 'opacity-0 translate-y-4 pointer-events-none',
         )}
       >
-        <div className="bg-card/95 backdrop-blur-xl border border-border rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[500px]">
+        <div className="bg-card/95 backdrop-blur-xl border border-border rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[min(500px,calc(100dvh-11rem))] md:max-h-[min(500px,calc(100dvh-8rem))]">
           {/* Header */}
-          <div className="flex items-center justify-between px-4 py-3 border-b border-border/50 bg-linear-to-r from-primary/10 to-purple-500/10">
+          <div className="flex items-center justify-between px-4 py-3 border-b border-border/50 bg-linear-to-r from-primary/10 to-brand-to/10">
             <div className="flex items-center gap-2">
-              <div className="w-8 h-8 rounded-full bg-linear-to-br from-primary to-purple-500 flex items-center justify-center">
-                <Bot className="w-4 h-4 text-white" />
+              <div className="w-8 h-8 rounded-full bg-linear-to-br from-primary to-brand-to flex items-center justify-center">
+                <Bot className="w-4 h-4 text-primary-foreground" />
               </div>
               <div>
-                <h3 className="font-semibold text-sm">Domotic AI</h3>
-                <p className="text-xs text-muted-foreground">Smart Assistant</p>
+                <h3 className="font-semibold text-sm">{t('common.appName')}</h3>
+                <p className="text-xs text-muted-foreground">{t('chat.subtitle')}</p>
               </div>
             </div>
             <div className="flex items-center gap-1">
@@ -350,6 +362,8 @@ export default function AIChatbox() {
                   size="icon"
                   className="h-8 w-8"
                   onClick={() => setIsMenuOpen(!isMenuOpen)}
+                  aria-label={t('chat.options')}
+                  aria-expanded={isMenuOpen}
                 >
                   <MoreVertical className="w-4 h-4" />
                 </Button>
@@ -361,7 +375,7 @@ export default function AIChatbox() {
                       <div className="px-3 py-2 border-b border-border">
                         <label className="flex items-center gap-2 text-xs text-muted-foreground mb-1">
                           <Globe className="w-3 h-3" />
-                          Speech Language
+                          {t('chat.speechLanguage')}
                         </label>
                         <select
                           value={speechLanguage}
@@ -371,9 +385,11 @@ export default function AIChatbox() {
                           }}
                           className="w-full text-sm bg-background border border-border rounded px-2 py-1 focus:outline-none focus:ring-1 focus:ring-primary"
                         >
-                          {SPEECH_LANGUAGES.map((lang) => (
-                            <option key={lang.code} value={lang.code}>
-                              {lang.label}
+                          {SPEECH_LANGUAGES.map((code) => (
+                            <option key={code} value={code}>
+                              {code === 'auto'
+                                ? t('chat.speechAuto')
+                                : speechLanguageName(code, i18n.language)}
                             </option>
                           ))}
                         </select>
@@ -384,7 +400,7 @@ export default function AIChatbox() {
                       className="w-full flex items-center gap-2 px-3 py-2 text-sm text-destructive hover:bg-destructive/10 transition-colors"
                     >
                       <Trash2 className="w-4 h-4" />
-                      Clear chat
+                      {t('chat.clear')}
                     </button>
                   </div>
                 )}
@@ -395,6 +411,7 @@ export default function AIChatbox() {
                 size="icon"
                 className="h-8 w-8 hover:bg-destructive/10 hover:text-destructive"
                 onClick={() => setIsOpen(false)}
+                aria-label={t('chat.close')}
               >
                 <X className="w-4 h-4" />
               </Button>
@@ -402,12 +419,12 @@ export default function AIChatbox() {
           </div>
 
           {/* Messages */}
-          <div className="flex-1 overflow-y-auto p-4 space-y-4 min-h-[300px] max-h-[350px]">
+          <div className="flex-1 overflow-y-auto p-4 space-y-4 min-h-[min(300px,25dvh)] max-h-[350px]">
             {messages.length === 0 ? (
               <div className="flex flex-col items-center justify-center h-full text-center text-muted-foreground">
                 <Bot className="w-12 h-12 mb-3 opacity-50" />
-                <p className="text-sm font-medium">Hi! I'm your assistant.</p>
-                <p className="text-xs mt-1">Ask me about your smart home.</p>
+                <p className="text-sm font-medium">{t('chat.greeting')}</p>
+                <p className="text-xs mt-1">{t('chat.greetingHint')}</p>
               </div>
             ) : (
               messages.map((message) => (
@@ -419,8 +436,8 @@ export default function AIChatbox() {
                   )}
                 >
                   {message.role === 'assistant' && (
-                    <div className="w-6 h-6 rounded-full bg-linear-to-br from-primary to-purple-500 flex items-center justify-center shrink-0 mt-1">
-                      <Bot className="w-3 h-3 text-white" />
+                    <div className="w-6 h-6 rounded-full bg-linear-to-br from-primary to-brand-to flex items-center justify-center shrink-0 mt-1">
+                      <Bot className="w-3 h-3 text-primary-foreground" />
                     </div>
                   )}
                   <div
@@ -447,7 +464,7 @@ export default function AIChatbox() {
                         message.role === 'user' ? 'text-right' : 'text-left',
                       )}
                     >
-                      {new Date(message.timestamp).toLocaleString([], {
+                      {new Date(message.timestamp).toLocaleString(i18n.language, {
                         month: 'short',
                         day: 'numeric',
                         hour: '2-digit',
@@ -465,8 +482,8 @@ export default function AIChatbox() {
             )}
             {isLoading && (
               <div className="flex gap-2 justify-start animate-in fade-in duration-300">
-                <div className="w-6 h-6 rounded-full bg-linear-to-br from-primary to-purple-500 flex items-center justify-center shrink-0 mt-1">
-                  <Bot className="w-3 h-3 text-white" />
+                <div className="w-6 h-6 rounded-full bg-linear-to-br from-primary to-brand-to flex items-center justify-center shrink-0 mt-1">
+                  <Bot className="w-3 h-3 text-primary-foreground" />
                 </div>
                 <div className="bg-muted px-4 py-3 rounded-2xl rounded-bl-md">
                   <div className="flex gap-1">
@@ -488,11 +505,11 @@ export default function AIChatbox() {
                 value={inputValue}
                 onChange={(e) => setInputValue(e.target.value)}
                 onKeyDown={handleKeyDown}
-                placeholder={isRecording ? 'Listening...' : 'Type a message...'}
+                placeholder={isRecording ? t('chat.listening') : t('chat.placeholder')}
                 className={cn(
                   'flex-1 resize-none bg-background border rounded-xl px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary/50 focus:border-primary min-h-[40px] max-h-[100px]',
                   isRecording
-                    ? 'border-red-500 animate-pulse'
+                    ? 'border-destructive animate-pulse'
                     : 'border-border',
                 )}
                 rows={1}
@@ -513,16 +530,17 @@ export default function AIChatbox() {
                   onTouchStart={startRecording}
                   onTouchEnd={stopRecording}
                   disabled={isLoading}
-                  aria-label={isRecording ? 'Recording...' : 'Hold to speak'}
+                  aria-label={isRecording ? t('chat.recording') : t('chat.holdToSpeak')}
                 >
                   <Mic className="w-4 h-4" />
                 </Button>
               )}
               <Button
                 size="icon"
-                className="h-10 w-10 rounded-xl bg-linear-to-r from-primary to-purple-500 hover:from-primary/90 hover:to-purple-500/90 transition-all duration-200"
+                className="h-10 w-10 rounded-xl bg-linear-to-r from-primary to-brand-to hover:from-primary/90 hover:to-brand-to/90 transition-all duration-200"
                 onClick={sendMessage}
                 disabled={!inputValue.trim() || isLoading}
+                aria-label={t('chat.send')}
               >
                 {isLoading ? (
                   <Loader2 className="w-4 h-4 animate-spin" />
@@ -539,19 +557,20 @@ export default function AIChatbox() {
       <button
         onClick={() => setIsOpen(!isOpen)}
         className={cn(
-          'fixed bottom-6 right-6 z-50 w-14 h-14 rounded-full shadow-lg transition-all duration-300 ease-out',
-          'bg-linear-to-r from-primary to-purple-500 hover:from-primary/90 hover:to-purple-500/90',
+          'fixed bottom-20 right-4 md:bottom-6 md:right-6 z-50 w-14 h-14 rounded-full shadow-lg transition-all duration-300 ease-out',
+          'bg-linear-to-r from-primary to-brand-to hover:from-primary/90 hover:to-brand-to/90',
           'flex items-center justify-center',
           'hover:scale-105 hover:shadow-xl hover:shadow-primary/25',
           'focus:outline-none focus:ring-2 focus:ring-primary/50 focus:ring-offset-2 focus:ring-offset-background',
           isOpen && 'rotate-90',
         )}
-        aria-label={isOpen ? 'Close chat' : 'Open chat'}
+        aria-label={isOpen ? t('chat.close') : t('chat.open')}
+        aria-expanded={isOpen}
       >
         {isOpen ? (
-          <X className="w-6 h-6 text-white transition-transform duration-300" />
+          <X className="w-6 h-6 text-primary-foreground transition-transform duration-300" />
         ) : (
-          <MessageCircle className="w-6 h-6 text-white transition-transform duration-300" />
+          <MessageCircle className="w-6 h-6 text-primary-foreground transition-transform duration-300" />
         )}
       </button>
     </>

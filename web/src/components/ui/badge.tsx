@@ -8,7 +8,8 @@ interface BadgeProps extends React.HTMLAttributes<HTMLDivElement> {
     | 'destructive'
     | 'outline'
     | 'success'
-    | 'warning';
+    | 'warning'
+    | 'info';
 }
 
 const Badge = React.forwardRef<HTMLDivElement, BadgeProps>(
@@ -16,10 +17,11 @@ const Badge = React.forwardRef<HTMLDivElement, BadgeProps>(
     const variants = {
       default: 'bg-primary/10 text-primary border-primary/20',
       secondary: 'bg-secondary text-secondary-foreground border-secondary',
-      destructive: 'bg-red-500/10 text-red-500 border-red-500/20',
+      destructive: 'bg-destructive/10 text-destructive border-destructive/25',
       outline: 'text-foreground border-border',
-      success: 'bg-emerald-500/10 text-emerald-500 border-emerald-500/20',
-      warning: 'bg-amber-500/10 text-amber-500 border-amber-500/20',
+      success: 'bg-success/10 text-success border-success/25',
+      warning: 'bg-warning/10 text-warning border-warning/25',
+      info: 'bg-info/10 text-info border-info/25',
     };
 
     return (

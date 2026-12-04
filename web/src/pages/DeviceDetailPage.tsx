@@ -65,15 +65,15 @@ const ALL_TABS: TabSpec[] = [
         metric: 'temperature',
         label: 'Temperature',
         unit: '°C',
-        color: '#f59e0b',
+        color: 'var(--chart-4)',
       },
-      { metric: 'humidity', label: 'Humidity', unit: '%', color: '#22d3ee' },
-      { metric: 'pressure', label: 'Pressure', unit: 'hPa', color: '#3b82f6' },
+      { metric: 'humidity', label: 'Humidity', unit: '%', color: 'var(--chart-2)' },
+      { metric: 'pressure', label: 'Pressure', unit: 'hPa', color: 'var(--chart-6)' },
       {
         metric: 'illuminance',
         label: 'Illuminance',
         unit: 'lx',
-        color: '#fbbf24',
+        color: 'var(--chart-4)',
       },
     ],
   },
@@ -82,10 +82,10 @@ const ALL_TABS: TabSpec[] = [
     label: 'Energy',
     icon: Zap,
     metrics: [
-      { metric: 'power', label: 'Power', unit: 'W', color: '#22d3ee' },
-      { metric: 'energy', label: 'Energy', unit: 'kWh', color: '#8b5cf6' },
-      { metric: 'voltage', label: 'Voltage', unit: 'V', color: '#10b981' },
-      { metric: 'current', label: 'Current', unit: 'A', color: '#f59e0b' },
+      { metric: 'power', label: 'Power', unit: 'W', color: 'var(--chart-2)' },
+      { metric: 'energy', label: 'Energy', unit: 'kWh', color: 'var(--chart-1)' },
+      { metric: 'voltage', label: 'Voltage', unit: 'V', color: 'var(--chart-3)' },
+      { metric: 'current', label: 'Current', unit: 'A', color: 'var(--chart-4)' },
     ],
   },
   {
@@ -93,12 +93,12 @@ const ALL_TABS: TabSpec[] = [
     label: 'Activity',
     icon: ShieldAlert,
     metrics: [
-      { metric: 'contact_open', label: 'Contact opens', color: '#f59e0b' },
-      { metric: 'occupancy', label: 'Occupancy', color: '#10b981' },
-      { metric: 'presence', label: 'Presence', color: '#22d3ee' },
-      { metric: 'motion', label: 'Motion', color: '#a855f7' },
-      { metric: 'vibration', label: 'Vibration', color: '#ef4444' },
-      { metric: 'action', label: 'Button presses', color: '#3b82f6' },
+      { metric: 'contact_open', label: 'Contact opens', color: 'var(--chart-4)' },
+      { metric: 'occupancy', label: 'Occupancy', color: 'var(--chart-3)' },
+      { metric: 'presence', label: 'Presence', color: 'var(--chart-2)' },
+      { metric: 'motion', label: 'Motion', color: 'var(--chart-1)' },
+      { metric: 'vibration', label: 'Vibration', color: 'var(--chart-5)' },
+      { metric: 'action', label: 'Button presses', color: 'var(--chart-6)' },
     ],
   },
   {
@@ -106,10 +106,10 @@ const ALL_TABS: TabSpec[] = [
     label: 'Air quality',
     icon: Wind,
     metrics: [
-      { metric: 'co2', label: 'CO₂', unit: 'ppm', color: '#22d3ee' },
-      { metric: 'voc', label: 'VOC', unit: 'ppb', color: '#10b981' },
-      { metric: 'pm25', label: 'PM2.5', unit: 'µg/m³', color: '#f59e0b' },
-      { metric: 'pm10', label: 'PM10', unit: 'µg/m³', color: '#ef4444' },
+      { metric: 'co2', label: 'CO₂', unit: 'ppm', color: 'var(--chart-2)' },
+      { metric: 'voc', label: 'VOC', unit: 'ppb', color: 'var(--chart-3)' },
+      { metric: 'pm25', label: 'PM2.5', unit: 'µg/m³', color: 'var(--chart-4)' },
+      { metric: 'pm10', label: 'PM10', unit: 'µg/m³', color: 'var(--chart-5)' },
     ],
   },
   {
@@ -117,22 +117,22 @@ const ALL_TABS: TabSpec[] = [
     label: 'Health',
     icon: Activity,
     metrics: [
-      { metric: 'battery', label: 'Battery', unit: '%', color: '#10b981' },
-      { metric: 'lqi', label: 'Link Quality', color: '#3b82f6' },
+      { metric: 'battery', label: 'Battery', unit: '%', color: 'var(--chart-3)' },
+      { metric: 'lqi', label: 'Link Quality', color: 'var(--chart-6)' },
     ],
   },
 ];
 
 /** Series colors for the dynamic Measurements charts. */
 const MEASUREMENT_COLORS = [
-  '#22d3ee',
-  '#f59e0b',
-  '#10b981',
-  '#a855f7',
-  '#ef4444',
-  '#3b82f6',
-  '#eab308',
-  '#14b8a6',
+  'var(--chart-2)',
+  'var(--chart-4)',
+  'var(--chart-3)',
+  'var(--chart-1)',
+  'var(--chart-5)',
+  'var(--chart-6)',
+  'var(--chart-7)',
+  'var(--chart-8)',
 ];
 
 const PROPERTY_FOR_METRIC: Record<ReportMetric, string> = {
@@ -169,7 +169,7 @@ const NUMERIC_TEXT = /^-?\d+(\.\d+)?$/;
 /** Badge tint for a logbook state value (ON/true green, OFF/false muted). */
 function stateBadgeClass(value: string): string {
   const v = value.toLowerCase();
-  if (v === 'on' || v === 'true') return 'bg-emerald-500/15 text-emerald-500';
+  if (v === 'on' || v === 'true') return 'bg-success/15 text-success';
   if (v === 'off' || v === 'false') return 'bg-muted text-muted-foreground';
   return 'bg-primary/10 text-primary';
 }
@@ -464,18 +464,18 @@ export default function DeviceDetailPage() {
         <KPICard
           label="Battery"
           value={battery == null ? '—' : `${battery}%`}
-          accentColor={battery != null && battery < 20 ? '#f59e0b' : '#10b981'}
+          accentColor={battery != null && battery < 20 ? 'var(--warning)' : 'var(--success)'}
           icon={<Battery className="w-4 h-4" />}
         />
         <KPICard
           label="Link quality"
           value={lqi == null ? '—' : String(lqi)}
-          accentColor={lqi != null && lqi < 40 ? '#ef4444' : '#3b82f6'}
+          accentColor={lqi != null && lqi < 40 ? 'var(--destructive)' : 'var(--chart-6)'}
         />
         <KPICard
           label="Samples in range"
           value={String(aggregate?.sample_count ?? 0)}
-          accentColor="#8b5cf6"
+          accentColor="var(--chart-1)"
         />
         <KPICard
           label="Energy in range"
@@ -484,7 +484,7 @@ export default function DeviceDetailPage() {
               ? formatWithUnit(aggregate.energy_kwh, 'kWh', 2)
               : '—'
           }
-          accentColor="#f59e0b"
+          accentColor="var(--chart-4)"
         />
       </div>
 

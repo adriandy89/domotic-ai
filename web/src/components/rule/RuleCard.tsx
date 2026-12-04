@@ -102,7 +102,7 @@ export default function RuleCard({
       <Card
         className={cn(
           'bg-card/50 hover:bg-card/70 transition-all duration-300 border-border/50 hover:border-primary/30 group relative h-full flex flex-col',
-          rule.active && 'border-emerald-500/30 hover:border-emerald-500/50',
+          rule.active && 'border-success/30 hover:border-success/50',
         )}
       >
         <CardHeader className="p-4 pb-2">
@@ -116,7 +116,7 @@ export default function RuleCard({
                   {rule.type.toLowerCase()}
                 </div>
                 {isCare && (
-                  <div className="flex items-center gap-1 text-xs bg-rose-500/10 text-rose-600 dark:text-rose-400 rounded px-2 py-1">
+                  <div className="flex items-center gap-1 text-xs bg-destructive/10 text-destructive rounded px-2 py-1">
                     <HeartPulse className="w-3 h-3" />
                     {t('rules.care.badge')}
                   </div>
@@ -158,7 +158,7 @@ export default function RuleCard({
                       setShowDeleteDialog(true);
                       setShowActions(false);
                     }}
-                    className="flex items-center gap-2 w-full px-3 py-2 text-sm text-red-500 hover:bg-red-500/10 rounded-md transition-colors"
+                    className="flex items-center gap-2 w-full px-3 py-2 text-sm text-destructive hover:bg-destructive/10 rounded-md transition-colors"
                   >
                     <Trash2 className="h-4 w-4" />
                     {t('common.delete')}
@@ -174,7 +174,7 @@ export default function RuleCard({
             {/* Stats */}
             <div className="flex-1 flex items-center gap-3 flex-wrap">
               <div className="flex items-center gap-1.5 text-sm">
-                <GitBranch className="w-4 h-4 text-amber-500" />
+                <GitBranch className="w-4 h-4 text-warning" />
                 <span className="text-muted-foreground">
                   {rule._count.conditions}
                 </span>
@@ -183,7 +183,7 @@ export default function RuleCard({
                 </span>
               </div>
               <div className="flex items-center gap-1.5 text-sm">
-                <Zap className="w-4 h-4 text-blue-500" />
+                <Zap className="w-4 h-4 text-info" />
                 <span className="text-muted-foreground">
                   {rule._count.results}
                 </span>
@@ -196,7 +196,7 @@ export default function RuleCard({
                   className="flex items-center gap-1.5 text-sm"
                   title={windowDaysLabel || t('rules.form.window.everyDay')}
                 >
-                  <CalendarClock className="w-4 h-4 text-violet-500" />
+                  <CalendarClock className="w-4 h-4 text-chart-1" />
                   <span className="text-xs text-muted-foreground">
                     {windowDaysLabel
                       ? `${windowDaysLabel} · ${windowTime}`
@@ -211,7 +211,7 @@ export default function RuleCard({
               className={cn(
                 'w-14 h-14 rounded-full flex flex-col items-center justify-center cursor-pointer transition-all duration-300',
                 rule.active
-                  ? 'bg-linear-to-b from-emerald-400 to-emerald-600 shadow-[0_0_20px_rgba(52,211,153,0.4)] hover:shadow-[0_0_25px_rgba(52,211,153,0.6)]'
+                  ? 'bg-linear-to-b from-success/80 to-success shadow-[0_0_20px_color-mix(in_oklab,var(--success)_40%,transparent)] hover:shadow-[0_0_25px_color-mix(in_oklab,var(--success)_60%,transparent)]'
                   : 'bg-linear-to-b from-muted to-muted-foreground/50 opacity-60 hover:opacity-80',
                 isToggling && 'opacity-50 scale-95',
               )}
@@ -219,13 +219,18 @@ export default function RuleCard({
               disabled={isToggling}
               variant="ghost"
             >
-              <div className="flex flex-col items-center gap-0.5">
-                {rule.active ? (
-                  <Power className="w-5 h-5 text-white" />
-                ) : (
-                  <PowerOff className="w-5 h-5 text-white" />
+              <div
+                className={cn(
+                  'flex flex-col items-center gap-0.5',
+                  rule.active ? 'text-success-foreground' : 'text-foreground',
                 )}
-                <span className="text-[10px] text-white font-medium">
+              >
+                {rule.active ? (
+                  <Power className="w-5 h-5" />
+                ) : (
+                  <PowerOff className="w-5 h-5" />
+                )}
+                <span className="text-[10px] font-medium">
                   {rule.active ? 'ON' : 'OFF'}
                 </span>
               </div>
