@@ -74,6 +74,21 @@ describe('MastraAgentFactory.dispose', () => {
   });
 });
 
+describe('MastraAgentFactory: the home agent', () => {
+  beforeEach(() => {
+    (Agent as unknown as jest.Mock).mockClear();
+  });
+
+  it('can find the rooms of the 3D layout, and is told how to use them', async () => {
+    const factory = new MastraAgentFactory(configService as never);
+    await factory.createMastra('org1', AI as never);
+    const home = agentArgs().find((a) => a.id === 'org-org1-agent');
+    expect(home!.tools).toHaveProperty('roomsTool');
+    expect(home!.instructions).toMatch(/get-rooms/);
+    expect(home!.instructions).toMatch(/lock/i);
+  });
+});
+
 describe('MastraAgentFactory: the design assistant', () => {
   beforeEach(() => {
     (Agent as unknown as jest.Mock).mockClear();

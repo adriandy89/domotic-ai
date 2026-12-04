@@ -7,5 +7,6 @@ export * from './sensor-data.tool';
 export * from './weather.tool';
 export * from './home-overview.tool';
 export * from './list-homes.tool';
+export * from './rooms.tool';
 export * from './schedules.tool';
 export * from './rules.tool';
