@@ -1,4 +1,5 @@
 import { DbService } from '@app/db';
+import { ACCOUNT_STATE_SELECT, isAccountUsable } from '@app/models';
 import { Injectable } from '@nestjs/common';
 import * as crypto from 'crypto';
 import type { Role } from 'generated/prisma/enums';
@@ -27,12 +28,17 @@ export class AlexaTokenService {
             id: true,
             role: true,
             organization_id: true,
-            is_active: true,
+            ...ACCOUNT_STATE_SELECT,
           },
         },
       },
     });
-    if (!row || row.expires_at.getTime() < Date.now() || !row.user.is_active) {
+    // Same rule as signing in: active user, active organization, not expired.
+    if (
+      !row ||
+      row.expires_at.getTime() < Date.now() ||
+      !isAccountUsable(row.user)
+    ) {
       return null;
     }
     // Disabling (or deleting) the org's client must cut access immediately,

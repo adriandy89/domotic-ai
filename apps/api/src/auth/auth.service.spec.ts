@@ -118,6 +118,22 @@ describe('AuthService.validateOAuthUser', () => {
     expect(accounts.create).not.toHaveBeenCalled();
   });
 
+  it('lets a single-tenant Microsoft identity claim an invited user', async () => {
+    const { service, accounts } = makeService({
+      byEmail: loginRow({ oauth_accounts: [] }),
+    });
+    await expect(
+      service.validateOAuthUser(
+        google({ provider: 'microsoft', providerId: 'm-1' }),
+      ),
+    ).resolves.toEqual(sessionFields);
+    expect(accounts.create).toHaveBeenCalledWith(
+      'microsoft',
+      expect.objectContaining({ providerId: 'm-1' }),
+      'u1',
+    );
+  });
+
   it('never links by an unverified email', async () => {
     const { service, accounts } = makeService({ byEmail: loginRow() });
     const result = await rejection(
@@ -186,5 +202,22 @@ describe('AuthService.sessionAccess', () => {
     jest.advanceTimersByTime(16_000);
     await service.sessionAccess('u1');
     expect(db.user.findUnique).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('AuthService sign-in after re-enabling', () => {
+  it('drops a cached "no access" when the user signs in again', async () => {
+    const { service, db } = makeService({
+      byId: loginRow({ is_active: false }),
+      linked: { user: sessionFields },
+    });
+    await expect(service.sessionAccess('u1')).resolves.toBeNull();
+
+    // Re-enabled by an admin, then signs in within the cache window.
+    db.user.findUnique.mockImplementation(() => Promise.resolve(loginRow()));
+    await service.validateOAuthUser(google());
+    await expect(service.sessionAccess('u1')).resolves.toMatchObject({
+      role: 'MANAGER',
+    });
   });
 });

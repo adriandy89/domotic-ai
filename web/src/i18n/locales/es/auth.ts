@@ -18,7 +18,7 @@ export const auth: AuthNS = {
     emailUnverified:
       'Tu proveedor no ha verificado este email, así que no puede abrir una cuenta que ya existe. Verifícalo con el proveedor o entra con el que usaste antes.',
     accountExists:
-      'Ya existe una cuenta con este email. Entra con el proveedor que usaste antes.',
+      'Ya existe una cuenta con este email. Entra con el proveedor que usaste antes; si te invitaron, usa Google o GitHub con este email.',
     failed: 'No se pudo iniciar sesión. Inténtalo de nuevo.',
   },
 };

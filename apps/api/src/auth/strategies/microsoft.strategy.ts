@@ -4,9 +4,12 @@ import { Strategy } from 'passport-microsoft';
 import { ConfigService } from '@nestjs/config';
 import { AuthService } from '../auth.service';
 import { SessionUser } from '@app/models';
+import { microsoftEmailTrusted } from '../login-policy';
 
 @Injectable()
 export class MicrosoftStrategy extends PassportStrategy(Strategy, 'microsoft') {
+  private readonly emailTrusted: boolean;
+
   constructor(
     private configService: ConfigService,
     private authService: AuthService,
@@ -21,6 +24,9 @@ export class MicrosoftStrategy extends PassportStrategy(Strategy, 'microsoft') {
       state: true,
       pkce: true,
     });
+    this.emailTrusted = microsoftEmailTrusted(
+      configService.get<string>('MICROSOFT_TENANT_ID'),
+    );
   }
 
   async validate(
@@ -36,9 +42,10 @@ export class MicrosoftStrategy extends PassportStrategy(Strategy, 'microsoft') {
         provider: 'microsoft',
         providerId: id,
         email: emails?.[0]?.value || profile.userPrincipalName,
-        // `mail` is set by each tenant's admin, unverified (nOAuth): it
-        // never links to an existing account.
-        emailVerified: false,
+        // `mail` is set by each tenant's admin (nOAuth): trusted only when
+        // sign-in is limited to one tenant, and then it only claims an
+        // invited user (canLinkByEmail).
+        emailVerified: this.emailTrusted,
         firstName: name?.givenName || displayName || '',
         lastName: name?.familyName || '',
         picture: profile.photos?.[0]?.value,

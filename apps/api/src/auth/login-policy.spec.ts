@@ -1,4 +1,8 @@
-import { canLinkByEmail, loginBlockedReason } from './login-policy';
+import {
+  canLinkByEmail,
+  loginBlockedReason,
+  microsoftEmailTrusted,
+} from './login-policy';
 
 const NOW = new Date('2026-12-04T12:00:00Z');
 
@@ -66,9 +70,25 @@ describe('canLinkByEmail', () => {
     ).toBe('email_unverified');
   });
 
-  it('never links a Microsoft identity by email (its mail is tenant-controlled)', () => {
+  it('never links a Microsoft identity by an untrusted email (multi-tenant, nOAuth)', () => {
+    expect(
+      canLinkByEmail({ provider: 'microsoft', emailVerified: false }, []),
+    ).toBe('account_exists');
+  });
+
+  it('lets a trusted (single-tenant) Microsoft email claim only an invited user', () => {
     expect(
       canLinkByEmail({ provider: 'microsoft', emailVerified: true }, []),
+    ).toBeNull();
+    expect(
+      canLinkByEmail({ provider: 'microsoft', emailVerified: true }, [
+        'google',
+      ]),
+    ).toBe('account_exists');
+    expect(
+      canLinkByEmail({ provider: 'microsoft', emailVerified: true }, [
+        'microsoft',
+      ]),
     ).toBe('account_exists');
   });
 
@@ -80,4 +100,20 @@ describe('canLinkByEmail', () => {
       ]),
     ).toBe('account_exists');
   });
+});
+
+describe('microsoftEmailTrusted', () => {
+  it.each(['common', 'organizations', 'consumers', 'Common', '', undefined])(
+    'does not trust the mail of a multi-tenant sign-in (%p)',
+    (tenant) => {
+      expect(microsoftEmailTrusted(tenant)).toBe(false);
+    },
+  );
+
+  it.each(['contoso.onmicrosoft.com', '72f988bf-86f1-41af-91ab-2d7cd011db47'])(
+    'trusts the mail when sign-in is limited to one tenant (%s)',
+    (tenant) => {
+      expect(microsoftEmailTrusted(tenant)).toBe(true);
+    },
+  );
 });

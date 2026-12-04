@@ -17,7 +17,7 @@ export const auth = {
     emailUnverified:
       'Your provider has not verified this email address, so it cannot open an existing account. Verify it with the provider, or sign in with the one you used before.',
     accountExists:
-      'An account with this email already exists. Sign in with the provider you used before.',
+      'An account with this email already exists. Sign in with the provider you used before; if you were invited, use Google or GitHub with this email.',
     failed: 'Sign-in failed. Please try again.',
   },
 };

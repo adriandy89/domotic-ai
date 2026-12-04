@@ -188,6 +188,9 @@ export class AuthService {
     if (!user) throw new LoginRejectedError('inactive');
     const refused = loginBlockedReason(user);
     if (refused) throw new LoginRejectedError(refused);
+    // A fresh sign-in must not meet a cached "no access" from before (e.g.
+    // the user was just re-enabled).
+    this.accessCache.delete(user.id);
     return toSessionUser(user);
   }
 }

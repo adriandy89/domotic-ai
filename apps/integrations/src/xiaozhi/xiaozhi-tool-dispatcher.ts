@@ -1,5 +1,10 @@
 import * as toolsLib from '@app/ai-tools';
 import { DbService } from '@app/db';
+import {
+  ACCOUNT_STATE_SELECT,
+  type AccountState,
+  isAccountUsable,
+} from '@app/models';
 import { NatsClientService } from '@app/nats-client';
 import { RequestContext } from '@mastra/core/request-context';
 import { Injectable, Logger } from '@nestjs/common';
@@ -147,18 +152,26 @@ export class XiaozhiToolDispatcher {
 
     // The connection keeps the owner as of connect time: check on every call
     // that they may still act, and use their current role.
-    const current = await this.db.user.findUnique({
-      where: { id: owner.id },
-      select: {
-        is_active: true,
-        role: true,
-        organization_id: true,
-        organization: { select: { is_active: true } },
-      },
-    });
+    let current:
+      (AccountState & { role: Role; organization_id: string }) | null;
+    try {
+      current = await this.db.user.findUnique({
+        where: { id: owner.id },
+        select: {
+          ...ACCOUNT_STATE_SELECT,
+          role: true,
+          organization_id: true,
+        },
+      });
+    } catch (err) {
+      // Always answer the JSON-RPC call, or xiaozhi waits for its timeout.
+      const message = err instanceof Error ? err.message : 'owner check failed';
+      this.logger.warn(`tool ${tool.id} owner check failed: ${message}`);
+      return errResp(req.id ?? null, RPC_ERROR.INTERNAL, 'Internal error');
+    }
     if (
-      !current?.is_active ||
-      !current.organization?.is_active ||
+      !current ||
+      !isAccountUsable(current) ||
       current.organization_id !== owner.organization_id
     ) {
       this.logger.warn(`tool ${tool.id} refused: owner ${owner.id} disabled`);

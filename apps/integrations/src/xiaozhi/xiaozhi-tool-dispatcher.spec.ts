@@ -92,4 +92,14 @@ describe('XiaozhiToolDispatcher owner check', () => {
     expect(res).toHaveProperty('error');
     expect(execute).not.toHaveBeenCalled();
   });
+
+  it('answers with an error when the owner check fails', async () => {
+    const db = {
+      user: { findUnique: jest.fn().mockRejectedValue(new Error('db down')) },
+    };
+    const dispatcher = new XiaozhiToolDispatcher(db as any, {} as any);
+    const res = await dispatcher.handleToolsCall(call, owner);
+    expect(res).toHaveProperty('error');
+    expect(execute).not.toHaveBeenCalled();
+  });
 });

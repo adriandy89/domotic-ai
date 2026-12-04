@@ -106,6 +106,7 @@ describe('MastraService account state', () => {
   it.each([
     ['a disabled user', { is_active: false }],
     ['an inactive organization', { organization: { is_active: false } }],
+    ['an expired user', { expiration_time: new Date('2000-01-01') }],
   ])('does not run the agent for %s', async (_, over) => {
     const { svc, factory, generate, db } = setup();
     const row = await db.user.findUnique();
