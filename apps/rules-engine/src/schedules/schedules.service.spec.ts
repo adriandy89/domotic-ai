@@ -43,6 +43,7 @@ describe('SchedulesService.executeSchedule', () => {
   it('runs for an active member of the home', async () => {
     const { service, nats } = makeService({
       is_active: true,
+      role: 'MANAGER',
       expiration_time: null,
       organization: { is_active: true },
       homes: [{ home_id: 'h1' }],
@@ -56,6 +57,7 @@ describe('SchedulesService.executeSchedule', () => {
       'disabled',
       {
         is_active: false,
+        role: 'MANAGER',
         expiration_time: null,
         organization: { is_active: true },
         homes: [{ home_id: 'h1' }],
@@ -65,9 +67,20 @@ describe('SchedulesService.executeSchedule', () => {
       'removed from the home',
       {
         is_active: true,
+        role: 'MANAGER',
         expiration_time: null,
         organization: { is_active: true },
         homes: [],
+      },
+    ],
+    [
+      'demoted to USER',
+      {
+        is_active: true,
+        role: 'USER',
+        expiration_time: null,
+        organization: { is_active: true },
+        homes: [{ home_id: 'h1' }],
       },
     ],
   ])('does nothing when its author was %s', async (_, user) => {

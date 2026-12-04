@@ -7,6 +7,7 @@
  * window is persisted correctly.
  */
 jest.mock('@app/models', () => ({
+  ...jest.requireActual<object>('@app/models'),
   getAdapter: () => ({
     getReadableAttributes: () => [
       { property: 'occupancy' },

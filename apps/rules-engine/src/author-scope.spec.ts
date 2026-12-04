@@ -1,6 +1,7 @@
 import { authorMayRun } from './author-scope';
 
 const member = {
+  role: 'MANAGER',
   is_active: true,
   expiration_time: null,
   organization: { is_active: true },
@@ -8,8 +9,9 @@ const member = {
 };
 
 describe('authorMayRun', () => {
-  it('runs for an active member of the home', () => {
+  it('runs for an active MANAGER or ADMIN member of the home', () => {
     expect(authorMayRun('h1', member)).toBe(true);
+    expect(authorMayRun('h1', { ...member, role: 'ADMIN' })).toBe(true);
   });
 
   it.each([
@@ -29,6 +31,9 @@ describe('authorMayRun', () => {
       'h1',
       { ...member, homes: [{ home_id: 'h2' }] },
     ],
+    ['an author demoted to USER', 'h1', { ...member, role: 'USER' }],
+    ['an author demoted to GUEST', 'h1', { ...member, role: 'GUEST' }],
+    ['an author without a role', 'h1', { ...member, role: undefined }],
     ['no author', 'h1', null],
     ['no home', null, member],
   ])('stops for %s', (_, home, author) => {

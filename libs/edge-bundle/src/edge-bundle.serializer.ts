@@ -24,11 +24,13 @@ export async function serializeEdgeBundle(
   db: DbService,
   homeUniqueId: string,
 ): Promise<EdgeBundle | null> {
-  // Automations act as their author: only those of an active member of the
-  // home go offline (as the central engine, rules-engine author-scope). An
-  // expiry later than now is not seen offline until the next bundle.
+  // Automations act as their author: only those of an active MANAGER/ADMIN
+  // member of the home go offline (as the central engine, rules-engine
+  // author-scope). An expiry later than now is not seen offline until the
+  // next bundle.
   const authorScope = {
     is_active: true,
+    role: { in: ['MANAGER' as const, 'ADMIN' as const] },
     organization: { is_active: true },
     OR: [{ expiration_time: null }, { expiration_time: { gt: new Date() } }],
     homes: { some: { home: { unique_id: homeUniqueId } } },

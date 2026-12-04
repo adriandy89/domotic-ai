@@ -139,6 +139,18 @@ describe('UserService edge bundle on access changes', () => {
     expect(republished(nats)).toHaveLength(1);
   });
 
+  it('republishes the homes of a demoted user (their automations pause)', async () => {
+    const { service, nats } = makeService();
+    await service.update('u2', { role: 'USER' } as any, admin);
+    expect(republished(nats)).toHaveLength(1);
+  });
+
+  it('does not republish when the role sent is the current one', async () => {
+    const { service, nats } = makeService();
+    await service.update('u2', { role: 'MANAGER' } as any, admin);
+    expect(republished(nats)).toHaveLength(0);
+  });
+
   it('republishes the homes of a deleted user (their automations are gone)', async () => {
     const { service, nats } = makeService();
     await service.delete('u2', admin);

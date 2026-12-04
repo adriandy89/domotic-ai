@@ -292,9 +292,12 @@ export class UserService {
       //     }
       //   });
       // }
+      // The offline bundle only carries automations of active MANAGER/ADMIN
+      // members: a change to either refreshes it.
       if (
-        userDTO.is_active !== undefined &&
-        userDTO.is_active !== previous.is_active
+        (userDTO.is_active !== undefined &&
+          userDTO.is_active !== previous.is_active) ||
+        (userDTO.role !== undefined && userDTO.role !== previous.role)
       ) {
         await this.republishEdgeBundles({
           organization_id,

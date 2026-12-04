@@ -84,6 +84,7 @@ function inactiveRule(overrides: Record<string, any> = {}) {
       email: 'owner@example.com',
       language: 'es',
       is_active: true,
+      role: 'MANAGER',
       expiration_time: null,
       organization: { is_active: true },
       homes: [{ home_id: 'h1' }],

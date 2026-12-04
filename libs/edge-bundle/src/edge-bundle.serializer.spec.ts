@@ -128,6 +128,7 @@ describe('serializeEdgeBundle', () => {
       run_offline: true,
       user: {
         is_active: true,
+        role: { in: ['MANAGER', 'ADMIN'] },
         organization: { is_active: true },
         OR: [{ expiration_time: null }, { expiration_time: { gt: expect.any(Date) } }],
         homes: { some: { home: { unique_id: 'home-1' } } },
