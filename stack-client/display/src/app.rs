@@ -1,0 +1,918 @@
+//! The display app (cloud mode): three network threads (live stream,
+//! snapshot and image, commands) feed one UI loop through a channel. The
+//! UI draws only when something changed, turns the screen off when told
+//! or idle, and starts from the cache so it draws at once, even offline.
+
+use crate::api::{Api, ApiError, SnapshotFetch};
+use crate::cache::Cache;
+use crate::command;
+use crate::config::Config;
+use crate::contract::{CommandRequest, CommandResponse, Snapshot, StreamEvent};
+use crate::debug::Hooks;
+use crate::i18n::I18n;
+use crate::kms::{OffMethod, Screen};
+use crate::model::{Applied, HomeState, PENDING_FOR};
+use crate::power::{Outcome, Power};
+use crate::scene3d::Renderer;
+use crate::touch::{self, Orientation, Touch};
+use crate::ui::plan::PlanImage;
+use crate::ui::theme::Theme;
+use crate::ui::{self, Conn, Effect, Frame, View};
+use anyhow::{Context, Result};
+use egui::{Pos2, Rect, ViewportId, pos2, vec2};
+use glow::HasContext;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
+use std::time::{Duration, Instant};
+
+/// Snapshot revalidation (ETag): device and home changes the stream does not announce.
+const REFETCH_EVERY: Duration = Duration::from_secs(5 * 60);
+/// While there is no home to draw, the snapshot is tried more often.
+const SNAPSHOT_RETRY: Duration = Duration::from_secs(15);
+const IMAGE_RETRY_FIRST: Duration = Duration::from_secs(30);
+const IMAGE_RETRY_MAX: Duration = Duration::from_secs(10 * 60);
+const BACKOFF_MAX: Duration = Duration::from_secs(30);
+const IMAGE_MAX_SIDE: u32 = 2048;
+/// A small file can claim huge dimensions (a 439 KB PNG of 20000×20000
+/// decodes to 400 MB): such images are refused from their header.
+const IMAGE_MAX_DIM: u32 = 8192;
+const IMAGE_MAX_ALLOC: u64 = 96 << 20;
+
+enum Msg {
+    Touch(Touch),
+    /// Already cached by the fetch thread.
+    Snapshot(Box<Snapshot>),
+    SnapshotSame,
+    FetchFailed(String),
+    Image(String, egui::ColorImage),
+    /// The plan image could not be had: try again later.
+    ImageFailed(String),
+    StreamOpen,
+    StreamClosed(String),
+    Event(StreamEvent),
+    CommandDone {
+        device_id: String,
+        request_id: String,
+        result: Result<CommandResponse, String>,
+    },
+    Unlinked,
+}
+
+enum Fetch {
+    Snapshot(Option<String>),
+    Image {
+        url: String,
+        cached: Option<Vec<u8>>,
+    },
+}
+
+pub fn log(msg: impl AsRef<str>) {
+    eprintln!("display: {}", msg.as_ref());
+}
+
+fn stream_thread(api: Arc<Api>, tx: Sender<Msg>) {
+    let mut backoff = Duration::from_secs(1);
+    loop {
+        let mut opened: Option<Instant> = None;
+        let result = api.stream(
+            || {
+                opened = Some(Instant::now());
+                let _ = tx.send(Msg::StreamOpen);
+            },
+            |event| {
+                let _ = tx.send(Msg::Event(event));
+            },
+        );
+        if opened.is_some_and(|t| t.elapsed() > Duration::from_secs(60)) {
+            backoff = Duration::from_secs(1);
+        }
+        let msg = match result {
+            Err(ApiError::Unauthorized) => {
+                // Revoked: say so, then check now and then (it may be re-enabled).
+                if tx.send(Msg::Unlinked).is_err() {
+                    return;
+                }
+                std::thread::sleep(REFETCH_EVERY);
+                continue;
+            }
+            Err(e) => Msg::StreamClosed(e.to_string()),
+            Ok(()) => Msg::StreamClosed("closed by the server".into()),
+        };
+        if tx.send(msg).is_err() {
+            return;
+        }
+        std::thread::sleep(backoff);
+        backoff = (backoff * 2).min(BACKOFF_MAX);
+    }
+}
+
+fn decode(bytes: &[u8]) -> Result<egui::ColorImage> {
+    let mut reader = image::ImageReader::new(std::io::Cursor::new(bytes))
+        .with_guessed_format()
+        .context("plan image")?;
+    let mut limits = image::Limits::default();
+    limits.max_image_width = Some(IMAGE_MAX_DIM);
+    limits.max_image_height = Some(IMAGE_MAX_DIM);
+    limits.max_alloc = Some(IMAGE_MAX_ALLOC);
+    reader.limits(limits);
+    let img = reader.decode().context("plan image")?;
+    // `thumbnail`: integer sampling, no full-size float buffer as `resize` has.
+    let img = if img.width().max(img.height()) > IMAGE_MAX_SIDE {
+        img.thumbnail(IMAGE_MAX_SIDE, IMAGE_MAX_SIDE)
+    } else {
+        img
+    };
+    let rgba = img.to_rgba8();
+    Ok(egui::ColorImage::from_rgba_unmultiplied(
+        [rgba.width() as usize, rgba.height() as usize],
+        rgba.as_raw(),
+    ))
+}
+
+/// `unlinked`: set by the UI on a 401, so an image download still in flight
+/// (it carries no token) does not write the wiped cache again.
+fn fetch_thread(
+    api: Arc<Api>,
+    jobs: Receiver<Fetch>,
+    tx: Sender<Msg>,
+    cache: Cache,
+    unlinked: Arc<AtomicBool>,
+) {
+    for job in jobs {
+        let msg = match job {
+            Fetch::Snapshot(etag) => match api.snapshot(etag.as_deref()) {
+                Ok(SnapshotFetch::New { snapshot, raw }) => {
+                    // Here, not on the UI thread: up to 4 MB with an fsync.
+                    if let Err(e) = cache.save_snapshot(&raw) {
+                        log(format!("cannot cache the snapshot: {e}"));
+                    }
+                    Msg::Snapshot(snapshot)
+                }
+                Ok(SnapshotFetch::NotModified) => Msg::SnapshotSame,
+                Err(ApiError::Unauthorized) => Msg::Unlinked,
+                Err(e) => Msg::FetchFailed(e.to_string()),
+            },
+            Fetch::Image { url, cached } => {
+                let from_cache = cached.is_some();
+                let bytes = match cached {
+                    Some(b) => Ok(b),
+                    None => api.image(&url).map_err(|e| anyhow::anyhow!("{e}")),
+                };
+                match bytes.and_then(|b| decode(&b).map(|img| (b, img))) {
+                    Ok((bytes, img)) => {
+                        // Cached only once it decodes: a bad file must not
+                        // come back at every start.
+                        if !from_cache
+                            && !unlinked.load(Ordering::SeqCst)
+                            && let Err(e) = cache.save_image(&url, &bytes)
+                        {
+                            log(format!("cannot cache the plan image: {e}"));
+                        }
+                        Msg::Image(url, img)
+                    }
+                    Err(e) => {
+                        log(format!("plan image: {e:#}"));
+                        if from_cache {
+                            cache.forget_image();
+                        }
+                        Msg::ImageFailed(url)
+                    }
+                }
+            }
+        };
+        if tx.send(msg).is_err() {
+            return;
+        }
+    }
+}
+
+/// Commands one at a time, each with when it was asked: one that waited
+/// longer than the screen shows it as on its way is dropped, never sent late.
+fn command_thread(api: Arc<Api>, jobs: Receiver<(CommandRequest, Instant)>, tx: Sender<Msg>) {
+    for (req, asked) in jobs {
+        let result = if asked.elapsed() >= PENDING_FOR {
+            Err("EXPIRED".to_string())
+        } else {
+            match api.command(&req) {
+                Err(ApiError::Unauthorized) => {
+                    if tx.send(Msg::Unlinked).is_err() {
+                        return;
+                    }
+                    continue;
+                }
+                Ok(answer) => Ok(answer),
+                Err(ApiError::Network(_)) => Err("NETWORK".to_string()),
+                Err(ApiError::Uncertain(_)) => Err("UNCERTAIN".to_string()),
+                Err(_) => Err("UNKNOWN".to_string()),
+            }
+        };
+        let msg = Msg::CommandDone {
+            device_id: req.device_id,
+            request_id: req.request_id,
+            result,
+        };
+        if tx.send(msg).is_err() {
+            return;
+        }
+    }
+}
+
+struct Runtime {
+    config: Config,
+    cache: Cache,
+    state: Option<HomeState>,
+    view: View,
+    theme: Theme,
+    i18n: I18n,
+    conn: Conn,
+    unlinked: bool,
+    problem: Option<String>,
+    image: Option<PlanImage>,
+    image_url: Option<String>,
+    data_dirty: bool,
+    /// Shared with the fetch thread (see `fetch_thread`).
+    unlinked_flag: Arc<AtomicBool>,
+    /// When to ask for the plan image again, after it failed.
+    image_retry_at: Option<Instant>,
+    image_backoff: Duration,
+    fetch: Sender<Fetch>,
+    commands: Sender<(CommandRequest, Instant)>,
+}
+
+impl Runtime {
+    fn language(&self) -> String {
+        self.config
+            .language
+            .clone()
+            .or_else(|| {
+                self.state
+                    .as_ref()
+                    .map(|s| s.snapshot.display.language.clone())
+            })
+            .unwrap_or_else(|| "en".into())
+    }
+
+    /// The platform took the token: whatever said otherwise is over.
+    fn linked(&mut self) {
+        self.unlinked = false;
+        self.unlinked_flag.store(false, Ordering::SeqCst);
+        self.problem = None;
+    }
+
+    fn refetch(&self) {
+        let etag = self.state.as_ref().map(|s| s.snapshot.revision.clone());
+        let _ = self.fetch.send(Fetch::Snapshot(etag));
+    }
+
+    fn adopt(&mut self, snapshot: Snapshot, ctx: &egui::Context) {
+        let url = snapshot.plan.image.as_ref().map(|i| i.url.clone());
+        self.theme = Theme::new(&snapshot.palette);
+        self.theme.apply(ctx);
+        match &mut self.state {
+            Some(s) if s.snapshot.home.id == snapshot.home.id => s.replace(snapshot),
+            _ => self.state = Some(HomeState::new(snapshot)),
+        }
+        self.i18n = I18n::new(&self.language());
+        if url != self.image_url {
+            self.image = None;
+            self.image_url = url.clone();
+            self.image_retry_at = None;
+            self.image_backoff = IMAGE_RETRY_FIRST;
+            if let Some(url) = url {
+                let cached = self.cache.image(&url);
+                let _ = self.fetch.send(Fetch::Image { url, cached });
+            }
+        }
+    }
+
+    /// Takes in a message; true when the screen should be drawn again.
+    fn handle(&mut self, msg: Msg, ctx: &egui::Context, time: f64) -> bool {
+        match msg {
+            Msg::Touch(_) => false,
+            Msg::Snapshot(snapshot) => {
+                self.linked();
+                self.adopt(*snapshot, ctx);
+                true
+            }
+            Msg::SnapshotSame => {
+                let changed = self.unlinked || self.problem.is_some();
+                self.linked();
+                changed
+            }
+            Msg::FetchFailed(e) => {
+                log(format!("snapshot: {e}"));
+                self.problem = Some(e);
+                self.state.is_none()
+            }
+            Msg::Image(url, img) => {
+                if self.image_url.as_deref() != Some(url.as_str()) {
+                    return false;
+                }
+                let [w, h] = img.resolution();
+                let size = vec2(w as f32, h as f32);
+                let texture = ctx.load_texture("plan", img, egui::TextureOptions::LINEAR);
+                self.image = Some(PlanImage { texture, size });
+                self.image_retry_at = None;
+                self.image_backoff = IMAGE_RETRY_FIRST;
+                true
+            }
+            Msg::ImageFailed(url) => {
+                if self.image_url.as_deref() == Some(url.as_str()) {
+                    self.image_retry_at = Some(Instant::now() + self.image_backoff);
+                    self.image_backoff = (self.image_backoff * 2).min(IMAGE_RETRY_MAX);
+                }
+                false
+            }
+            Msg::StreamOpen => {
+                self.conn = Conn::Online;
+                self.linked();
+                // Catch up with what happened while it was closed.
+                self.refetch();
+                true
+            }
+            Msg::StreamClosed(why) => {
+                let changed = self.conn != Conn::Offline;
+                if changed {
+                    log(format!("stream closed: {why}"));
+                }
+                self.conn = Conn::Offline;
+                changed
+            }
+            Msg::Event(event) => {
+                let Some(s) = &mut self.state else {
+                    return false;
+                };
+                match s.apply(&event) {
+                    Applied::Changed => {
+                        self.data_dirty = true;
+                        true
+                    }
+                    Applied::Refetch => {
+                        self.refetch();
+                        false
+                    }
+                    // A ping: nothing to draw.
+                    Applied::Nothing => false,
+                }
+            }
+            Msg::CommandDone {
+                device_id,
+                request_id,
+                result,
+            } => {
+                let refused = match result {
+                    Ok(r) if r.ok => None,
+                    Ok(r) => Some(r.code.unwrap_or_else(|| "UNKNOWN".into())),
+                    Err(code) => Some(code),
+                };
+                match refused {
+                    None => {
+                        if let Some(s) = &mut self.state {
+                            s.sent(&device_id, &request_id, Instant::now());
+                        }
+                    }
+                    Some(code) => {
+                        log(format!("command to {device_id} refused: {code}"));
+                        if let Some(s) = &mut self.state {
+                            s.clear_pending(&device_id, &request_id);
+                        }
+                        let text = self.i18n.error(&code);
+                        self.view.command_failed(&device_id, text, time);
+                    }
+                }
+                true
+            }
+            Msg::Unlinked => {
+                if !self.unlinked {
+                    log("unlinked: the token was refused; cache wiped");
+                }
+                self.unlinked = true;
+                self.unlinked_flag.store(true, Ordering::SeqCst);
+                self.state = None;
+                self.image = None;
+                self.image_url = None;
+                self.image_retry_at = None;
+                self.view.forget_home();
+                self.cache.wipe();
+                true
+            }
+        }
+    }
+
+    /// The plan image again, when its retry is due.
+    fn retry_image(&mut self, now: Instant) {
+        if self.image_retry_at.is_some_and(|t| now >= t) {
+            self.image_retry_at = None;
+            if self.image.is_none()
+                && let Some(url) = self.image_url.clone()
+            {
+                let _ = self.fetch.send(Fetch::Image { url, cached: None });
+            }
+        }
+    }
+
+    fn send(&mut self, device_id: &str, intent: &command::Intent, now: Instant, time: f64) {
+        let Some(state) = &mut self.state else {
+            return;
+        };
+        let Some(device) = state.device(device_id) else {
+            return;
+        };
+        match command::build(device, intent) {
+            Some(req) => {
+                state.set_pending(device_id, &req.request_id, &req.command, now);
+                let _ = self.commands.send((req, now));
+            }
+            None => {
+                let text = self.i18n.error("INVALID_COMMAND");
+                self.view.command_failed(device_id, text, time);
+            }
+        }
+    }
+}
+
+/// Points per pixel: finger-sized UI on 800-1920 px wide screens.
+pub fn scale_for(width: u32) -> f32 {
+    (width as f32 / 760.0).clamp(1.0, 2.2)
+}
+
+fn error_screen(screen: &mut Screen, message: &str) -> Result<()> {
+    let gl = screen.gl().clone();
+    let size = screen.size();
+    let scale = scale_for(size.0);
+    let mut painter = egui_glow::Painter::new(gl, "", None, false)
+        .map_err(|e| anyhow::anyhow!("egui painter: {e}"))?;
+    let ctx = egui::Context::default();
+    let theme = Theme::default();
+    theme.apply(&ctx);
+    let mut raw = egui::RawInput {
+        screen_rect: Some(Rect::from_min_size(
+            Pos2::ZERO,
+            vec2(size.0 as f32, size.1 as f32) / scale,
+        )),
+        ..Default::default()
+    };
+    raw.viewports
+        .entry(ViewportId::ROOT)
+        .or_default()
+        .native_pixels_per_point = Some(scale);
+    let mut out = ctx.run_ui(raw, |ui| {
+        egui::CentralPanel::default_margins().show(ui, |ui| {
+            ui.add_space(40.0);
+            ui.heading("domotic-display: configuration error");
+            ui.label(message);
+            ui.label(format!(
+                "Fix {} and restart the service.",
+                crate::config::DEFAULT_ENV_FILE
+            ));
+        });
+    });
+    let prims = ctx.tessellate(std::mem::take(&mut out.shapes), out.pixels_per_point);
+    painter.clear([size.0, size.1], [0.08, 0.09, 0.11, 1.0]);
+    painter.paint_and_update_textures(
+        [size.0, size.1],
+        out.pixels_per_point,
+        &prims,
+        &mut out.textures_delta,
+    );
+    screen.present()?;
+    painter.destroy();
+    Ok(())
+}
+
+pub fn run() -> Result<()> {
+    let config = match Config::load() {
+        Ok(c) => c,
+        Err(e) => {
+            log(format!("configuration: {e:#}"));
+            let mut screen = Screen::open(OffMethod::Dpms, None)?;
+            error_screen(&mut screen, &format!("{e:#}"))?;
+            // Keep the message on screen; systemd restarts us after a fix.
+            loop {
+                std::thread::sleep(Duration::from_secs(3600));
+            }
+        }
+    };
+    let mut screen = Screen::open(config.screen_off, config.kms_mode.as_deref())?;
+    let size = screen.size();
+    let scale = scale_for(size.0);
+    log(format!(
+        "{} · {}x{} · {}",
+        screen.renderer, size.0, size.1, screen.output.name
+    ));
+
+    let (tx, rx) = mpsc::channel::<Msg>();
+    let orientation = Orientation::from_env();
+    let touch_info = touch::spawn(
+        config.touch_device.clone(),
+        orientation,
+        tx.clone(),
+        Msg::Touch,
+    )
+    .unwrap_or_else(|e| format!("none ({e:#})"));
+    log(format!("touch: {touch_info}"));
+    log(format!(
+        "platform: {} ({:?})",
+        config.api_url, config.connection
+    ));
+
+    let api = Arc::new(Api::new(&config.api_url, &config.token));
+    let unlinked = Arc::new(AtomicBool::new(false));
+    let (fetch_tx, fetch_rx) = mpsc::channel::<Fetch>();
+    let (cmd_tx, cmd_rx) = mpsc::channel::<(CommandRequest, Instant)>();
+    {
+        let (api, tx) = (api.clone(), tx.clone());
+        let cache = Cache::new(config.state_dir.clone());
+        let unlinked = unlinked.clone();
+        std::thread::Builder::new()
+            .name("fetch".into())
+            .spawn(move || fetch_thread(api, fetch_rx, tx, cache, unlinked))?;
+    }
+    {
+        let (api, tx) = (api.clone(), tx.clone());
+        std::thread::Builder::new()
+            .name("commands".into())
+            .spawn(move || command_thread(api, cmd_rx, tx))?;
+    }
+    {
+        let (api, tx) = (api.clone(), tx.clone());
+        std::thread::Builder::new()
+            .name("stream".into())
+            .spawn(move || stream_thread(api, tx))?;
+    }
+    drop(tx);
+
+    let gl = screen.gl().clone();
+    let mut painter = egui_glow::Painter::new(gl.clone(), "", None, false)
+        .map_err(|e| anyhow::anyhow!("egui painter: {e}"))?;
+    // Without it the 3D tab is hidden, the plan still works.
+    let mut renderer = match Renderer::new(&gl) {
+        Ok(r) => Some(r),
+        Err(e) => {
+            log(format!("3D view off: {e:#}"));
+            None
+        }
+    };
+    let ctx = egui::Context::default();
+
+    let cache = Cache::new(config.state_dir.clone());
+    let cached = cache.load();
+    let mut pin_failures = cache.pin_failures();
+    let mut rt = Runtime {
+        i18n: I18n::new(config.language.as_deref().unwrap_or("en")),
+        config,
+        cache,
+        state: None,
+        view: View::new(pin_failures, 0.0),
+        theme: Theme::default(),
+        conn: Conn::Connecting,
+        unlinked: false,
+        problem: None,
+        image: None,
+        image_url: None,
+        data_dirty: false,
+        unlinked_flag: unlinked,
+        image_retry_at: None,
+        image_backoff: IMAGE_RETRY_FIRST,
+        fetch: fetch_tx,
+        commands: cmd_tx,
+    };
+    rt.theme.apply(&ctx);
+    if let Some(snapshot) = cached {
+        log("drawing the cached home until the platform answers");
+        rt.adopt(snapshot, &ctx);
+    }
+    rt.refetch();
+
+    let debug = Hooks::from_env();
+    let started = Instant::now();
+    let mut power = Power::new(rt.config.idle_off, started);
+    let mut events: Vec<egui::Event> = Vec::new();
+    let mut pointer = Pos2::ZERO;
+    let mut next_frame = Some(Instant::now());
+    let mut last_refetch = Instant::now();
+    let mut shot = false;
+    let mut injected: std::collections::VecDeque<Touch> = Default::default();
+
+    loop {
+        let now = Instant::now();
+        let refetch_every = if rt.state.is_none() && !rt.unlinked {
+            SNAPSHOT_RETRY
+        } else {
+            REFETCH_EVERY
+        };
+        let mut wake_at = [
+            next_frame,
+            power.deadline(),
+            Some(last_refetch + refetch_every),
+            rt.image_retry_at,
+        ]
+        .into_iter()
+        .flatten()
+        .min()
+        .unwrap_or(now + Duration::from_secs(1));
+        if rt
+            .state
+            .as_ref()
+            .is_some_and(|s| s.devices().iter().any(|d| s.is_pending(&d.id)))
+        {
+            wake_at = wake_at.min(now + Duration::from_millis(250));
+        }
+        if debug.is_some() {
+            let step = if injected.is_empty() { 250 } else { 16 };
+            wake_at = wake_at.min(now + Duration::from_millis(step));
+        }
+        let timeout = wake_at
+            .saturating_duration_since(now)
+            .min(Duration::from_secs(60));
+        let first = match rx.recv_timeout(timeout) {
+            Ok(m) => Some(m),
+            Err(RecvTimeoutError::Timeout) => None,
+            Err(RecvTimeoutError::Disconnected) => {
+                std::thread::sleep(timeout);
+                None
+            }
+        };
+        let now = Instant::now();
+        let time = started.elapsed().as_secs_f64();
+
+        if let Some(d) = &debug {
+            if d.shot_requested() {
+                shot = true;
+                next_frame = Some(now);
+            }
+            if let Some(gesture) = d.gesture() {
+                injected.extend(gesture);
+            }
+        }
+
+        // Injected touches one per frame, so a drag moves as a finger does.
+        let mut touches: Vec<Touch> = injected.pop_front().into_iter().collect();
+        if !injected.is_empty() {
+            next_frame = Some(now + Duration::from_millis(16));
+        }
+        for msg in first.into_iter().chain(rx.try_iter()) {
+            match msg {
+                Msg::Touch(t) => touches.push(t),
+                other => {
+                    if rt.handle(other, &ctx, time) {
+                        next_frame = Some(now);
+                    }
+                }
+            }
+        }
+        for t in touches {
+            match power.touch(t, now) {
+                Outcome::Wake => {
+                    if let Err(e) = screen.set_power(true) {
+                        log(format!("cannot turn the screen on: {e:#}"));
+                    }
+                    next_frame = Some(now);
+                }
+                Outcome::Swallow => {}
+                Outcome::Pass => {
+                    let to_points =
+                        |x: f32, y: f32| pos2(x * size.0 as f32, y * size.1 as f32) / scale;
+                    match t {
+                        Touch::Down { x, y } => {
+                            pointer = to_points(x, y);
+                            events.push(egui::Event::PointerMoved(pointer));
+                            events.push(egui::Event::PointerButton {
+                                pos: pointer,
+                                button: egui::PointerButton::Primary,
+                                pressed: true,
+                                modifiers: Default::default(),
+                            });
+                        }
+                        Touch::Move { x, y } => {
+                            pointer = to_points(x, y);
+                            events.push(egui::Event::PointerMoved(pointer));
+                        }
+                        Touch::Up => {
+                            events.push(egui::Event::PointerButton {
+                                pos: pointer,
+                                button: egui::PointerButton::Primary,
+                                pressed: false,
+                                modifiers: Default::default(),
+                            });
+                            events.push(egui::Event::PointerGone);
+                        }
+                    }
+                    next_frame = Some(now);
+                }
+            }
+        }
+
+        if now.duration_since(last_refetch) >= refetch_every {
+            last_refetch = now;
+            rt.refetch();
+        }
+        rt.retry_image(now);
+        if let Some(s) = &mut rt.state
+            && s.expire(now)
+        {
+            next_frame = Some(now);
+        }
+        if rt.data_dirty
+            && let Some(s) = &rt.state
+            && rt.cache.save_data(s, now, false).unwrap_or(false)
+        {
+            rt.data_dirty = false;
+        }
+        if power.idle_over(now) {
+            power.off();
+            rt.view.screen_off();
+            turn_off(&mut screen, &gl);
+        }
+        if !power.is_on() {
+            next_frame = None;
+            continue;
+        }
+        let pending = rt
+            .state
+            .as_ref()
+            .is_some_and(|s| s.devices().iter().any(|d| s.is_pending(&d.id)));
+        if !(next_frame.is_some_and(|t| now >= t) || pending) {
+            continue;
+        }
+
+        // One frame.
+        let mut raw = egui::RawInput {
+            screen_rect: Some(Rect::from_min_size(
+                Pos2::ZERO,
+                vec2(size.0 as f32, size.1 as f32) / scale,
+            )),
+            time: Some(time),
+            events: std::mem::take(&mut events),
+            ..Default::default()
+        };
+        raw.viewports
+            .entry(ViewportId::ROOT)
+            .or_default()
+            .native_pixels_per_point = Some(scale);
+        let mut effects = Vec::new();
+        let mut out = {
+            let frame = Frame {
+                state: rt.state.as_ref(),
+                conn: rt.conn,
+                unlinked: rt.unlinked,
+                problem: rt.problem.as_deref(),
+                image: rt.image.as_ref(),
+                theme: &rt.theme,
+                i18n: &rt.i18n,
+                pin: rt.config.pin.as_deref(),
+                scene_ok: renderer.is_some(),
+                time,
+            };
+            ctx.run_ui(raw, |ui| effects = ui::draw(ui, &mut rt.view, &frame))
+        };
+        if rt.view.pin_failures() != pin_failures {
+            pin_failures = rt.view.pin_failures();
+            if let Err(e) = rt.cache.save_pin_failures(pin_failures) {
+                log(format!("cannot save the PIN tries: {e}"));
+            }
+        }
+        let prims = ctx.tessellate(std::mem::take(&mut out.shapes), out.pixels_per_point);
+        let bg = rt.theme.background;
+        painter.clear(
+            [size.0, size.1],
+            [
+                bg.r() as f32 / 255.0,
+                bg.g() as f32 / 255.0,
+                bg.b() as f32 / 255.0,
+                1.0,
+            ],
+        );
+        if rt.view.wants_scene(rt.state.as_ref())
+            && let Some(s) = &rt.state
+            && let Some(renderer) = &mut renderer
+        {
+            renderer.draw(
+                &gl,
+                s,
+                &rt.view.scene,
+                &rt.theme,
+                size,
+                out.pixels_per_point,
+            );
+        }
+        painter.paint_and_update_textures(
+            [size.0, size.1],
+            out.pixels_per_point,
+            &prims,
+            &mut out.textures_delta,
+        );
+        if shot && let Some(d) = &debug {
+            shot = false;
+            match d.save_screen(&gl, size) {
+                Ok(()) => log("screenshot saved"),
+                Err(e) => log(format!("screenshot: {e:#}")),
+            }
+        }
+        if let Err(e) = screen.present() {
+            log(format!("present: {e:#}"));
+        }
+
+        let delay = out
+            .viewport_output
+            .get(&ViewportId::ROOT)
+            .map_or(Duration::MAX, |v| v.repaint_delay);
+        next_frame = if delay == Duration::ZERO {
+            Some(Instant::now())
+        } else if delay < Duration::from_secs(3600) {
+            Some(Instant::now() + delay)
+        } else {
+            None
+        };
+
+        for effect in effects {
+            match effect {
+                Effect::Send { device_id, intent } => {
+                    rt.send(&device_id, &intent, now, time);
+                    next_frame = Some(Instant::now());
+                }
+                Effect::ScreenOff => {
+                    power.off();
+                    rt.view.screen_off();
+                    turn_off(&mut screen, &gl);
+                }
+            }
+        }
+    }
+}
+
+fn turn_off(screen: &mut Screen, gl: &glow::Context) {
+    if screen.off_method() == OffMethod::Black {
+        unsafe {
+            gl.clear_color(0.0, 0.0, 0.0, 1.0);
+            gl.clear(glow::COLOR_BUFFER_BIT);
+        }
+        let _ = screen.present();
+    }
+    if let Err(e) = screen.set_power(false) {
+        log(format!("cannot turn the screen off: {e:#}"));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_ui_scale_follows_the_screen_width() {
+        assert_eq!(scale_for(760), 1.0);
+        assert!((scale_for(1024) - 1.347).abs() < 0.01);
+        assert_eq!(scale_for(640), 1.0);
+        assert_eq!(scale_for(3840), 2.2);
+    }
+
+    /// A PNG with only its header: it claims `w`×`h`, it has no pixels.
+    fn png_header(w: u32, h: u32) -> Vec<u8> {
+        fn crc(bytes: &[u8]) -> u32 {
+            let mut c = !0u32;
+            for &b in bytes {
+                c ^= b as u32;
+                for _ in 0..8 {
+                    c = if c & 1 != 0 {
+                        0xEDB8_8320 ^ (c >> 1)
+                    } else {
+                        c >> 1
+                    };
+                }
+            }
+            !c
+        }
+        let mut ihdr = b"IHDR".to_vec();
+        ihdr.extend_from_slice(&w.to_be_bytes());
+        ihdr.extend_from_slice(&h.to_be_bytes());
+        ihdr.extend_from_slice(&[8, 0, 0, 0, 0]); // 8-bit grey
+        let mut png = b"\x89PNG\r\n\x1a\n".to_vec();
+        png.extend_from_slice(&13u32.to_be_bytes());
+        png.extend_from_slice(&ihdr);
+        png.extend_from_slice(&crc(&ihdr).to_be_bytes());
+        png
+    }
+
+    #[test]
+    fn an_image_claiming_huge_dimensions_is_refused_from_its_header() {
+        let err = decode(&png_header(20_000, 20_000)).unwrap_err();
+        assert!(
+            matches!(
+                err.downcast_ref::<image::ImageError>(),
+                Some(image::ImageError::Limits(_))
+            ),
+            "{err:#}"
+        );
+    }
+
+    #[test]
+    fn a_wide_plan_is_scaled_down_to_the_texture_limit() {
+        let img = image::RgbImage::from_pixel(3000, 40, image::Rgb([200, 200, 200]));
+        let mut png = Vec::new();
+        img.write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
+            .unwrap();
+        let out = decode(&png).unwrap();
+        assert_eq!(out.resolution()[0], IMAGE_MAX_SIDE as usize);
+    }
+}

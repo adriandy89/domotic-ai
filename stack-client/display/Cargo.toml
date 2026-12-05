@@ -7,6 +7,10 @@ description = "Home touch display for the Orange Pi: plan and 3D views of a Domo
 license = "UNLICENSED"
 publish = false
 
+[features]
+# Test hooks driven by files in DISPLAY_DEBUG_DIR (src/debug.rs). Never in the .deb.
+debug-hooks = []
+
 [dependencies]
 anyhow = "1"
 egui = { version = "0.38", default-features = false, features = ["default_fonts"] }
@@ -20,6 +24,15 @@ khronos-egl = { version = "6", features = ["dynamic"] }
 libloading = "0.8"
 drm = "0.15"
 evdev = "0.13"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+# HTTPS without C code: rustls with the pure-Rust graviola provider (the
+# H618's Cortex-A53 has the AES/PMULL/SHA2 instructions it uses).
+ureq = { version = "3", default-features = false, features = ["rustls-no-provider", "rustls-webpki-roots", "json"] }
+rustls-graviola = "0.4"
+uuid = { version = "1", features = ["v4"] }
+image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
+earcutr = "0.5"
 
 [profile.release]
 opt-level = 3

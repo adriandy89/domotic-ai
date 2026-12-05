@@ -1,0 +1,29 @@
+{
+  "request": {
+    "requestId": "0d5f3f8e-2c7b-4f0e-9a51-7c3e2b1d4a60",
+    "deviceId": "6f1d3c2a-0b7e-4c1a-9d55-2b8f0e6a1c01",
+    "command": { "state": "OFF" }
+  },
+  "responses": [
+    { "requestId": "0d5f3f8e-2c7b-4f0e-9a51-7c3e2b1d4a60", "ok": true },
+    {
+      "requestId": "0d5f3f8e-2c7b-4f0e-9a51-7c3e2b1d4a60",
+      "ok": false,
+      "code": "FORBIDDEN_CRITICAL",
+      "error": "This display may not operate locks and sirens (state of Puerta entrada)"
+    }
+  ],
+  "edgeUpload": {
+    "items": [
+      {
+        "requestId": "0d5f3f8e-2c7b-4f0e-9a51-7c3e2b1d4a61",
+        "displayId": "9e8d7c6b-5a49-4382-a1b0-c9d8e7f6a5b4",
+        "protocol": "zigbee",
+        "uniqueId": "Luz salón",
+        "command": { "state": "ON" },
+        "ok": true,
+        "executedAt": "2026-12-05T10:01:00.000Z"
+      }
+    ]
+  }
+}

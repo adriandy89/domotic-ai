@@ -1,0 +1,527 @@
+//! The home as the display knows it: the snapshot, then live data from the
+//! stream, plus the values of commands still on their way (optimistic, for
+//! a few seconds or until the device reports).
+
+use crate::contract::{Device, Snapshot, StreamEvent};
+use serde_json::{Map, Value};
+use std::collections::HashMap;
+use std::time::{Duration, Instant};
+
+/// How long a sent value is shown before the device's own report.
+pub const PENDING_FOR: Duration = Duration::from_secs(10);
+/// Once the platform took the command, how long to wait for the report.
+const REPORT_WAIT: Duration = Duration::from_secs(5);
+
+/// What a marker shows.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Status {
+    On,
+    Off,
+    /// A safety reading is active (smoke, leak, gas, tamper…).
+    Alert,
+    Offline,
+    /// No primary state (a sensor) or a value it does not know.
+    Neutral,
+}
+
+/// What applying a stream event did.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Applied {
+    Nothing,
+    Changed,
+    /// The model changed on the platform: fetch the snapshot again.
+    Refetch,
+}
+
+const ALERT_PROPERTIES: [&str; 7] = [
+    "smoke",
+    "water_leak",
+    "gas",
+    "carbon_monoxide",
+    "tamper",
+    "alarm",
+    "sos",
+];
+const ALERT_CLASSES: [&str; 6] = [
+    "smoke",
+    "moisture",
+    "gas",
+    "carbon_monoxide",
+    "safety",
+    "tamper",
+];
+
+fn truthy(v: &Value) -> bool {
+    match v {
+        Value::Bool(b) => *b,
+        Value::Number(n) => n.as_f64().is_some_and(|f| f != 0.0),
+        Value::String(s) => matches!(
+            s.to_ascii_lowercase().as_str(),
+            "on" | "true" | "1" | "detected" | "alarm"
+        ),
+        _ => false,
+    }
+}
+
+/// Whether two device values are the same (`"ON"` and `"on"` are).
+pub fn same_value(a: &Value, b: &Value) -> bool {
+    match (a, b) {
+        (Value::String(x), Value::String(y)) => x.eq_ignore_ascii_case(y),
+        (Value::Number(x), Value::Number(y)) => x.as_f64() == y.as_f64(),
+        _ => a == b,
+    }
+}
+
+struct Pending {
+    values: Map<String, Value>,
+    until: Instant,
+    /// The last command that set values here: only its refusal clears them.
+    request_id: String,
+    /// Still on its way to the platform: shown however long that takes.
+    in_flight: bool,
+}
+
+pub struct HomeState {
+    pub snapshot: Snapshot,
+    index: HashMap<String, usize>,
+    pending: HashMap<String, Pending>,
+}
+
+impl HomeState {
+    pub fn new(snapshot: Snapshot) -> Self {
+        let index = snapshot
+            .devices
+            .iter()
+            .enumerate()
+            .map(|(i, d)| (d.id.clone(), i))
+            .collect();
+        Self {
+            snapshot,
+            index,
+            pending: HashMap::new(),
+        }
+    }
+
+    /// A new snapshot (same home): keeps the commands on their way, and
+    /// any device data newer than the snapshot's (a report that arrived on
+    /// the stream while the snapshot was on its way).
+    pub fn replace(&mut self, snapshot: Snapshot) {
+        let pending = std::mem::take(&mut self.pending);
+        let old = std::mem::replace(self, Self::new(snapshot));
+        for d in old.snapshot.devices {
+            if let Some(&i) = self.index.get(&d.id) {
+                let new = &mut self.snapshot.devices[i];
+                // Both are ISO-8601 UTC (`toISOString`): they sort as text.
+                if d.updated_at.is_some() && d.updated_at > new.updated_at {
+                    new.data = d.data;
+                    new.updated_at = d.updated_at;
+                }
+            }
+        }
+        self.pending = pending
+            .into_iter()
+            .filter(|(id, _)| self.index.contains_key(id))
+            .collect();
+    }
+
+    pub fn device(&self, id: &str) -> Option<&Device> {
+        self.index.get(id).map(|&i| &self.snapshot.devices[i])
+    }
+
+    pub fn devices(&self) -> &[Device] {
+        &self.snapshot.devices
+    }
+
+    pub fn apply(&mut self, event: &StreamEvent) -> Applied {
+        match event {
+            StreamEvent::SensorData {
+                device_id,
+                timestamp,
+                data,
+            } => {
+                let Some(&i) = self.index.get(device_id) else {
+                    return Applied::Nothing;
+                };
+                let device = &mut self.snapshot.devices[i];
+                for (k, v) in data {
+                    device.data.insert(k.clone(), v.clone());
+                }
+                if let Some(t) = timestamp.as_str() {
+                    device.updated_at = Some(t.to_string());
+                }
+                // The device's own report wins over what was sent.
+                if let Some(p) = self.pending.get_mut(device_id) {
+                    p.values.retain(|k, _| !data.contains_key(k));
+                    if p.values.is_empty() {
+                        self.pending.remove(device_id);
+                    }
+                }
+                Applied::Changed
+            }
+            StreamEvent::Availability { device_id, online } => {
+                let Some(&i) = self.index.get(device_id) else {
+                    return Applied::Nothing;
+                };
+                self.snapshot.devices[i].online = *online;
+                Applied::Changed
+            }
+            StreamEvent::HomeStatus { connected } => {
+                self.snapshot.home.connected = *connected;
+                Applied::Changed
+            }
+            StreamEvent::ModelChanged {} => Applied::Refetch,
+            StreamEvent::Ping { .. } | StreamEvent::Other => Applied::Nothing,
+        }
+    }
+
+    /// Shows `command`'s values on `device_id` until it reports (or 10 s),
+    /// on top of those of earlier commands still on their way.
+    pub fn set_pending(
+        &mut self,
+        device_id: &str,
+        request_id: &str,
+        command: &Map<String, Value>,
+        now: Instant,
+    ) {
+        if !self.index.contains_key(device_id) {
+            return;
+        }
+        let p = self
+            .pending
+            .entry(device_id.to_string())
+            .or_insert_with(|| Pending {
+                values: Map::new(),
+                until: now,
+                request_id: String::new(),
+                in_flight: false,
+            });
+        p.values
+            .extend(command.iter().map(|(k, v)| (k.clone(), v.clone())));
+        p.until = now + PENDING_FOR;
+        p.request_id = request_id.to_string();
+        p.in_flight = true;
+    }
+
+    /// The platform took `request_id`: the device's report should follow.
+    pub fn sent(&mut self, device_id: &str, request_id: &str, now: Instant) {
+        if let Some(p) = self.pending.get_mut(device_id)
+            && p.request_id == request_id
+        {
+            p.in_flight = false;
+            p.until = p.until.max(now + REPORT_WAIT);
+        }
+    }
+
+    /// Drops a refused command's values at once, unless a newer command
+    /// has set values since.
+    pub fn clear_pending(&mut self, device_id: &str, request_id: &str) {
+        if self
+            .pending
+            .get(device_id)
+            .is_some_and(|p| p.request_id == request_id)
+        {
+            self.pending.remove(device_id);
+        }
+    }
+
+    /// Drops values sent too long ago; true when something changed.
+    pub fn expire(&mut self, now: Instant) -> bool {
+        let before = self.pending.len();
+        self.pending.retain(|_, p| p.in_flight || p.until > now);
+        before != self.pending.len()
+    }
+
+    pub fn is_pending(&self, device_id: &str) -> bool {
+        self.pending.contains_key(device_id)
+    }
+
+    /// The value shown: one on its way first, then the last reported.
+    pub fn value<'a>(&'a self, device: &'a Device, property: &str) -> Option<&'a Value> {
+        self.pending
+            .get(&device.id)
+            .and_then(|p| p.values.get(property))
+            .or_else(|| device.data.get(property))
+    }
+
+    pub fn status(&self, device: &Device) -> Status {
+        if !device.online {
+            return Status::Offline;
+        }
+        // Binary readings only: `moisture` or `gas` on a numeric sensor is a
+        // measure (soil %, m³), not an alarm.
+        let alert = device.readings.iter().any(|r| {
+            r.kind == "binary"
+                && (ALERT_PROPERTIES.contains(&r.property.as_str())
+                    || r.device_class
+                        .as_deref()
+                        .is_some_and(|c| ALERT_CLASSES.contains(&c)))
+                && self.value(device, &r.property).is_some_and(truthy)
+        });
+        if alert {
+            return Status::Alert;
+        }
+        let Some(primary) = &device.primary else {
+            return Status::Neutral;
+        };
+        match self.value(device, &primary.property) {
+            Some(v) if same_value(v, &primary.on) => Status::On,
+            Some(v) if same_value(v, &primary.off) => Status::Off,
+            _ => Status::Neutral,
+        }
+    }
+
+    /// A short value for the marker's chip: the first reading with a value
+    /// (`21.5 °C`), or nothing.
+    pub fn chip(&self, device: &Device) -> Option<String> {
+        // Housekeeping values are for the panel, not the map.
+        const NOT_ON_THE_MAP: [&str; 3] = ["battery", "linkquality", "voltage"];
+        device
+            .readings
+            .iter()
+            .filter(|r| !NOT_ON_THE_MAP.contains(&r.property.as_str()))
+            .find_map(|r| {
+                let v = self.value(device, &r.property)?;
+                let text = match v {
+                    Value::Number(n) => {
+                        let f = n.as_f64()?;
+                        if f.fract() == 0.0 {
+                            format!("{f:.0}")
+                        } else {
+                            format!("{f:.1}")
+                        }
+                    }
+                    Value::String(s) if s.len() <= 12 => s.clone(),
+                    Value::Bool(_) => return None,
+                    _ => return None,
+                };
+                Some(match &r.unit {
+                    Some(u) if !u.is_empty() => format!("{text} {u}"),
+                    _ => text,
+                })
+            })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn state() -> HomeState {
+        let path = format!(
+            "{}/contract/fixtures/snapshot.v1.json",
+            env!("CARGO_MANIFEST_DIR")
+        );
+        let snap: Snapshot = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
+        HomeState::new(snap)
+    }
+
+    fn id_of(s: &HomeState, kind: &str) -> String {
+        s.devices()
+            .iter()
+            .find(|d| d.kind == kind)
+            .unwrap()
+            .id
+            .clone()
+    }
+
+    fn data(device_id: &str, v: Value) -> StreamEvent {
+        StreamEvent::SensorData {
+            device_id: device_id.into(),
+            timestamp: json!("2026-12-05T10:00:05.000Z"),
+            data: v.as_object().unwrap().clone(),
+        }
+    }
+
+    #[test]
+    fn live_data_changes_the_marker() {
+        let mut s = state();
+        let light = id_of(&s, "light");
+        assert_eq!(s.status(s.device(&light).unwrap()), Status::On);
+        assert_eq!(
+            s.apply(&data(&light, json!({"state": "OFF"}))),
+            Applied::Changed
+        );
+        let d = s.device(&light).unwrap();
+        assert_eq!(s.status(d), Status::Off);
+        assert_eq!(d.updated_at.as_deref(), Some("2026-12-05T10:00:05.000Z"));
+    }
+
+    #[test]
+    fn availability_home_status_and_model_changes() {
+        let mut s = state();
+        let light = id_of(&s, "light");
+        s.apply(&StreamEvent::Availability {
+            device_id: light.clone(),
+            online: false,
+        });
+        assert_eq!(s.status(s.device(&light).unwrap()), Status::Offline);
+        s.apply(&StreamEvent::HomeStatus { connected: false });
+        assert!(!s.snapshot.home.connected);
+        assert_eq!(s.apply(&StreamEvent::ModelChanged {}), Applied::Refetch);
+        assert_eq!(s.apply(&StreamEvent::Other), Applied::Nothing);
+    }
+
+    #[test]
+    fn events_of_unknown_devices_are_ignored() {
+        let mut s = state();
+        assert_eq!(
+            s.apply(&data("ghost", json!({"state": "ON"}))),
+            Applied::Nothing
+        );
+    }
+
+    #[test]
+    fn a_sent_value_shows_until_the_device_reports_or_it_expires() {
+        let mut s = state();
+        let light = id_of(&s, "light");
+        let now = Instant::now();
+        s.set_pending(
+            &light,
+            "r1",
+            json!({"state": "OFF"}).as_object().unwrap(),
+            now,
+        );
+        assert_eq!(s.status(s.device(&light).unwrap()), Status::Off);
+        assert!(s.is_pending(&light));
+        // The device says it is still ON: that wins.
+        s.apply(&data(&light, json!({"state": "ON"})));
+        assert!(!s.is_pending(&light));
+        assert_eq!(s.status(s.device(&light).unwrap()), Status::On);
+        s.set_pending(
+            &light,
+            "r2",
+            json!({"state": "OFF"}).as_object().unwrap(),
+            now,
+        );
+        s.sent(&light, "r2", now);
+        assert!(!s.expire(now + Duration::from_secs(5)));
+        assert!(s.expire(now + PENDING_FOR + Duration::from_millis(1)));
+        assert_eq!(s.status(s.device(&light).unwrap()), Status::On);
+    }
+
+    #[test]
+    fn a_command_still_on_its_way_keeps_its_value_then_waits_for_the_report() {
+        let mut s = state();
+        let light = id_of(&s, "light");
+        let now = Instant::now();
+        s.set_pending(
+            &light,
+            "r1",
+            json!({"state": "OFF"}).as_object().unwrap(),
+            now,
+        );
+        let late = now + PENDING_FOR * 3;
+        assert!(!s.expire(late), "the POST is still on its way");
+        s.sent(&light, "r1", late);
+        assert!(!s.expire(late + Duration::from_secs(4)));
+        assert!(s.expire(late + Duration::from_secs(6)));
+    }
+
+    #[test]
+    fn commands_on_their_way_add_up_and_only_the_last_one_clears_them() {
+        let mut s = state();
+        let light = id_of(&s, "light");
+        let now = Instant::now();
+        s.set_pending(
+            &light,
+            "r1",
+            json!({"state": "ON"}).as_object().unwrap(),
+            now,
+        );
+        s.set_pending(
+            &light,
+            "r2",
+            json!({"brightness": 40}).as_object().unwrap(),
+            now,
+        );
+        let d = s.device(&light).unwrap();
+        assert_eq!(s.value(d, "state"), Some(&json!("ON")), "kept");
+        assert_eq!(s.value(d, "brightness"), Some(&json!(40)));
+        s.clear_pending(&light, "r1");
+        assert!(s.is_pending(&light), "an older refusal clears nothing");
+        s.clear_pending(&light, "r2");
+        assert!(!s.is_pending(&light));
+    }
+
+    #[test]
+    fn a_snapshot_older_than_a_report_does_not_undo_it() {
+        let mut s = state();
+        let light = id_of(&s, "light");
+        let before = s.snapshot.clone();
+        s.apply(&StreamEvent::SensorData {
+            device_id: light.clone(),
+            timestamp: json!("2099-01-01T00:00:00.000Z"),
+            data: json!({"state": "OFF"}).as_object().unwrap().clone(),
+        });
+        s.replace(before.clone());
+        assert_eq!(s.status(s.device(&light).unwrap()), Status::Off);
+        // A newer snapshot wins.
+        let mut newer = before;
+        let i = newer.devices.iter().position(|d| d.id == light).unwrap();
+        newer.devices[i].updated_at = Some("2099-01-02T00:00:00.000Z".into());
+        newer.devices[i].data.insert("state".into(), json!("ON"));
+        s.replace(newer);
+        assert_eq!(s.status(s.device(&light).unwrap()), Status::On);
+    }
+
+    #[test]
+    fn an_active_safety_reading_is_an_alert() {
+        let mut s = state();
+        let sensor = id_of(&s, "sensor");
+        let d = s.device(&sensor).unwrap().clone();
+        let Some(reading) = d.readings.first() else {
+            return;
+        };
+        let mut snap = s.snapshot.clone();
+        let i = snap.devices.iter().position(|x| x.id == sensor).unwrap();
+        snap.devices[i].readings[0].property = "water_leak".into();
+        snap.devices[i].readings[0].kind = "binary".into();
+        snap.devices[i]
+            .data
+            .insert("water_leak".into(), json!(true));
+        s.replace(snap);
+        assert_eq!(s.status(s.device(&sensor).unwrap()), Status::Alert);
+        let _ = reading;
+    }
+
+    #[test]
+    fn a_numeric_moisture_or_gas_reading_is_a_measure_not_an_alert() {
+        let mut s = state();
+        let sensor = id_of(&s, "sensor");
+        let mut snap = s.snapshot.clone();
+        let i = snap.devices.iter().position(|x| x.id == sensor).unwrap();
+        let d = &mut snap.devices[i];
+        if d.readings.is_empty() {
+            return;
+        }
+        d.readings[0].property = "soil".into();
+        d.readings[0].kind = "numeric".into();
+        d.readings[0].device_class = Some("moisture".into());
+        d.data.insert("soil".into(), json!(42));
+        s.replace(snap);
+        assert_ne!(s.status(s.device(&sensor).unwrap()), Status::Alert);
+    }
+
+    #[test]
+    fn the_chip_shows_the_first_reading_with_its_unit() {
+        let s = state();
+        let sensor = s.device(&id_of(&s, "sensor")).unwrap();
+        if let Some(r) = sensor.readings.first()
+            && sensor.data.get(&r.property).is_some_and(|v| v.is_number())
+        {
+            let chip = s.chip(sensor).unwrap();
+            assert!(chip.ends_with(r.unit.as_deref().unwrap_or("")), "{chip}");
+        }
+        assert!(same_value(&json!("ON"), &json!("on")));
+        assert!(same_value(&json!(1), &json!(1.0)));
+    }
+
+    #[test]
+    fn battery_is_not_a_chip_on_the_map() {
+        let s = state();
+        let lock = s.device(&id_of(&s, "lock")).unwrap();
+        assert!(lock.readings.iter().any(|r| r.property == "battery"));
+        assert_eq!(s.chip(lock), None);
+    }
+}
