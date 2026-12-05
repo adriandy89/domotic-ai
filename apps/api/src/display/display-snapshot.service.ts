@@ -21,7 +21,7 @@ import * as crypto from 'crypto';
 import type { DisplayPrincipal } from './display-token.service';
 
 /** Enough for any real home (the layout caps placements at 300). */
-const MAX_DEVICES = 500;
+export const MAX_DEVICES = 500;
 const LOOPBACK = new Set(['localhost', '127.0.0.1', '[::1]']);
 
 /**
