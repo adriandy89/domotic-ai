@@ -50,7 +50,17 @@ What the package installs:
 the same. With `CONNECTION=cloud` the display talks only to the platform. With `auto`, it uses the
 home's hub while it is up (see "Hub mode").
 
+**Updating:** `apt install ./domotic-display_<version>_arm64.deb` over the old one. It keeps
+`display.env` and the cache, and restarts both services.
+
 **Logs:** `journalctl -u domotic-display -u domotic-display-touch`.
+
+**The panel** shows a device's main button (on/off, lock/unlock, open/close), then its controls
+(brightness, colour temperature, position…). Device settings that zigbee2mqtt marks as `config`
+(power-on behaviour, do not disturb, indicator mode…) stay in the web: their "on"/"off" read as the
+device's own switch. A sent value shows until the device reports that same value, or for 10 s at
+most. A report of another value does not undo it at once (some bulbs echo their old state first);
+after the wait, what the device says stands.
 
 ## Run by hand (development)
 
@@ -119,6 +129,26 @@ created with "Through the home hub":
 - TLS to the hub: plain MQTT with a password on the LAN. Anyone with a display's password can act
   as that display on the hub.
 - The platform handing the display its hub settings (spec F7).
+
+**An existing display.** The web shows the hub lines only when a display is created with
+"Through the home hub". To move a display that already runs:
+
+1. A password for it: `openssl rand -base64 24`, or the web's lines for a new display.
+2. On the hub, its user and ACL entry (`../edge/README.md`, "Display hub"). The user is
+   `display-` and the first 8 characters of the display's id, which is in the edge's bundle.
+3. In `/etc/domotic-display/display.env`: `CONNECTION=auto` and the lines
+   `HUB_HOST`, `HUB_PORT`, `HUB_MQTT_USER`, `HUB_MQTT_PASS`. Keep a copy of the old file.
+4. `systemctl restart domotic-display`. Rollback: the old file and a restart.
+
+**What the log says.**
+
+| Line | Meaning |
+|---|---|
+| `hub: connected to …` | the broker took the password |
+| `hub: healthy, states and commands go through it` | the engine is up and the ACL is on: the pill says "Local" |
+| `hub: its broker lets this display write what it must not (no ACL): not used` | the hub's mosquitto has no `acl_file`: the display stays on the platform |
+| `hub: not healthy, now …` | the engine stopped (its LWT) or the LAN dropped; the display moved to the platform, or to read-only |
+| `hub: <error>` (logged once until it reconnects) | the broker's error: a refused connection is a wrong `HUB_HOST`/`HUB_PORT`, "not authorized" a user or password the hub's `passwords` does not have |
 
 **Test against a real hub.** An ignored test drives a hub end to end: it subscribes, receives the
 states, and sends a command:

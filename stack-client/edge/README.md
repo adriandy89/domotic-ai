@@ -190,6 +190,47 @@ critical commands never take this path. Known limits until TLS and per-display c
 - if the engine freezes while mosquitto stays up, a command it had already taken may still run
   after the display has given up on it (non-critical only).
 
+**Updating an edge that already runs.** The engine image is built on the Pi itself, so
+`docker compose pull` does not update it. In `stack-client/edge` on the Pi:
+
+```bash
+# 1. Keep what runs now, to roll back
+tar -czf ../edge-backup-$(date +%F).tar.gz -C .. edge
+docker image tag edge-edge-rules-engine:latest edge-edge-rules-engine:previous
+# 2. Put the new rules-engine/ in place (from the repo: git archive, scp…), old one aside
+mv rules-engine rules-engine.previous && mv /path/to/new/rules-engine rules-engine
+# 3. Build while the old engine keeps running, then swap only the engine
+docker compose build edge-rules-engine
+docker compose up -d --no-deps edge-rules-engine
+docker logs --since 1m edge-rules-engine   # "Subscribed …", the bundle applied, no ERROR
+```
+
+Rollback: `docker image tag edge-edge-rules-engine:previous edge-edge-rules-engine:latest`,
+put `rules-engine.previous` back, then `docker compose up -d --no-deps edge-rules-engine`.
+
+**An older `docker-compose.yml`.** Edges installed before the display hub have a compose without
+the hub's lines, and some use the external `zigbee` network shared with zigbee2mqtt. **Do not
+replace that file with the repo's one**: zigbee2mqtt would lose its broker. Add the two lines by
+hand instead:
+
+- under `edge-rules-engine` → `environment`:
+  `- DISPLAY_HUB_ENABLED=${DISPLAY_HUB_ENABLED:-false}` (without it, `DISPLAY_HUB_ENABLED=true`
+  in `.env` never reaches the engine, and the hub stays off);
+- under `mosquitto` → `volumes`: `- ./mosquitto/acl:/mosquitto/config/acl:ro`.
+
+Check with `docker compose config | grep -n "DISPLAY_HUB\|acl"`.
+
+**Order of a rollout.**
+
+1. The platform: the **api** and **mqtt-core** (the bundle with `displayDevices`, republished on
+   device changes). With an older platform the hub refuses every device.
+2. The new engine image, with the hub still off (above).
+3. The ACL, then the checks of "Careful with the ACL".
+4. `DISPLAY_HUB_ENABLED=true`, the display's user (`docker kill -s HUP mosquitto` reloads users and
+   ACL without a restart), and `docker compose up -d --no-deps edge-rules-engine`. The log says
+   `Display hub on`, and `…/edge/display/hub/status` is `online`.
+5. The display: `CONNECTION=auto` and its `HUB_*` lines (`../display/README.md`, "Hub mode").
+
 **Revoking.** Revoking a display in the web republishes the bundle without it, and the hub
 refuses it from then on (`UNKNOWN_DISPLAY`). While the hub is offline, the revocation waits for
 it. Also remove the display's user from `passwords` and `acl`.
