@@ -1,6 +1,6 @@
 import { Controller, Logger } from '@nestjs/common';
 import { EventPattern, MessagePattern, Payload } from '@nestjs/microservices';
-import { EDGE_PATTERNS } from '@app/models';
+import { CommandSource, EDGE_PATTERNS } from '@app/models';
 import { MqttCoreService, PublishCommandResult } from './mqtt-core.service';
 import { EdgeBundlePublisherService } from './services/edge-bundle-publisher.service';
 
@@ -10,9 +10,11 @@ interface PublishCommandPayload {
   organizationId: string;
   command: Record<string, unknown>;
   /** Origin of the command — used for audit. Defaults to 'api'. */
-  source?: 'api' | 'ai' | 'rule' | 'schedule' | 'alexa';
+  source?: CommandSource;
   /** User id originating the command (for audit). */
   userId?: string;
+  /** The display that sent it (source `display`), for audit. */
+  displayTokenId?: string;
 }
 
 @Controller()

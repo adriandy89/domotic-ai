@@ -3,5 +3,7 @@ export * from './dtos';
 export * from './enums';
 export * from './interfaces';
 export * from './critical-actions';
+export * from './command-policy';
+export * from './command-source';
 export * from './protocols';
 export * from './state-events';

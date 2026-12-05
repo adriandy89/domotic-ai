@@ -1,5 +1,6 @@
 import { DbService, memberDeviceWhere } from '@app/db';
 import {
+  type CommandSource as AnyCommandSource,
   NormalizeWarning,
   criticalCommandKeys,
   getAdapter,
@@ -10,7 +11,8 @@ import { NatsClientService } from '@app/nats-client';
 import { createTool } from '@mastra/core/tools';
 import z from 'zod';
 
-export type CommandSource = 'api' | 'ai' | 'rule' | 'schedule' | 'alexa';
+/** The channels that run commands through these tools (not the displays). */
+export type CommandSource = Exclude<AnyCommandSource, 'display'>;
 
 export interface ExecuteOneCommandResult {
   success: boolean;

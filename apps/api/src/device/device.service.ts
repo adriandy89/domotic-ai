@@ -13,7 +13,7 @@ import {
   CreateCommandDeviceDto,
   UpdateCommandNameDto,
   UpdatePositionDto,
-  criticalCommandKeys,
+  commandRefusal,
   getAdapter,
   mayControlDevices,
   mayRunCriticalActions,
@@ -575,29 +575,30 @@ export class DeviceService {
       };
     }
     const command = commandDTO.command as Record<string, unknown>;
-    if (!mayRunCriticalActions(role)) {
-      const actions = getAdapter(device.protocol).getAvailableActions(
-        device.attributes,
-      );
-      // Nothing says what a command to it does (an alarm panel or siren
-      // from HA Discovery, a zigbee device without exposes): fail closed,
-      // as the AI channels do for everyone.
-      if (actions.length === 0) {
-        return {
-          ok: false,
-          code: 'FORBIDDEN_ROLE',
-          error: `Only a MANAGER or ADMIN can control ${device.name}: its actions are not known`,
-        };
-      }
-      // Every command to a lock or siren (fails closed).
-      const critical = criticalCommandKeys(command, actions);
-      if (critical.length > 0) {
-        return {
-          ok: false,
-          code: 'FORBIDDEN_ROLE',
-          error: `Only a MANAGER or ADMIN can operate locks and sirens (${critical.join(', ')} of ${device.name})`,
-        };
-      }
+    // Nothing says what a command to it does (an alarm panel or siren from
+    // HA Discovery, a zigbee device without exposes), or it is a lock or
+    // siren: only a MANAGER or ADMIN (fails closed, as the AI channels do
+    // for everyone).
+    const refusal = commandRefusal({
+      mayControl: true,
+      mayCritical: mayRunCriticalActions(role),
+      actions: () =>
+        getAdapter(device.protocol).getAvailableActions(device.attributes),
+      command,
+    });
+    if (refusal?.reason === 'UNKNOWN_ACTIONS') {
+      return {
+        ok: false,
+        code: 'FORBIDDEN_ROLE',
+        error: `Only a MANAGER or ADMIN can control ${device.name}: its actions are not known`,
+      };
+    }
+    if (refusal?.reason === 'CRITICAL') {
+      return {
+        ok: false,
+        code: 'FORBIDDEN_ROLE',
+        error: `Only a MANAGER or ADMIN can operate locks and sirens (${refusal.keys.join(', ')} of ${device.name})`,
+      };
     }
     return await this.natsClient.sendMessage<
       {
