@@ -30,6 +30,8 @@ services:
     volumes:
       - ./mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
       - ./mosquitto/passwords:/mosquitto/config/passwords:ro
+      # Display hub, with acl_file in mosquitto.conf (README "Display hub"):
+      # - ./mosquitto/acl:/mosquitto/config/acl:ro
       - mosquitto-data:/mosquitto/data
       - mosquitto-log:/mosquitto/log
     ports:
@@ -66,6 +68,8 @@ services:
       # Embedded SQLite + watchdog cadence:
       - SQLITE_PATH=/data/edge.db
       - WATCHDOG_INTERVAL_SECONDS=${WATCHDOG_INTERVAL_SECONDS:-300}
+      # Display hub (home touchscreens over the local broker). Off unless `true`.
+      - DISPLAY_HUB_ENABLED=${DISPLAY_HUB_ENABLED:-false}
     volumes:
       - edge-rules-data:/data
     networks:

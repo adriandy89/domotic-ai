@@ -33,9 +33,12 @@ function homeFixture() {
     organization_id: 'org-1',
     timezone: 'Europe/Madrid',
     devices: [
-      { id: 'tv1', unique_id: 'tv1', protocol: 'wifi', attributes: { source: 'hadiscovery' } },
-      { id: 'plug', unique_id: 'plug', protocol: 'zigbee', attributes: {} },
-      { id: 'unref', unique_id: 'unref', protocol: 'zigbee', attributes: {} },
+      { id: 'tv1', unique_id: 'tv1', protocol: 'wifi', attributes: { source: 'hadiscovery' }, name: 'TV', disabled: false, organization_id: 'org-1' },
+      { id: 'plug', unique_id: 'plug', protocol: 'zigbee', attributes: {}, name: 'Plug', disabled: false, organization_id: 'org-1' },
+      { id: 'unref', unique_id: 'unref', protocol: 'zigbee', attributes: {}, name: 'Lamp', disabled: false, organization_id: 'org-1' },
+      // Paired but not approved yet: never commanded through the hub.
+      { id: 'new', unique_id: 'new-relay', protocol: 'zigbee', attributes: {}, name: 'Gate', disabled: true, organization_id: 'org-1' },
+      { id: 'alien', unique_id: 'alien', protocol: 'zigbee', attributes: {}, name: 'Alien', disabled: false, organization_id: 'org-2' },
     ],
     rules: [
       baseRule({
@@ -153,5 +156,26 @@ describe('serializeEdgeBundle', () => {
       select: { id: true, allow_control: true, allow_critical: true },
       orderBy: { created_at: 'asc' },
     });
+  });
+
+  it('lists what the displays may command through the hub: enabled devices of the home and its organization', async () => {
+    const db = makeDb(homeFixture());
+    const bundle = await serializeEdgeBundle(db, 'home-1');
+    expect(bundle!.displayDevices).toEqual([
+      { protocol: 'zigbee', uniqueId: 'unref' },
+      { protocol: 'zigbee', uniqueId: 'plug' },
+      { protocol: 'wifi', uniqueId: 'tv1' },
+    ]);
+    const arg = db.home.findUnique.mock.calls[0][0];
+    expect(arg.select.devices.select).toEqual(
+      expect.objectContaining({ disabled: true, organization_id: true, name: true }),
+    );
+  });
+
+  it('lists no devices for the hub when the home has no live display', async () => {
+    const db = makeDb({ ...homeFixture(), display_tokens: [] });
+    const bundle = await serializeEdgeBundle(db, 'home-1');
+    expect(bundle!.displays).toEqual([]);
+    expect(bundle).not.toHaveProperty('displayDevices');
   });
 });

@@ -1,14 +1,17 @@
-//! The display app (cloud mode): three network threads (live stream,
-//! snapshot and image, commands) feed one UI loop through a channel. The
-//! UI draws only when something changed, turns the screen off when told
-//! or idle, and starts from the cache so it draws at once, even offline.
+//! The display app: network threads (the platform's live stream, snapshot
+//! and image, commands; the home hub when configured) feed one UI loop
+//! through a channel. One path is active at a time (`hub::path`): the hub
+//! when healthy, else the platform, else read-only. The UI draws only when
+//! something changed, turns the screen off when told or idle, and starts
+//! from the cache so it draws at once, even offline.
 
 use crate::api::{Api, ApiError, SnapshotFetch};
 use crate::cache::Cache;
 use crate::command;
-use crate::config::Config;
+use crate::config::{Config, Connection};
 use crate::contract::{CommandRequest, CommandResponse, Snapshot, StreamEvent};
 use crate::debug::Hooks;
+use crate::hub::{self, DeviceState, HubCommand, HubEvent, Path};
 use crate::i18n::I18n;
 use crate::kms::{OffMethod, Screen};
 use crate::model::{Applied, HomeState, PENDING_FOR};
@@ -21,6 +24,8 @@ use crate::ui::{self, Conn, Effect, Frame, View};
 use anyhow::{Context, Result};
 use egui::{Pos2, Rect, ViewportId, pos2, vec2};
 use glow::HasContext;
+use serde_json::Value;
+use std::collections::HashMap;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
@@ -57,6 +62,7 @@ enum Msg {
         result: Result<CommandResponse, String>,
     },
     Unlinked,
+    Hub(HubEvent),
 }
 
 enum Fetch {
@@ -238,6 +244,14 @@ struct Runtime {
     image_backoff: Duration,
     fetch: Sender<Fetch>,
     commands: Sender<(CommandRequest, Instant)>,
+    /// For the hub threads, started once the home is known.
+    tx: Sender<Msg>,
+    hub: Option<Sender<HubCommand>>,
+    hub_healthy: bool,
+    /// The hub has said something (healthy or not) since the start.
+    hub_heard: bool,
+    /// The hub's latest state per device, applied while it is the path.
+    hub_states: HashMap<(String, String), DeviceState>,
 }
 
 impl Runtime {
@@ -251,6 +265,166 @@ impl Runtime {
                     .map(|s| s.snapshot.display.language.clone())
             })
             .unwrap_or_else(|| "en".into())
+    }
+
+    fn path(&self) -> Path {
+        hub::path(
+            self.config.connection,
+            self.hub_healthy,
+            self.conn == Conn::Online,
+        )
+    }
+
+    /// The connection pill, and whether commands can go anywhere.
+    fn shown_conn(&self) -> Conn {
+        match self.path() {
+            Path::Hub => Conn::Local,
+            Path::Cloud => Conn::Online,
+            Path::None if self.config.connection == Connection::Hub => {
+                if self.hub_heard {
+                    Conn::Offline
+                } else {
+                    Conn::Connecting
+                }
+            }
+            Path::None => self.conn,
+        }
+    }
+
+    /// The hub threads, once: they need the home's id (from the snapshot).
+    fn start_hub(&mut self) {
+        if self.hub.is_some() {
+            return;
+        }
+        let (Some(config), Some(state)) = (self.config.hub.clone(), &self.state) else {
+            return;
+        };
+        let home = state.snapshot.home.unique_id.clone();
+        let display = state.snapshot.display.id.clone();
+        log(format!(
+            "hub: {}:{} ({:?})",
+            config.host, config.port, self.config.connection
+        ));
+        match hub::spawn(config, &home, &display, self.tx.clone(), Msg::Hub) {
+            Ok(tx) => self.hub = Some(tx),
+            Err(e) => log(format!("hub: cannot start: {e}")),
+        }
+    }
+
+    /// Everything the hub has said, again: while it is the path, it has the
+    /// last word over a snapshot the platform built from what it saw.
+    fn apply_hub_states(&mut self) {
+        let states: Vec<DeviceState> = self.hub_states.values().cloned().collect();
+        for st in &states {
+            self.apply_hub_state(st);
+        }
+    }
+
+    /// Applies what the hub says of a device: only if it is newer than what
+    /// is shown (the last writer wins: a hub back from a restart may hold
+    /// states older than the platform's), and only the values that differ
+    /// from those shown (the hub always sends the whole state: a report of
+    /// the power alone must not undo a command still on its way).
+    fn apply_hub_state(&mut self, st: &DeviceState) -> bool {
+        let Some(s) = &mut self.state else {
+            return false;
+        };
+        let Some(device_id) = s.device_id_for(&st.protocol, &st.unique_id) else {
+            return false;
+        };
+        let Some(shown) = s.device(&device_id) else {
+            return false;
+        };
+        if !newer(st.updated_at.as_deref(), shown.updated_at.as_deref()) {
+            return false;
+        }
+        let data: serde_json::Map<String, Value> = st
+            .data
+            .iter()
+            .filter(|(k, v)| shown.data.get(*k) != Some(*v))
+            .map(|(k, v)| (k.clone(), v.clone()))
+            .collect();
+        let online_changed = st.online.is_some_and(|o| o != shown.online);
+        let mut changed = false;
+        if !data.is_empty() {
+            let event = StreamEvent::SensorData {
+                device_id: device_id.clone(),
+                timestamp: st.updated_at.clone().map_or(Value::Null, Value::String),
+                data,
+            };
+            changed |= s.apply(&event) == Applied::Changed;
+        }
+        if let Some(online) = st.online
+            && online_changed
+        {
+            let event = StreamEvent::Availability { device_id, online };
+            changed |= s.apply(&event) == Applied::Changed;
+        }
+        self.data_dirty |= changed;
+        changed
+    }
+
+    fn on_hub(&mut self, event: HubEvent, time: f64) -> bool {
+        match event {
+            HubEvent::Healthy(healthy) => {
+                let before = self.path();
+                self.hub_healthy = healthy;
+                self.hub_heard = true;
+                let after = self.path();
+                if after == Path::Hub && before != Path::Hub {
+                    log("hub: healthy, states and commands go through it");
+                    self.apply_hub_states();
+                } else if before == Path::Hub && after != Path::Hub {
+                    log(format!("hub: not healthy, now {after:?}"));
+                    // What the platform saw meanwhile.
+                    if after == Path::Cloud {
+                        self.refetch();
+                    }
+                }
+                true
+            }
+            HubEvent::State(st) => {
+                let changed = self.path() == Path::Hub && self.apply_hub_state(&st);
+                self.hub_states
+                    .insert((st.protocol.clone(), st.unique_id.clone()), st);
+                changed
+            }
+            HubEvent::Done {
+                device_id,
+                request_id,
+                result,
+            } => self.command_done(device_id, request_id, result, time),
+        }
+    }
+
+    fn command_done(
+        &mut self,
+        device_id: String,
+        request_id: String,
+        result: Result<CommandResponse, String>,
+        time: f64,
+    ) -> bool {
+        let refused = match result {
+            Ok(r) if r.ok => None,
+            Ok(r) => Some(r.code.unwrap_or_else(|| "UNKNOWN".into())),
+            Err(code) => Some(code),
+        };
+        match refused {
+            None => {
+                if let Some(s) = &mut self.state {
+                    s.sent(&device_id, &request_id, Instant::now());
+                }
+            }
+            Some(code) => {
+                log(format!("command to {device_id} refused: {code}"));
+                if let Some(s) = &mut self.state {
+                    s.clear_pending(&device_id, &request_id);
+                }
+                let text = self.i18n.error(&code);
+                self.view.command_failed(&device_id, text, time);
+            }
+        }
+        true
     }
 
     /// The platform took the token: whatever said otherwise is over.
@@ -273,6 +447,10 @@ impl Runtime {
             Some(s) if s.snapshot.home.id == snapshot.home.id => s.replace(snapshot),
             _ => self.state = Some(HomeState::new(snapshot)),
         }
+        if self.path() == Path::Hub {
+            self.apply_hub_states();
+        }
+        self.start_hub();
         self.i18n = I18n::new(&self.language());
         if url != self.image_url {
             self.image = None;
@@ -340,6 +518,15 @@ impl Runtime {
                 changed
             }
             Msg::Event(event) => {
+                // While the hub is the path, device data comes from it alone.
+                if self.path() == Path::Hub
+                    && matches!(
+                        event,
+                        StreamEvent::SensorData { .. } | StreamEvent::Availability { .. }
+                    )
+                {
+                    return false;
+                }
                 let Some(s) = &mut self.state else {
                     return false;
                 };
@@ -360,29 +547,8 @@ impl Runtime {
                 device_id,
                 request_id,
                 result,
-            } => {
-                let refused = match result {
-                    Ok(r) if r.ok => None,
-                    Ok(r) => Some(r.code.unwrap_or_else(|| "UNKNOWN".into())),
-                    Err(code) => Some(code),
-                };
-                match refused {
-                    None => {
-                        if let Some(s) = &mut self.state {
-                            s.sent(&device_id, &request_id, Instant::now());
-                        }
-                    }
-                    Some(code) => {
-                        log(format!("command to {device_id} refused: {code}"));
-                        if let Some(s) = &mut self.state {
-                            s.clear_pending(&device_id, &request_id);
-                        }
-                        let text = self.i18n.error(&code);
-                        self.view.command_failed(&device_id, text, time);
-                    }
-                }
-                true
-            }
+            } => self.command_done(device_id, request_id, result, time),
+            Msg::Hub(event) => self.on_hub(event, time),
             Msg::Unlinked => {
                 if !self.unlinked {
                     log("unlinked: the token was refused; cache wiped");
@@ -413,22 +579,60 @@ impl Runtime {
     }
 
     fn send(&mut self, device_id: &str, intent: &command::Intent, now: Instant, time: f64) {
+        let path = self.path();
         let Some(state) = &mut self.state else {
             return;
         };
         let Some(device) = state.device(device_id) else {
             return;
         };
-        match command::build(device, intent) {
-            Some(req) => {
+        let Some(req) = command::build(device, intent) else {
+            let text = self.i18n.error("INVALID_COMMAND");
+            self.view.command_failed(device_id, text, time);
+            return;
+        };
+        // The hub never runs locks and alarms (a display's password crosses
+        // the LAN in clear until it has TLS): the platform does, over HTTPS.
+        let path = match path {
+            Path::Hub if device.critical && self.conn == Conn::Online => Path::Cloud,
+            Path::Hub if device.critical => {
+                let text = self.i18n.error("HUB_NO_CRITICAL");
+                self.view.command_failed(device_id, text, time);
+                return;
+            }
+            other => other,
+        };
+        match (path, &self.hub) {
+            (Path::Hub, Some(hub)) => {
+                let job = HubCommand {
+                    protocol: device.protocol.clone(),
+                    unique_id: device.unique_id.clone(),
+                    request: req.clone(),
+                    asked: now,
+                };
+                state.set_pending(device_id, &req.request_id, &req.command, now);
+                let _ = hub.send(job);
+            }
+            (Path::Cloud, _) => {
                 state.set_pending(device_id, &req.request_id, &req.command, now);
                 let _ = self.commands.send((req, now));
             }
-            None => {
-                let text = self.i18n.error("INVALID_COMMAND");
+            _ => {
+                let text = self.i18n.error("NETWORK");
                 self.view.command_failed(device_id, text, time);
             }
         }
+    }
+}
+
+/// Whether a state stamped `incoming` may replace one stamped `shown`: the
+/// later wins (ISO-8601 UTC, `toISOString` on both sides: they sort as text).
+/// Unstamped loses to stamped; anything beats nothing.
+fn newer(incoming: Option<&str>, shown: Option<&str>) -> bool {
+    match (incoming, shown) {
+        (_, None) => true,
+        (None, Some(_)) => false,
+        (Some(i), Some(s)) => i >= s,
     }
 }
 
@@ -541,8 +745,6 @@ pub fn run() -> Result<()> {
             .name("stream".into())
             .spawn(move || stream_thread(api, tx))?;
     }
-    drop(tx);
-
     let gl = screen.gl().clone();
     let mut painter = egui_glow::Painter::new(gl.clone(), "", None, false)
         .map_err(|e| anyhow::anyhow!("egui painter: {e}"))?;
@@ -577,6 +779,11 @@ pub fn run() -> Result<()> {
         image_backoff: IMAGE_RETRY_FIRST,
         fetch: fetch_tx,
         commands: cmd_tx,
+        tx,
+        hub: None,
+        hub_healthy: false,
+        hub_heard: false,
+        hub_states: HashMap::new(),
     };
     rt.theme.apply(&ctx);
     if let Some(snapshot) = cached {
@@ -755,7 +962,7 @@ pub fn run() -> Result<()> {
         let mut out = {
             let frame = Frame {
                 state: rt.state.as_ref(),
-                conn: rt.conn,
+                conn: rt.shown_conn(),
                 unlinked: rt.unlinked,
                 problem: rt.problem.as_deref(),
                 image: rt.image.as_ref(),
@@ -858,6 +1065,211 @@ fn turn_off(screen: &mut Screen, gl: &glow::Context) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A runtime without threads, screen or GPU: what `handle` decides.
+    fn runtime(connection: Connection) -> Runtime {
+        let vars: HashMap<String, String> = [
+            ("CENTRAL_API_URL", "https://example.test"),
+            (
+                "DISPLAY_TOKEN",
+                "dsp_abcdefghijklmnopqrstuvwxyz0123456789-_ABCD",
+            ),
+            ("DISPLAY_STATE_DIR", "/nonexistent/domotic-display-test"),
+        ]
+        .into_iter()
+        .map(|(k, v)| (k.to_string(), v.to_string()))
+        .collect();
+        let mut config = Config::from_vars(&vars).unwrap();
+        config.connection = connection;
+        let (fetch, _) = mpsc::channel();
+        let (commands, _) = mpsc::channel();
+        let (tx, _) = mpsc::channel();
+        Runtime {
+            i18n: I18n::new("en"),
+            cache: Cache::new(config.state_dir.clone()),
+            config,
+            state: None,
+            view: View::new(0, 0.0),
+            theme: Theme::default(),
+            conn: Conn::Online,
+            unlinked: false,
+            problem: None,
+            image: None,
+            image_url: None,
+            data_dirty: false,
+            unlinked_flag: Arc::new(AtomicBool::new(false)),
+            image_retry_at: None,
+            image_backoff: IMAGE_RETRY_FIRST,
+            fetch,
+            commands,
+            tx,
+            hub: None,
+            hub_healthy: false,
+            hub_heard: false,
+            hub_states: HashMap::new(),
+        }
+    }
+
+    fn fixture() -> Snapshot {
+        let path = format!(
+            "{}/contract/fixtures/snapshot.v1.json",
+            env!("CARGO_MANIFEST_DIR")
+        );
+        serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap()
+    }
+
+    #[test]
+    fn a_platform_snapshot_does_not_undo_what_the_hub_said() {
+        let ctx = egui::Context::default();
+        let mut rt = runtime(Connection::Auto);
+        let mut snap = fixture();
+        snap.devices[0].online = false;
+        let (id, protocol, unique_id) = (
+            snap.devices[0].id.clone(),
+            snap.devices[0].protocol.clone(),
+            snap.devices[0].unique_id.clone(),
+        );
+        rt.adopt(snap.clone(), &ctx);
+        rt.on_hub(HubEvent::Healthy(true), 0.0);
+        rt.on_hub(
+            HubEvent::State(DeviceState {
+                protocol,
+                unique_id,
+                data: serde_json::Map::new(),
+                online: Some(true),
+                // The hub always stamps it; this is later than the fixture.
+                updated_at: Some("2030-01-01T00:00:00.000Z".into()),
+            }),
+            0.0,
+        );
+        let online = |rt: &Runtime| rt.state.as_ref().unwrap().device(&id).unwrap().online;
+        assert!(online(&rt), "the hub's word is applied");
+        // The platform answers late, with what it saw before.
+        rt.adopt(snap.clone(), &ctx);
+        assert!(online(&rt), "the hub is the path: its word stands");
+        // Off the hub, the platform is the source again.
+        rt.on_hub(HubEvent::Healthy(false), 0.0);
+        rt.adopt(snap, &ctx);
+        assert!(!online(&rt));
+    }
+
+    fn hub_state(d: &crate::contract::Device, data: Value, at: &str) -> DeviceState {
+        DeviceState {
+            protocol: d.protocol.clone(),
+            unique_id: d.unique_id.clone(),
+            data: data.as_object().unwrap().clone(),
+            online: Some(true),
+            updated_at: Some(at.into()),
+        }
+    }
+
+    #[test]
+    fn an_old_hub_state_does_not_undo_newer_platform_data() {
+        let ctx = egui::Context::default();
+        let mut rt = runtime(Connection::Auto);
+        let mut snap = fixture();
+        let d = &mut snap.devices[0];
+        d.data.insert("state".into(), "UNLOCK".into());
+        d.updated_at = Some("2026-12-05T12:00:00.000Z".into());
+        let device = d.clone();
+        rt.adopt(snap, &ctx);
+        // What the hub kept from before its engine restarted.
+        rt.on_hub(
+            HubEvent::State(hub_state(
+                &device,
+                serde_json::json!({"state": "LOCK"}),
+                "2026-12-05T11:00:00.000Z",
+            )),
+            0.0,
+        );
+        rt.on_hub(HubEvent::Healthy(true), 0.0);
+        let shown = |rt: &Runtime| {
+            rt.state.as_ref().unwrap().device(&device.id).unwrap().data["state"].clone()
+        };
+        assert_eq!(shown(&rt), "UNLOCK", "the platform saw it later");
+        rt.on_hub(
+            HubEvent::State(hub_state(
+                &device,
+                serde_json::json!({"state": "LOCK"}),
+                "2026-12-05T12:00:01.000Z",
+            )),
+            0.0,
+        );
+        assert_eq!(shown(&rt), "LOCK", "a newer word from the hub wins");
+    }
+
+    #[test]
+    fn a_state_resent_for_another_key_keeps_a_command_on_its_way() {
+        let ctx = egui::Context::default();
+        let mut rt = runtime(Connection::Auto);
+        let snap = fixture();
+        let device = snap.devices[0].clone();
+        rt.adopt(snap, &ctx);
+        rt.on_hub(HubEvent::Healthy(true), 0.0);
+        rt.on_hub(
+            HubEvent::State(hub_state(
+                &device,
+                serde_json::json!({"state": "OFF", "power": 0}),
+                "2026-12-05T12:00:00.000Z",
+            )),
+            0.0,
+        );
+        let mut command = serde_json::Map::new();
+        command.insert("state".into(), "ON".into());
+        rt.state
+            .as_mut()
+            .unwrap()
+            .set_pending(&device.id, "r1", &command, Instant::now());
+        // The plug reports its power; its state is the old one, unchanged.
+        rt.on_hub(
+            HubEvent::State(hub_state(
+                &device,
+                serde_json::json!({"state": "OFF", "power": 5}),
+                "2026-12-05T12:00:01.000Z",
+            )),
+            0.0,
+        );
+        let s = rt.state.as_ref().unwrap();
+        assert!(s.is_pending(&device.id), "the ON on its way still shows");
+        assert_eq!(s.device(&device.id).unwrap().data["power"], 5);
+    }
+
+    #[test]
+    fn critical_commands_go_through_the_platform_even_on_the_hub() {
+        let ctx = egui::Context::default();
+        let mut rt = runtime(Connection::Auto);
+        let snap = fixture();
+        let lock = snap.devices.iter().find(|d| d.critical).unwrap().clone();
+        let light = snap
+            .devices
+            .iter()
+            .find(|d| !d.critical && d.primary.is_some())
+            .unwrap()
+            .clone();
+        rt.adopt(snap, &ctx);
+        let (hub_tx, hub_rx) = mpsc::channel();
+        let (cloud_tx, cloud_rx) = mpsc::channel();
+        rt.hub = Some(hub_tx);
+        rt.commands = cloud_tx;
+        rt.on_hub(HubEvent::Healthy(true), 0.0);
+        let off = command::Intent::Primary { on: false };
+        rt.send(&light.id, &off, Instant::now(), 0.0);
+        assert!(hub_rx.try_recv().is_ok(), "the light: through the hub");
+        rt.send(&lock.id, &off, Instant::now(), 0.0);
+        assert!(
+            hub_rx.try_recv().is_err(),
+            "the lock: never through the hub"
+        );
+        assert_eq!(cloud_rx.try_recv().unwrap().0.device_id, lock.id);
+        // Without the platform: refused here, with the reason.
+        rt.conn = Conn::Offline;
+        rt.send(&lock.id, &off, Instant::now(), 1.0);
+        assert!(hub_rx.try_recv().is_err() && cloud_rx.try_recv().is_err());
+        assert_eq!(
+            rt.view.error(&lock.id),
+            Some(rt.i18n.error("HUB_NO_CRITICAL").as_str())
+        );
+    }
 
     #[test]
     fn the_ui_scale_follows_the_screen_width() {

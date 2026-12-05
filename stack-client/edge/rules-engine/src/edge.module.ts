@@ -11,6 +11,7 @@ import { SchedulesService } from './schedules/schedules.service';
 import { WatchdogService } from './watchdog/watchdog.service';
 import { SyncService } from './sync/sync.service';
 import { UploadService } from './upload/upload.service';
+import { DisplayHubService } from './display-hub/display-hub.service';
 
 @Module({
   providers: [
@@ -26,6 +27,7 @@ import { UploadService } from './upload/upload.service';
     WatchdogService,
     SyncService,
     UploadService,
+    DisplayHubService,
   ],
 })
 export class EdgeModule {}

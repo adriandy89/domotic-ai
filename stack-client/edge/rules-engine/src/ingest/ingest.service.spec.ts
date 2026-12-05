@@ -63,6 +63,7 @@ function makeIngest() {
     handler(
       topic,
       Buffer.from(typeof payload === 'string' ? payload : JSON.stringify(payload)),
+      false,
     );
 
   return { feed, telemetry, state, events, subscriptions };

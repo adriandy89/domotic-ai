@@ -330,7 +330,7 @@ size: at most 512 KB.
 | Topic | Direction | Payload |
 |---|---|---|
 | `{displayId}/cmd` | display → hub | `{requestId, protocol, uniqueId, command}` |
-| `res/{requestId}` | hub → display | `{requestId, ok, code?}` |
+| `{displayId}/res/{requestId}` | hub → that display | `{requestId, ok, code?}` |
 | `state/{protocol}/{uniqueId}` | hub → displays, retained | `{data, online, updatedAt}`, normalized |
 | `hub/status` | hub, retained, LWT | `{"status":"online","version":…}`; LWT `{"status":"offline"}` |
 
@@ -339,6 +339,11 @@ size: at most 512 KB.
   bridge config and the template in `web/src/lib/integration-templates.ts`.
 
 ### How a command is handled
+
+> Amended after the review (2026-12-05): only the devices the bundle lists in `displayDevices`,
+> nothing critical through the hub (`HUB_NO_CRITICAL`, it goes through the platform), a `requestId`
+> taken once for 24 h, and a display that refuses a broker without the ACL. Details in the edge
+> README ("Display hub") and the F5 plan ("Revisión").
 
 1. The `displayId` is taken from the topic. It must be in the bundle's `displays` list (see below), or the
    command is refused (fail closed).

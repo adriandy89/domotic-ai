@@ -2,6 +2,7 @@ import { DbService } from '@app/db';
 import {
   EdgeApplianceMonitor,
   EdgeDisplay,
+  EdgeDisplayDevice,
   EdgeBundle,
   EdgeDeviceMeta,
   EdgeRule,
@@ -10,6 +11,9 @@ import {
   SignedEdgeBundle,
   signBundle,
 } from '@app/rules-evaluator';
+
+/** As many devices as a display's snapshot shows (apps/api MAX_DEVICES). */
+const DISPLAY_DEVICES_MAX = 500;
 
 /**
  * Builds the offline rules bundle for a home from Postgres. This is the single
@@ -48,6 +52,10 @@ export async function serializeEdgeBundle(
           unique_id: true,
           protocol: true,
           attributes: true,
+          // Hub mode: which of them the displays may command.
+          name: true,
+          disabled: true,
+          organization_id: true,
         },
       },
       rules: {
@@ -221,6 +229,15 @@ export async function serializeEdgeBundle(
     allowCritical: d.allow_critical,
   }));
 
+  // What a display's snapshot shows (apps/api display-snapshot: enabled, of
+  // the home and its organization, the first 500 by name) is all the hub may
+  // command: a device paired but not approved, or turned off, is refused.
+  const displayDevices: EdgeDisplayDevice[] = home.devices
+    .filter((d) => !d.disabled && d.organization_id === home.organization_id)
+    .sort((a, b) => (a.name ?? '').localeCompare(b.name ?? ''))
+    .slice(0, DISPLAY_DEVICES_MAX)
+    .map((d) => ({ protocol: d.protocol, uniqueId: d.unique_id }));
+
   return {
     homeUniqueId: home.unique_id,
     organizationId: home.organization_id,
@@ -231,6 +248,7 @@ export async function serializeEdgeBundle(
     schedules,
     applianceMonitors,
     displays,
+    ...(displays.length > 0 ? { displayDevices } : {}),
   };
 }
 

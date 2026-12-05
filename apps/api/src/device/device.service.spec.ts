@@ -36,8 +36,14 @@ function makeService(device: unknown = null) {
   };
   const nats = { sendMessage: jest.fn().mockResolvedValue({ ok: true }) };
   const cache = {};
-  const service = new DeviceService(db as any, nats as any, cache as any);
-  return { service, db, nats };
+  const edgeSync = { notifyByHomeId: jest.fn().mockResolvedValue(undefined) };
+  const service = new DeviceService(
+    db as any,
+    nats as any,
+    cache as any,
+    edgeSync as any,
+  );
+  return { service, db, nats, edgeSync };
 }
 
 const zigbee = (expose: Record<string, unknown>) => ({
@@ -347,5 +353,48 @@ describe('DeviceService management scope (enable/disable, learned commands)', ()
     expect(db.deviceLearnedCommands.delete).toHaveBeenCalledWith({
       where: { id: 'c1', device: member('u1') },
     });
+  });
+});
+
+// The edge bundle lists what a home's displays may command through the hub
+// (enabled devices of the home): any change to that set republishes it.
+describe('DeviceService republishes the edge bundle of the homes it changes', () => {
+  const admin = { id: 'u9', role: 'ADMIN', organization_id: 'org1' };
+
+  it.each(['disableMany', 'enableMany'] as const)(
+    '%s: once per home of the devices',
+    async (method) => {
+      const { service, db, edgeSync } = makeService();
+      db.device.count.mockResolvedValue(4);
+      db.device.findMany.mockResolvedValue([
+        { id: 'd1', home_id: 'h1' },
+        { id: 'd2', home_id: 'h1' },
+        { id: 'd3', home_id: null },
+        { id: 'd4', home_id: 'h2' },
+      ]);
+      await service[method](['d1', 'd2', 'd3', 'd4'], admin);
+      expect(edgeSync.notifyByHomeId.mock.calls).toEqual([['h1'], ['h2']]);
+    },
+  );
+
+  it('update: the home it left and the one it joined', async () => {
+    const { service, db, edgeSync } = makeService({ id: 'd1', home_id: 'h-old' });
+    db.device.update.mockResolvedValue({ id: 'd1', home_id: 'h-own' });
+    await service.update('d1', { home_id: 'h-own' } as any, 'org1');
+    expect(edgeSync.notifyByHomeId.mock.calls).toEqual([['h-old'], ['h-own']]);
+  });
+
+  it('delete: the home it was in', async () => {
+    const { service, db, edgeSync } = makeService();
+    (db.device as any).delete = jest.fn().mockResolvedValue({ home_id: 'h1' });
+    await service.delete('d1', 'org1');
+    expect(edgeSync.notifyByHomeId).toHaveBeenCalledWith('h1');
+  });
+
+  it('a failed republish does not fail the change', async () => {
+    const { service, db, edgeSync } = makeService();
+    db.device.findMany.mockResolvedValue([{ id: 'd1', home_id: 'h1' }]);
+    edgeSync.notifyByHomeId.mockRejectedValue(new Error('db down'));
+    await expect(service.enableMany(['d1'], admin)).resolves.toEqual({ ok: true });
   });
 });

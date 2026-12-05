@@ -13,6 +13,7 @@ mod config;
 mod contract;
 mod cube;
 mod debug;
+mod hub;
 mod i18n;
 mod kms;
 mod model;

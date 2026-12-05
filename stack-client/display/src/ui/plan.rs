@@ -210,7 +210,7 @@ pub fn draw_marker(
             if selected { theme.text } else { color },
         ),
     );
-    let unlocked = d.kind == "lock" && status == Status::Off;
+    let unlocked = super::panel::flavor(d) == super::panel::Flavor::Lock && status == Status::Off;
     let icon_color = if status == Status::Offline {
         theme.muted
     } else {

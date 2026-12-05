@@ -14,7 +14,32 @@ const LANGUAGES: [&str; 3] = ["en", "es", "fr"];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Connection {
+    /// The platform only.
     Cloud,
+    /// The home's hub when it is healthy, else the platform.
+    Auto,
+    /// The hub only (the platform still gives the home's model).
+    Hub,
+}
+
+/// The home hub's broker (`HUB_*`): plain MQTT on the home's LAN.
+#[derive(Clone, PartialEq, Eq)]
+pub struct HubConfig {
+    pub host: String,
+    pub port: u16,
+    pub user: Option<String>,
+    pub pass: Option<String>,
+}
+
+impl std::fmt::Debug for HubConfig {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("HubConfig")
+            .field("host", &self.host)
+            .field("port", &self.port)
+            .field("user", &self.user)
+            .field("pass", &self.pass.as_ref().map(|_| "<hidden>"))
+            .finish()
+    }
 }
 
 /// `Debug` by hand: the token and the PIN never reach a log.
@@ -24,6 +49,8 @@ pub struct Config {
     pub api_url: String,
     pub token: String,
     pub connection: Connection,
+    /// Set with `Auto` and `Hub`.
+    pub hub: Option<HubConfig>,
     /// Forced UI language; else the snapshot's.
     pub language: Option<String>,
     /// Asked before critical actions (locks, alarms).
@@ -42,6 +69,7 @@ impl std::fmt::Debug for Config {
             .field("api_url", &self.api_url)
             .field("token", &"<hidden>")
             .field("connection", &self.connection)
+            .field("hub", &self.hub)
             .field("language", &self.language)
             .field("pin", &self.pin.as_ref().map(|_| "<hidden>"))
             .field("idle_off", &self.idle_off)
@@ -117,6 +145,52 @@ fn token(raw: &str) -> Result<String> {
     }
 }
 
+/// A host name or an IP literal (`[::1]` for IPv6): nothing else.
+fn hub_host(raw: &str) -> Result<String> {
+    let bare = raw.strip_prefix('[').and_then(|h| h.strip_suffix(']'));
+    let ok = match bare {
+        Some(v6) => !v6.is_empty() && v6.bytes().all(|b| b.is_ascii_hexdigit() || b == b':'),
+        None => {
+            !raw.is_empty()
+                && raw.len() <= 253
+                && !raw.starts_with(['-', '.'])
+                && raw
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'.')
+        }
+    };
+    if ok {
+        Ok(bare.unwrap_or(raw).to_string())
+    } else {
+        bail!("HUB_HOST must be a host name or an IP address, not {raw:?}")
+    }
+}
+
+fn hub(vars: &HashMap<String, String>) -> Result<Option<HubConfig>> {
+    let get = |k: &str| vars.get(k).map(String::as_str).filter(|v| !v.is_empty());
+    let Some(host) = get("HUB_HOST") else {
+        return Ok(None);
+    };
+    let port = match get("HUB_PORT") {
+        None => 1883,
+        Some(p) => match p.parse::<u16>() {
+            Ok(p) if p > 0 => p,
+            _ => bail!("HUB_PORT must be 1 to 65535, not {p:?}"),
+        },
+    };
+    let user = get("HUB_MQTT_USER").map(str::to_string);
+    let pass = get("HUB_MQTT_PASS").map(str::to_string);
+    if user.is_some() != pass.is_some() {
+        bail!("HUB_MQTT_USER and HUB_MQTT_PASS go together");
+    }
+    Ok(Some(HubConfig {
+        host: hub_host(host)?,
+        port,
+        user,
+        pass,
+    }))
+}
+
 fn flag(vars: &HashMap<String, String>, key: &str) -> Result<bool> {
     match vars.get(key).map(String::as_str) {
         None | Some("" | "0" | "false") => Ok(false),
@@ -133,12 +207,20 @@ impl Config {
             api_url(get("CENTRAL_API_URL").ok_or_else(|| anyhow!("CENTRAL_API_URL is missing"))?)?;
         let token =
             token(get("DISPLAY_TOKEN").ok_or_else(|| anyhow!("DISPLAY_TOKEN is missing"))?)?;
-        let connection = match get("CONNECTION").unwrap_or("cloud") {
-            // `auto` picks the hub when one is healthy; without hub support
-            // (F5) that is always the cloud.
-            "cloud" | "auto" => Connection::Cloud,
-            "hub" => bail!("CONNECTION=hub is not available in this version yet: use cloud"),
-            other => bail!("CONNECTION must be cloud, auto or hub, not {other:?}"),
+        let hub = hub(vars)?;
+        let connection = match (get("CONNECTION").unwrap_or("cloud"), &hub) {
+            ("cloud", _) => Connection::Cloud,
+            // No hub named: `auto` can only be the cloud (as before F5).
+            ("auto", None) => Connection::Cloud,
+            ("auto", Some(_)) => Connection::Auto,
+            ("hub", Some(_)) => Connection::Hub,
+            ("hub", None) => bail!("CONNECTION=hub needs HUB_HOST"),
+            (other, _) => bail!("CONNECTION must be cloud, auto or hub, not {other:?}"),
+        };
+        let hub = if connection == Connection::Cloud {
+            None
+        } else {
+            hub
         };
         let language = match get("DISPLAY_LANG") {
             None => None,
@@ -179,6 +261,7 @@ impl Config {
             api_url,
             token,
             connection,
+            hub,
             language,
             pin,
             idle_off,
@@ -304,6 +387,10 @@ mod tests {
         for (k, v) in [
             ("CONNECTION", "lan"),
             ("CONNECTION", "hub"),
+            ("HUB_HOST", "a b"),
+            ("HUB_HOST", "-x"),
+            ("HUB_HOST", "host/path"),
+            ("HUB_HOST", "[zz]"),
             ("DISPLAY_LANG", "de"),
             ("DISPLAY_PIN", "12a4"),
             ("DISPLAY_PIN", "123"),
@@ -325,6 +412,66 @@ mod tests {
         .unwrap();
         assert_eq!(c.idle_off, None);
         assert_eq!(c.connection, Connection::Cloud);
+    }
+
+    #[test]
+    fn the_hub_is_named_by_host_with_optional_credentials() {
+        let c = Config::from_vars(&vars(&[
+            ("CONNECTION", "auto"),
+            ("HUB_HOST", "192.168.1.47"),
+            ("HUB_MQTT_USER", "display-0b6f6c1e"),
+            ("HUB_MQTT_PASS", "s3cret-pass"),
+        ]))
+        .unwrap();
+        assert_eq!(c.connection, Connection::Auto);
+        let hub = c.hub.clone().unwrap();
+        assert_eq!((hub.host.as_str(), hub.port), ("192.168.1.47", 1883));
+        assert_eq!(hub.user.as_deref(), Some("display-0b6f6c1e"));
+        assert!(
+            !format!("{c:?}").contains("s3cret"),
+            "the password never logs"
+        );
+
+        let c = Config::from_vars(&vars(&[
+            ("CONNECTION", "hub"),
+            ("HUB_HOST", "[::1]"),
+            ("HUB_PORT", "1884"),
+        ]))
+        .unwrap();
+        assert_eq!(c.connection, Connection::Hub);
+        assert_eq!(
+            c.hub.unwrap(),
+            HubConfig {
+                host: "::1".into(),
+                port: 1884,
+                user: None,
+                pass: None,
+            }
+        );
+
+        // The cloud ignores a hub; a hub needs its port right and both credentials.
+        let c =
+            Config::from_vars(&vars(&[("CONNECTION", "cloud"), ("HUB_HOST", "hub.lan")])).unwrap();
+        assert_eq!((c.connection, c.hub), (Connection::Cloud, None));
+        for bad in [
+            vec![
+                ("CONNECTION", "hub"),
+                ("HUB_HOST", "hub.lan"),
+                ("HUB_PORT", "0"),
+            ],
+            vec![
+                ("CONNECTION", "hub"),
+                ("HUB_HOST", "hub.lan"),
+                ("HUB_PORT", "x"),
+            ],
+            vec![
+                ("CONNECTION", "hub"),
+                ("HUB_HOST", "hub.lan"),
+                ("HUB_MQTT_USER", "u"),
+            ],
+        ] {
+            assert!(Config::from_vars(&vars(&bad)).is_err(), "{bad:?}");
+        }
     }
 
     #[test]

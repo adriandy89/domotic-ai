@@ -99,6 +99,101 @@ talks to TBMQ from the home changes (the bridge instead of zigbee2mqtt directly)
 | AI assistant                                  | ❌ needs the backend                          |
 | Historical telemetry                          | ⏳ buffered, delivered on reconnect           |
 
+## Display hub (home touchscreens) — optional
+
+With `DISPLAY_HUB_ENABLED=true` in `.env`, the engine also serves the home's touch displays
+(`stack-client/display`) over the local broker. A display with `CONNECTION=auto` uses the hub
+while it is up, so states and commands keep working without internet, and the platform
+otherwise. **Off by default:** without the variable the engine publishes nothing new and
+installs no LWT.
+
+What the hub does (all topics under `home/id/{home}/edge/display/`):
+
+| Topic | Direction | Payload |
+| --- | --- | --- |
+| `hub/status` | hub → displays, retained, LWT | `{"status":"online","version":1}` / `{"status":"offline"}` |
+| `state/{protocol}/{uniqueId}` | hub → displays, retained | `{data, online, updatedAt}` |
+| `{displayId}/cmd` | display → hub | `{requestId, protocol, uniqueId, command}` |
+| `{displayId}/res/{requestId}` | hub → that display | `{requestId, ok, code?}` |
+
+- **Devices:** the platform lists, in the signed bundle (`displayDevices`), the home's enabled
+  devices a display may see and use. The hub publishes states and runs commands for those only;
+  their attributes come from the retained `zigbee/bridge/devices` and `discovery/#`. States are
+  normalised as mqtt-core does (zigbee, HA per entity and aggregate, availability), and one over
+  32 KiB is not published. A device disabled or removed in the web drops out with the next
+  bundle: the platform republishes it on every device change. **This needs the platform
+  version that sends `displayDevices`:** with an older bundle the hub serves no device at all
+  (`DEVICE_NOT_FOUND`), never every device.
+- **Commands**, checked in this order:
+  1. the display is in the signed bundle (`UNKNOWN_DISPLAY`);
+  2. a `requestId` already answered within 60 s gets the same answer again, and one still
+     running gets none (its answer is on its way);
+  3. at most 20 commands per 10 s per display (`RATE_LIMITED`);
+  4. the request is well formed: short ids, at most 8 keys, 8 levels and 16 KiB, no
+     `__proto__`-style keys (`INVALID_REQUEST`);
+  5. a `requestId` is taken once for 24 h, across restarts (SQLite; `DUPLICATE_REQUEST`);
+  6. no `toggle`, only absolute values (`INVALID_COMMAND`);
+  7. the device is in `displayDevices` and known locally (`DEVICE_NOT_FOUND`);
+  8. the display's permissions from the bundle, with the platform's own policy, vendored
+     (`FORBIDDEN_CONTROL`). **Nothing critical (locks, alarms) runs through the hub**, even for
+     a display allowed to: its password crosses the LAN in clear. The hub answers
+     `HUB_NO_CRITICAL` and the display sends those through the platform, or tells the user it
+     cannot while offline (`FORBIDDEN_CRITICAL` if the display may not at all);
+  9. every topic stays inside the home and outside `edge/` (`INVALID_COMMAND`).
+
+  The command is then published with PUBACK, waiting 5 s at most, and never queued while the
+  broker is away (`PUBLISH_FAILED`). Retained commands are ignored.
+- **Audit:** executions are kept in SQLite (5000 at most) and uploaded to
+  `/api/v1/edge/display-commands`.
+- **Liveness:** a display counts the hub as up only while `hub/status` says `online`. The LWT
+  turns it `offline` when the engine dies, even if mosquitto is still up (keepalive 10 s with
+  the hub on).
+- **Nothing goes up to TBMQ:** none of these topics matches the bridge's `in`/`out` patterns
+  (test `rules-engine/src/display-hub/topics.spec.ts`).
+
+**Setup.** The web admin generates everything (Homes → Displays → New display → "Through the
+home hub"): the display's `display.env`, and these steps for this Pi, in this order:
+
+1. `mosquitto/acl`: the engine (`EDGE_MQTT_USER`, `edge-rules` by default) and the home's own
+   user keep `readwrite home/id/{home}/#`. The display may only read `…/edge/display/state/#`,
+   `…/edge/display/hub/status` and its own `…/edge/display/{displayId}/res/#`, and write its
+   own `…/edge/display/{displayId}/cmd`.
+2. `acl_file /mosquitto/config/acl` in `mosquitto.conf`, and the `./mosquitto/acl` volume in
+   `docker-compose.yml`.
+3. `DISPLAY_HUB_ENABLED=true` in `.env`.
+4. The display's user in `mosquitto/passwords`: `mosquitto_passwd` without `-b` (it asks for
+   the password, so it stays out of the shell history) and without `-c`.
+5. `docker compose up -d --force-recreate mosquitto edge-rules-engine`.
+
+**Careful with the ACL.** With an `acl_file`, mosquitto checks *every* local user: a user
+missing from it can no longer publish or subscribe, and zigbee2mqtt or lan-bridge go deaf. List
+the users first (`cut -d: -f1 mosquitto/passwords`) and give each one its entry. After turning
+it on, check that:
+
+- zigbee2mqtt still publishes (the dashboard updates);
+- a command from the dashboard still reaches a device (the bridge's `in` direction);
+- the engine logs `Subscribed`.
+
+Rollback: remove `acl_file` and recreate mosquitto. **Without the ACL, displays stop using the
+hub:** on connecting, a display publishes a probe to its own answer topic, which the ACL
+forbids. If the probe comes back, the broker has no ACL (anyone could answer for the hub), so
+the display logs it once and stays on the platform.
+
+**Security.** The hub uses plain MQTT on the LAN, with a password and the ACL. The hub checks a
+display's permissions again on every command, so a compromised display cannot exceed them, and
+critical commands never take this path. Known limits until TLS and per-display credentials
+(F7):
+
+- anyone who can sniff the LAN can read the states and a display's password;
+- with a display's password, another client can act as that display (the hub cannot tell them
+  apart) and read its answers;
+- if the engine freezes while mosquitto stays up, a command it had already taken may still run
+  after the display has given up on it (non-critical only).
+
+**Revoking.** Revoking a display in the web republishes the bundle without it, and the hub
+refuses it from then on (`UNKNOWN_DISPLAY`). While the hub is offline, the revocation waits for
+it. Also remove the display's user from `passwords` and `acl`.
+
 ## Notes
 
 - **TBMQ persistent session** must be enabled for client id `{unique_id}-bridge`, or the

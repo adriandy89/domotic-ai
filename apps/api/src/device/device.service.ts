@@ -27,6 +27,7 @@ import {
 import { Prisma } from 'generated/prisma/client';
 import { CacheService } from '@app/cache';
 import { NatsClientService } from '@app/nats-client';
+import { EdgeSyncNotifier } from '../edge/edge-sync.notifier';
 
 @Injectable()
 export class DeviceService {
@@ -54,7 +55,25 @@ export class DeviceService {
     private dbService: DbService,
     private readonly natsClient: NatsClientService,
     private readonly cacheService: CacheService,
+    private readonly edgeSync: EdgeSyncNotifier,
   ) {}
+
+  /**
+   * The edge bundle lists what the home's displays may command through the
+   * hub (its enabled devices): republish it for every home a change touched.
+   * Best-effort: the change stands even if the republish fails.
+   */
+  private async republishEdge(homeIds: (string | null | undefined)[]) {
+    for (const id of new Set(homeIds.filter((h): h is string => !!h))) {
+      try {
+        await this.edgeSync.notifyByHomeId(id);
+      } catch (e) {
+        this.logger.warn(
+          `edge bundle republish failed for home=${id}: ${(e as Error).message}`,
+        );
+      }
+    }
+  }
 
   async statisticsOrgDevices(organization_id: string) {
     const [countEnabledDevices, countDisabledDevices, organization] =
@@ -159,6 +178,7 @@ export class DeviceService {
         home: { select: { unique_id: true } },
       },
     });
+    await this.republishEdge([created.home_id]);
     // ! Update uniqueId - device cache
     if (!created.disabled) {
       // await this.cacheService.set(
@@ -234,6 +254,7 @@ export class DeviceService {
         //     );
         //   }
       }
+      await this.republishEdge([previous?.home_id, updated.home_id]);
       if (previous && previous.home_id !== updated.home_id) {
         // if (previous.home_id) {
         //   const redisKeyHomeIds = `h-home-id:${previous.home_id}:devices-id`;
@@ -306,9 +327,11 @@ export class DeviceService {
       if (!verifyPermissions.ok) {
         throw new Error('Access denied to delete request devices list');
       }
-      await this.dbService.device.delete({
+      const deleted = await this.dbService.device.delete({
         where: { id, organization_id },
+        select: { home_id: true },
       });
+      await this.republishEdge([deleted.home_id]);
       // ? Update uniqueId - device cache
       // if (!deleted.disabled) {
       //   await this.cacheService.del('h-device-uniqueid:' + deleted.unique_id);
@@ -471,6 +494,7 @@ export class DeviceService {
           disabled: true,
         },
       });
+      await this.republishEdge(toDeletedFromCache.map((d) => d.home_id));
       return { ok: true };
     } catch (error: any) {
       throw new Error(error);
@@ -525,6 +549,7 @@ export class DeviceService {
           disabled: false,
         },
       });
+      await this.republishEdge(toAddToCache.map((d) => d.home_id));
       return { ok: true };
     } catch (error: any) {
       throw new Error(error);

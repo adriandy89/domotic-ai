@@ -8,6 +8,10 @@ import {
 import { MqttService } from '../mqtt/mqtt.service';
 import { EDGE_CONFIG, EdgeConfig } from '../config';
 
+export type BuiltCommand =
+  | { ok: true; messages: { topic: string; payload: string }[] }
+  | { ok: false; code: 'INVALID_COMMAND' | 'UNKNOWN_PROTOCOL' };
+
 /**
  * Turns a command object ({ attribute: value }) into MQTT message(s) using the
  * SAME protocol adapters as the central platform (vendored), then publishes them
@@ -22,12 +26,17 @@ export class CommandService {
     private readonly mqtt: MqttService,
   ) {}
 
-  /** Build + publish the command for a target device. Returns true on publish. */
-  send(device: EdgeDeviceMeta, command: Record<string, unknown>): boolean {
-    if (!command || Object.keys(command).length === 0) return false;
+  /**
+   * Validate + build the MQTT message(s) for a command, with the SAME
+   * (vendored) protocol adapters as the platform; nothing is published.
+   */
+  build(device: EdgeDeviceMeta, command: Record<string, unknown>): BuiltCommand {
+    if (!command || Object.keys(command).length === 0) {
+      return { ok: false, code: 'INVALID_COMMAND' };
+    }
     if (!isKnownProtocol(device.protocol)) {
       this.logger.warn(`Unknown protocol "${device.protocol}"; skipping`);
-      return false;
+      return { ok: false, code: 'UNKNOWN_PROTOCOL' };
     }
 
     const adapter = getAdapter(device.protocol);
@@ -42,7 +51,7 @@ export class CommandService {
             validation.errors,
           )}`,
         );
-        return false;
+        return { ok: false, code: 'INVALID_COMMAND' };
       }
     }
 
@@ -58,10 +67,16 @@ export class CommandService {
 
     if (messages.length === 0) {
       this.logger.warn(`Command for ${device.uniqueId} mapped to no messages`);
-      return false;
+      return { ok: false, code: 'INVALID_COMMAND' };
     }
+    return { ok: true, messages };
+  }
 
-    for (const msg of messages) {
+  /** Build + publish the command for a target device. Returns true on publish. */
+  send(device: EdgeDeviceMeta, command: Record<string, unknown>): boolean {
+    const built = this.build(device, command);
+    if (!built.ok) return false;
+    for (const msg of built.messages) {
       this.mqtt.publish(msg.topic, msg.payload);
       this.logger.log(`→ ${msg.topic} ${msg.payload}`);
     }

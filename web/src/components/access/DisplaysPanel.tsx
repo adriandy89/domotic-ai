@@ -10,7 +10,13 @@ import {
 import { useEffect, useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import { api } from '../../lib/api';
-import { buildDisplayEnv } from '../../lib/display-env';
+import {
+  buildDisplayEnv,
+  buildHubSetup,
+  displayMqttUser,
+  isHubHost,
+  randomHubPassword,
+} from '../../lib/display-env';
 import { Badge } from '../ui/badge';
 import { Button } from '../ui/button';
 import {
@@ -56,7 +62,13 @@ function errorStatus(error: unknown): number | undefined {
  * shown once with a ready `display.env`, and revocable. MANAGER/ADMIN only
  * (the API checks it too).
  */
-export function DisplaysPanel({ homeId }: { homeId: string }) {
+export function DisplaysPanel({
+  homeId,
+  homeUniqueId,
+}: {
+  homeId: string;
+  homeUniqueId: string;
+}) {
   const { t, i18n } = useTranslation();
   // The list as loaded for a home: loading while it is not this home's.
   const [loaded, setLoaded] = useState<{
@@ -73,6 +85,12 @@ export function DisplaysPanel({ homeId }: { homeId: string }) {
   const [creating, setCreating] = useState(false);
 
   const [revealToken, setRevealToken] = useState<string | null>(null);
+  const [revealDisplay, setRevealDisplay] = useState<DisplayRow | null>(null);
+  // Hub mode (optional): the display's broker password, made here and
+  // shown once with the token; never sent to the server.
+  const [useHub, setUseHub] = useState(false);
+  const [hubHost, setHubHost] = useState('127.0.0.1');
+  const [hubPassword, setHubPassword] = useState('');
   const [showSecret, setShowSecret] = useState(false);
   const [copiedField, setCopiedField] = useState<string | null>(null);
 
@@ -127,6 +145,10 @@ export function DisplaysPanel({ homeId }: { homeId: string }) {
       setIsCreateOpen(false);
       setDisplays((prev) => [res.data.display, ...prev]);
       setShowSecret(false);
+      setUseHub(false);
+      setHubHost('127.0.0.1');
+      setHubPassword(randomHubPassword());
+      setRevealDisplay(res.data.display);
       setRevealToken(res.data.token);
     } catch (e) {
       setIsCreateOpen(false);
@@ -163,14 +185,38 @@ export function DisplaysPanel({ homeId }: { homeId: string }) {
     setTimeout(() => setCopiedField(null), 1200);
   }
 
+  const hubUser = revealDisplay ? displayMqttUser(revealDisplay.id) : '';
+  const hubHostOk = isHubHost(hubHost.trim());
+  const hub =
+    useHub && hubHostOk && revealDisplay
+      ? { host: hubHost.trim(), user: hubUser, password: hubPassword }
+      : undefined;
   const env = revealToken
     ? buildDisplayEnv({
         apiBase: API_BASE,
         origin: window.location.origin,
         token: revealToken,
         language: i18n.language,
+        hub,
       })
     : '';
+  const hubSetup =
+    hub && revealDisplay
+      ? buildHubSetup({
+          homeUniqueId,
+          displayId: revealDisplay.id,
+          displayName: revealDisplay.name,
+          user: hubUser,
+        })
+      : '';
+  const mask = (text: string) =>
+    showSecret
+      ? text
+      : text
+          .split(revealToken ?? '\u0000')
+          .join('••••••••••••')
+          .split(hubPassword || '\u0000')
+          .join('••••••••••••');
   const live = displays.filter((d) => !d.revoked_at);
 
   return (
@@ -397,9 +443,7 @@ export function DisplaysPanel({ homeId }: { homeId: string }) {
               </Button>
             </div>
             <pre className="bg-muted/40 p-3 rounded text-xs overflow-x-auto whitespace-pre">
-              {showSecret
-                ? env
-                : env.replace(revealToken ?? '', '••••••••••••')}
+              {mask(env)}
             </pre>
             {copiedField === 'env' && (
               <p className="text-xs text-muted-foreground">
@@ -409,12 +453,85 @@ export function DisplaysPanel({ homeId }: { homeId: string }) {
             <p className="text-xs text-muted-foreground">
               {t('access.displays.envHint')}
             </p>
+
+            <div className="flex items-start justify-between gap-3 mt-3">
+              <div>
+                <Label htmlFor="display-use-hub">
+                  {t('access.displays.hubToggle')}
+                </Label>
+                <p className="text-xs text-muted-foreground">
+                  {t('access.displays.hubToggleHint')}
+                </p>
+              </div>
+              <Switch
+                id="display-use-hub"
+                checked={useHub}
+                onCheckedChange={setUseHub}
+              />
+            </div>
+            {useHub && (
+              <>
+                <Label htmlFor="display-hub-host" className="mt-2">
+                  {t('access.displays.hubHost')}
+                </Label>
+                <Input
+                  id="display-hub-host"
+                  value={hubHost}
+                  onChange={(e) => setHubHost(e.target.value)}
+                  className="font-mono text-sm"
+                  aria-invalid={!hubHostOk}
+                />
+                <p
+                  className={
+                    hubHostOk
+                      ? 'text-xs text-muted-foreground'
+                      : 'text-xs text-destructive'
+                  }
+                >
+                  {hubHostOk
+                    ? t('access.displays.hubHostHint')
+                    : t('access.displays.hubHostInvalid')}
+                </p>
+              </>
+            )}
+            {hubSetup && (
+              <>
+                <div className="flex items-center justify-between mt-3">
+                  <Label>{t('access.displays.hubSetupLabel')}</Label>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => copy(hubSetup, 'hub')}
+                  >
+                    <Copy className="h-4 w-4 mr-1" />
+                    {t('access.displays.copyEnv')}
+                  </Button>
+                </div>
+                <pre className="bg-muted/40 p-3 rounded text-xs overflow-x-auto whitespace-pre">
+                  {mask(hubSetup)}
+                </pre>
+                {copiedField === 'hub' && (
+                  <p className="text-xs text-muted-foreground">
+                    {t('access.displays.copied')}
+                  </p>
+                )}
+                <p className="text-xs text-muted-foreground">
+                  {t('access.displays.hubSetupHint')}
+                </p>
+              </>
+            )}
             <p className="text-xs text-warning">
               {t('access.displays.treatLikePassword')}
             </p>
           </div>
           <DialogFooter>
-            <Button onClick={() => setRevealToken(null)}>
+            <Button
+              onClick={() => {
+                setRevealToken(null);
+                setRevealDisplay(null);
+                setHubPassword('');
+              }}
+            >
               {t('access.displays.savedIt')}
             </Button>
           </DialogFooter>

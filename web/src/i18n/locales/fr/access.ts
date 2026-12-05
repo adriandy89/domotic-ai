@@ -174,6 +174,17 @@ export const access: AccessNS = {
     copyEnv: 'Copier',
     envHint:
       'Enregistrez-le sur l’écran sous /etc/domotic-display/display.env (lisible par root uniquement).',
+    hubToggle: 'Utiliser le hub de la maison (fonctionne sans internet)',
+    hubToggleHint:
+      'Si cette maison a l’edge (zigbee2mqtt + mosquitto sur un Pi), l’écran lui parle sur le réseau local tant qu’il est actif, et sinon à la plateforme.',
+    hubHost: 'Adresse du hub',
+    hubHostHint:
+      'L’IP du Pi qui fait tourner l’edge ; 127.0.0.1 si l’écran est ce même Pi.',
+    hubHostInvalid:
+      'Saisissez un nom d’hôte ou une adresse IP, sans http:// ni port.',
+    hubSetupLabel: 'Sur le hub (stack-client/edge)',
+    hubSetupHint:
+      'Dans le dossier edge du hub : modifiez d’abord les fichiers (l’ACL avant que l’utilisateur existe), puis lancez les commandes ; mosquitto_passwd demande le mot de passe, collez HUB_MQTT_PASS. L’écran lit seulement l’état du hub et ses propres réponses et n’écrit que ses commandes ; le hub vérifie ses droits à chaque commande et l’écran cesse d’utiliser un hub dont l’ACL est désactivée.',
     copied: 'Copié',
     treatLikePassword:
       'Traitez-le comme un mot de passe : qui le possède voit cette maison et, si c’est permis, la pilote.',
