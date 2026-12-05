@@ -137,6 +137,54 @@ export const access = {
     },
   },
 
+  // Per-home touchscreen displays (Orange Pi) and their tokens.
+  displays: {
+    title: 'Displays',
+    description:
+      'Touchscreens that show this home (plan, 3D and devices). Each one has its own token.',
+    newDisplay: 'New display',
+    empty: 'No displays yet.',
+    loadError: 'Could not load the displays',
+    createError: 'Could not create the display',
+    limitError:
+      'This home already has the most displays allowed: revoke one first',
+    revokeError: 'Could not revoke the display',
+    permControl: 'Controls devices',
+    permViewOnly: 'View only',
+    permCritical: 'Locks and alarms',
+    lastUsed: 'Last used: {{date}}',
+    created: 'Created: {{date}}',
+    revoke: 'Revoke',
+    createTitle: 'New display',
+    createDesc:
+      'Give it a name to tell it apart (where it hangs) and choose what it may do.',
+    namePlaceholder: 'Kitchen, hallway…',
+    allowControl: 'Control devices',
+    allowControlHint:
+      'Switch lights, plugs, blinds… Off: it only shows the home.',
+    allowCritical: 'Locks and alarms',
+    allowCriticalHint:
+      'Open locks and operate sirens. Anyone standing at the screen can do it.',
+    createdTitle: 'Display created',
+    createdDesc:
+      'Copy the token now: it is shown only once. You can revoke it at any time.',
+    tokenLabel: 'Display token',
+    showToken: 'Show token',
+    hideToken: 'Hide token',
+    copyToken: 'Copy token',
+    envLabel: 'display.env',
+    copyEnv: 'Copy',
+    envHint:
+      'Save it on the display as /etc/domotic-display/display.env (readable by root only).',
+    copied: 'Copied',
+    treatLikePassword:
+      'Treat it like a password: whoever has it sees this home and, if allowed, controls it.',
+    savedIt: 'I saved it',
+    revokeTitle: 'Revoke display',
+    revokeDesc:
+      '<b>{{name}}</b> will lose access within seconds and show that it was unlinked. This cannot be undone.',
+  },
+
   // Per-home edge integrations panel.
   integrations: {
     title: 'Integrations',
