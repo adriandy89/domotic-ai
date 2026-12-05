@@ -807,7 +807,10 @@ export default function HomesTable({ onDataChange }: HomesTableProps) {
                             )}
 
                             {mayManageDisplays && (
-                              <DisplaysPanel homeId={home.id} />
+                              <DisplaysPanel
+                                homeId={home.id}
+                                homeUniqueId={home.unique_id}
+                              />
                             )}
 
                             <div className="border-t border-border pt-4">

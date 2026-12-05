@@ -47,3 +47,27 @@ CREATE TABLE IF NOT EXISTS kv (
   key   TEXT PRIMARY KEY,
   value TEXT NOT NULL
 );
+
+-- Commands the display hub ran for the home's displays, awaiting upload
+-- (POST /api/v1/edge/display-commands). Bounded by the service.
+CREATE TABLE IF NOT EXISTS display_commands_buffer (
+  request_id  TEXT PRIMARY KEY,
+  display_id  TEXT NOT NULL,
+  protocol    TEXT NOT NULL,
+  unique_id   TEXT NOT NULL,
+  command     TEXT NOT NULL,     -- JSON
+  ok          INTEGER NOT NULL,
+  code        TEXT,
+  executed_at INTEGER NOT NULL   -- epoch ms
+);
+CREATE INDEX IF NOT EXISTS idx_display_cmd_executed
+  ON display_commands_buffer (executed_at);
+
+-- Request ids the display hub has taken, for 24 h as the platform's own
+-- dedupe: a request id runs once, even after a restart. Bounded by the service.
+CREATE TABLE IF NOT EXISTS display_requests_seen (
+  request_id TEXT PRIMARY KEY,
+  at         INTEGER NOT NULL    -- epoch ms
+);
+CREATE INDEX IF NOT EXISTS idx_display_requests_at
+  ON display_requests_seen (at);

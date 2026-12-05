@@ -25,11 +25,13 @@ Tested on an Orange Pi Zero 3 with Armbian trixie minimal (kernel 6.18, Mesa 27,
 1. **GPU:** `ls /dev/dri` must list `card0` and `renderD128`. If `renderD128` is missing, enable
    the GPU in `armbian-config` (some images ship with it off).
 2. **Memory:** keep zram on (Armbian's default), since the board is shared with zigbee2mqtt and the edge.
-3. **Package:** CI builds `domotic-display_<version>_arm64.deb` (artifact `domotic-display-deb`),
+3. **Power:** give the panel its own 5 V supply. Powered from the Pi's USB port it browns out: `dmesg`
+   shows HDMI `plugout`/`plugin` and the touch controller drops off the bus.
+4. **Package:** CI builds `domotic-display_<version>_arm64.deb` (artifact `domotic-display-deb`),
    or build it with `scripts/build-pi.sh && scripts/package-deb.sh`. Then
    `apt install ./domotic-display_<version>_arm64.deb`. It needs `libegl1`, `libegl-mesa0` and
    `libgbm1`, all from Mesa.
-4. **Link:** in the web admin, Homes → the home → Displays → New display. Paste the `display.env`
+5. **Link:** in the web admin, Homes → the home → Displays → New display. Paste the `display.env`
    it shows (once) into `/etc/domotic-display/display.env` with `chmod 600`. Then
    `systemctl restart domotic-display`.
 
@@ -45,8 +47,8 @@ What the package installs:
 - `apt purge domotic-display` deletes the token and the cache too.
 
 **Topologies.** Same Pi as zigbee2mqtt and the edge (T1), or a Pi of its own (T2): the install is
-the same. In both cases the display talks only to the platform (`CONNECTION=cloud`). The local hub
-mode comes later (spec F5).
+the same. With `CONNECTION=cloud` the display talks only to the platform. With `auto`, it uses the
+home's hub while it is up (see "Hub mode").
 
 **Logs:** `journalctl -u domotic-display -u domotic-display-touch`.
 
@@ -70,6 +72,61 @@ python3 scripts/fake-api.py contract/fixtures/snapshot.v1.json [--image]   # a f
 Whoever can write that directory drives the touchscreen, locks included. So the `.deb` and CI builds
 leave the hooks out, and ignore the variable.
 
+## Hub mode (without internet)
+
+The home's edge (`stack-client/edge` with `DISPLAY_HUB_ENABLED=true`) can serve the display over
+MQTT on the LAN: states and commands keep working when internet or the platform is down. The hub
+can run on the same Pi or another one. The web admin generates both halves when the display is
+created with "Through the home hub":
+
+- the display's `display.env` (`CONNECTION=auto` and the `HUB_*` lines);
+- the steps for the hub (its broker user and the ACL: see `../edge/README.md`, "Display hub").
+
+**Which path.** Only one path is in use at a time:
+
+| `CONNECTION` | Hub up | Hub down, platform up | Both down |
+|---|---|---|---|
+| `auto` | hub ("Local") | platform ("Nube") | read-only, from the cache |
+| `hub` | hub ("Local") | read-only | read-only |
+| `cloud` | platform | platform | read-only |
+
+- "Up" means connected, with the engine's retained `hub/status` saying `online`, and the broker's
+  ACL on. The engine's LWT turns `hub/status` `offline` within seconds when the engine dies.
+- **ACL check.** Right after subscribing, the display publishes a probe to its own answer topic,
+  which the hub's ACL forbids it to write. A broker that drops it is guarded. One that sends it
+  back has no ACL, so anyone on it could answer for the hub: the display logs it once, leaves,
+  and stays on the platform (it tries again every 30 s).
+- While the hub is the path, the platform's live events are ignored. Between the hub's state and
+  a snapshot's, the newer one wins by its timestamp, so a snapshot that arrives late does not
+  undo what the hub said.
+- Moving from the hub to the platform fetches a fresh snapshot.
+- The home's layout, names and permissions always come from the platform's snapshot, cached on disk.
+
+**Commands through the hub.**
+
+- They carry absolute values (never `toggle`) and a `requestId`; the hub takes each `requestId`
+  once (for 24 h, across restarts), so a retry does not act twice.
+- The hub checks the display's permissions again (from the signed bundle), whatever the display
+  asked for, and only for the devices the platform lists for displays.
+- **Locks and alarms never go through the hub**, whose password crosses the LAN in clear. With the
+  platform up they go through it; offline the display says it cannot (`HUB_NO_CRITICAL`).
+- An answer not back within 8 s shows "uncertain", since the device may have acted.
+- A command is sent only while the hub is up; it is never queued for later.
+
+**Not yet.**
+
+- Finding the hub by mDNS: set `HUB_HOST`.
+- TLS to the hub: plain MQTT with a password on the LAN. Anyone with a display's password can act
+  as that display on the hub.
+- The platform handing the display its hub settings (spec F7).
+
+**Test against a real hub.** An ignored test drives a hub end to end: it subscribes, receives the
+states, and sends a command:
+
+```bash
+HUB_E2E=host:port:user:pass:homeUniqueId:displayId cargo test hub_e2e -- --ignored --nocapture
+```
+
 ## display.env
 
 Unknown or malformed values stop the app with an error on screen; it never guesses a default.
@@ -78,7 +135,10 @@ Unknown or malformed values stop the app with an error on screen; it never guess
 |---|---|
 | `CENTRAL_API_URL` | The platform origin: https (http only for `localhost`) |
 | `DISPLAY_TOKEN` | `dsp_…`, from the web admin |
-| `CONNECTION` | `cloud` (`auto` behaves as cloud until the hub mode exists) |
+| `CONNECTION` | `cloud` (default), `auto` (the hub while it is up, else the platform) or `hub` (the hub only). `auto` without `HUB_HOST` is `cloud`; `hub` without it is an error |
+| `HUB_HOST` | The hub: a name or an IP (`[::1]` for IPv6), no scheme, no port |
+| `HUB_PORT` | Default 1883 |
+| `HUB_MQTT_USER`, `HUB_MQTT_PASS` | The display's user on the hub's broker: both or neither |
 | `DISPLAY_LANG` | `en`, `es` or `fr` |
 | `DISPLAY_PIN` | 4–8 digits, asked before locks and alarms. After 3 wrong tries the dialog waits 30 s, doubling up to 5 min |
 | `SCREEN_IDLE_MINUTES` | Turn the screen off after this long without touches (default 5, `0` = never) |

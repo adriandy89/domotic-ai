@@ -3,6 +3,7 @@ import {
   EdgeApplianceMonitor,
   EdgeBundle,
   EdgeDeviceMeta,
+  EdgeDisplay,
   EdgeRule,
 } from '../vendor/rules-evaluator';
 import { SqliteService } from '../store/sqlite.service';
@@ -11,11 +12,15 @@ import { SqliteService } from '../store/sqlite.service';
  * In-memory view of the current rules bundle with lookups the engine needs.
  * Loaded from SQLite at boot and replaced by the sync service (Phase 4).
  */
+const displayDeviceKey = (protocol: string, uniqueId: string) =>
+  `${protocol}\u0000${uniqueId}`;
+
 @Injectable()
 export class RulesStoreService implements OnModuleInit {
   private readonly logger = new Logger(RulesStoreService.name);
 
   private bundle: EdgeBundle | null = null;
+  private displayDevices = new Set<string>();
   private devicesById = new Map<string, EdgeDeviceMeta>();
   private devicesByUniqueId = new Map<string, EdgeDeviceMeta>();
   /** internal device id → rules that reference it in a condition. */
@@ -39,6 +44,9 @@ export class RulesStoreService implements OnModuleInit {
 
   setBundle(bundle: EdgeBundle): void {
     this.bundle = bundle;
+    this.displayDevices = new Set(
+      (bundle.displayDevices ?? []).map((d) => displayDeviceKey(d.protocol, d.uniqueId)),
+    );
     this.devicesById = new Map(bundle.devices.map((d) => [d.id, d]));
     this.devicesByUniqueId = new Map(
       bundle.devices.map((d) => [d.uniqueId, d]),
@@ -92,6 +100,19 @@ export class RulesStoreService implements OnModuleInit {
   /** The active appliance monitor watching this source plug, if any. */
   monitorForSource(sourceUniqueId: string): EdgeApplianceMonitor | undefined {
     return this.monitorsBySource.get(sourceUniqueId);
+  }
+
+  /** A live display of the home (hub mode), from the signed bundle. */
+  display(id: string): EdgeDisplay | undefined {
+    return this.bundle?.displays?.find((d) => d.id === id);
+  }
+
+  /**
+   * Whether the home's displays may command this device through the hub: the
+   * platform lists them (enabled, of the home). Without a list, none.
+   */
+  displayDevice(protocol: string, uniqueId: string): boolean {
+    return this.displayDevices.has(displayDeviceKey(protocol, uniqueId));
   }
 
   get applianceMonitors(): EdgeApplianceMonitor[] {

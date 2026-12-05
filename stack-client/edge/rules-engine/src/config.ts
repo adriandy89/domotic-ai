@@ -11,6 +11,12 @@ export interface EdgeConfig {
   sqlitePath: string;
   watchdogIntervalSeconds: number;
   timezone: string;
+  /**
+   * Display hub mode (`DISPLAY_HUB_ENABLED=true`): commands from the home's
+   * displays over the local broker, normalized device states and a heartbeat.
+   * Off unless set to exactly `true`: an engine without it changes nothing.
+   */
+  displayHubEnabled?: boolean;
 }
 
 function required(name: string): string {
@@ -36,6 +42,7 @@ export function loadConfig(): EdgeConfig {
       process.env.WATCHDOG_INTERVAL_SECONDS ?? 300,
     ),
     timezone: process.env.TZ ?? 'UTC',
+    displayHubEnabled: process.env.DISPLAY_HUB_ENABLED === 'true',
   };
 }
 

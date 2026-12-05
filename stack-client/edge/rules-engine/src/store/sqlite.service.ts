@@ -24,6 +24,24 @@ export interface BufferedExecution {
   error: string | null;
 }
 
+export interface BufferedDisplayCommand {
+  requestId: string;
+  displayId: string;
+  protocol: string;
+  uniqueId: string;
+  command: Record<string, unknown>;
+  ok: boolean;
+  code?: string;
+  executedAt: number;
+}
+
+/** A long outage keeps at most this many display commands (oldest dropped). */
+export const DISPLAY_COMMANDS_KEPT = 5000;
+/** A display request id is run once within this window (the platform's too). */
+export const DISPLAY_REQUESTS_TTL_MS = 24 * 3600 * 1000;
+/** Request ids kept at most (a flood forgets the oldest first). */
+export const DISPLAY_REQUESTS_KEPT = 20_000;
+
 /**
  * Thin better-sqlite3 wrapper. Owns the on-disk edge state: the synced rules
  * bundle, latest device telemetry, state-transition history, and the buffer of
@@ -179,6 +197,103 @@ export class SqliteService implements OnModuleInit, OnModuleDestroy {
       for (const k of keys) stmt.run(k);
     });
     tx(dedupKeys);
+  }
+
+  // ── Display commands buffer ─────────────────────────────────────────────────
+  bufferDisplayCommand(c: BufferedDisplayCommand): void {
+    this.db
+      .prepare(
+        `INSERT OR IGNORE INTO display_commands_buffer
+           (request_id, display_id, protocol, unique_id, command, ok, code, executed_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(
+        c.requestId,
+        c.displayId,
+        c.protocol,
+        c.uniqueId,
+        JSON.stringify(c.command),
+        c.ok ? 1 : 0,
+        c.code ?? null,
+        c.executedAt,
+      );
+    this.db
+      .prepare(
+        `DELETE FROM display_commands_buffer WHERE request_id NOT IN (
+           SELECT request_id FROM display_commands_buffer
+           ORDER BY executed_at DESC LIMIT ?)`,
+      )
+      .run(DISPLAY_COMMANDS_KEPT);
+  }
+
+  pendingDisplayCommands(limit: number): BufferedDisplayCommand[] {
+    const rows = this.db
+      .prepare(
+        `SELECT * FROM display_commands_buffer ORDER BY executed_at ASC LIMIT ?`,
+      )
+      .all(limit) as any[];
+    const out: BufferedDisplayCommand[] = [];
+    const corrupt: string[] = [];
+    for (const r of rows) {
+      let command: unknown;
+      try {
+        command = JSON.parse(r.command);
+      } catch {
+        // A row that cannot be read would block the queue behind it forever.
+        corrupt.push(r.request_id);
+        continue;
+      }
+      out.push({
+        requestId: r.request_id,
+        displayId: r.display_id,
+        protocol: r.protocol,
+        uniqueId: r.unique_id,
+        command: command as Record<string, unknown>,
+        ok: !!r.ok,
+        ...(r.code != null && { code: r.code }),
+        executedAt: r.executed_at,
+      });
+    }
+    if (corrupt.length > 0) {
+      this.logger.warn(`${corrupt.length} unreadable display command(s) dropped`);
+      this.forgetDisplayCommands(corrupt);
+    }
+    return out;
+  }
+
+  /**
+   * Takes a display request id for good: false when it was taken already
+   * (within `DISPLAY_REQUESTS_TTL_MS`), so it must not run again.
+   */
+  claimDisplayRequest(requestId: string, now: number): boolean {
+    const r = this.db
+      .prepare(
+        `INSERT OR IGNORE INTO display_requests_seen (request_id, at) VALUES (?, ?)`,
+      )
+      .run(requestId, now);
+    return r.changes === 1;
+  }
+
+  pruneDisplayRequests(now: number): void {
+    this.db
+      .prepare(`DELETE FROM display_requests_seen WHERE at < ?`)
+      .run(now - DISPLAY_REQUESTS_TTL_MS);
+    this.db
+      .prepare(
+        `DELETE FROM display_requests_seen WHERE request_id NOT IN (
+           SELECT request_id FROM display_requests_seen ORDER BY at DESC LIMIT ?)`,
+      )
+      .run(DISPLAY_REQUESTS_KEPT);
+  }
+
+  forgetDisplayCommands(requestIds: string[]): void {
+    if (requestIds.length === 0) return;
+    const stmt = this.db.prepare(
+      `DELETE FROM display_commands_buffer WHERE request_id = ?`,
+    );
+    this.db.transaction((ids: string[]) => {
+      for (const id of ids) stmt.run(id);
+    })(requestIds);
   }
 
   // ── KV ──────────────────────────────────────────────────────────────────────

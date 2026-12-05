@@ -30,8 +30,18 @@ pub enum Tab {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Conn {
     Connecting,
+    /// Through the platform.
     Online,
+    /// Through the home's hub, on the LAN.
+    Local,
     Offline,
+}
+
+impl Conn {
+    /// Commands can go somewhere.
+    pub fn can_send(self) -> bool {
+        matches!(self, Conn::Online | Conn::Local)
+    }
 }
 
 #[derive(Debug, PartialEq)]
@@ -102,6 +112,11 @@ impl View {
         self.errors.insert(device_id.to_string(), (message, now));
     }
 
+    #[cfg(test)]
+    pub fn error(&self, device_id: &str) -> Option<&str> {
+        self.errors.get(device_id).map(|(m, _)| m.as_str())
+    }
+
     /// Whether the 3D view should be drawn behind the UI this frame.
     pub fn wants_scene(&self, state: Option<&HomeState>) -> bool {
         self.tab == Tab::Scene && state.is_some_and(|s| s.snapshot.scene.is_some())
@@ -170,6 +185,7 @@ fn top_bar(root: &mut egui::Ui, view: &mut View, f: &Frame, effects: &mut Vec<Ef
                     }
                     let (key, color) = match f.conn {
                         Conn::Online => ("conn.cloud", theme.accent),
+                        Conn::Local => ("conn.local", theme.accent),
                         Conn::Connecting => ("conn.connecting", theme.muted),
                         Conn::Offline => ("conn.offline", theme.alert),
                     };
@@ -313,7 +329,7 @@ pub fn draw(root: &mut egui::Ui, view: &mut View, f: &Frame) -> Vec<Effect> {
     if let Some(id) = view.selected.clone()
         && let Some(d) = state.device(&id)
     {
-        let can_control = state.snapshot.display.allow_control && f.conn == Conn::Online;
+        let can_control = state.snapshot.display.allow_control && f.conn.can_send();
         let error = view.errors.get(&id).map(|(m, _)| m.clone());
         let mut act = PanelAction::None;
         egui::Panel::right("panel")
@@ -438,4 +454,142 @@ pub fn draw(root: &mut egui::Ui, view: &mut View, f: &Frame) -> Vec<Effect> {
         }
     }
     effects
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::contract::{Device, Snapshot};
+    use egui::{Pos2, Rect, ViewportId};
+
+    /// A real light (zigbee2mqtt) with many controls: the panel scrolls.
+    const BUSY_LIGHT: &str = r#"{
+        "id": "light-1", "uniqueId": "0xa81710b8d83f0000", "protocol": "zigbee",
+        "name": "Bombilla LED (Luz del cuarto)", "kind": "light", "critical": false,
+        "online": true, "pos2d": {"x": 83.4, "y": 18.3}, "place3d": null,
+        "primary": {"property": "state", "on": "ON", "off": "OFF"},
+        "controls": [
+          {"property": "power_on_behavior", "type": "enum", "values": ["off", "on", "toggle", "previous"]},
+          {"property": "brightness", "type": "numeric", "min": 0, "max": 254},
+          {"property": "color_temp", "type": "numeric", "min": 142, "max": 500, "unit": "mired"},
+          {"property": "effect", "type": "enum", "values": ["blink", "breathe", "okay", "channel_change", "finish_effect", "stop_effect", "colorloop", "stop_colorloop"]},
+          {"property": "do_not_disturb", "type": "binary", "on": true, "off": false},
+          {"property": "color_power_on_behavior", "type": "enum", "values": ["initial", "previous", "customized"]}
+        ],
+        "readings": [], "data": {"state": "OFF", "brightness": 40, "color_temp": 326},
+        "updatedAt": null
+    }"#;
+
+    /// Draws the home with `device` selected on a 1024x600 screen (with a
+    /// failed command's `error`, if any); returns the panel's fill, the
+    /// widest thing drawn inside its clip, and where `error` was drawn.
+    fn panel_on_screen(device: Device, error: Option<&str>) -> (Rect, Rect, Option<Rect>) {
+        let path = format!(
+            "{}/contract/fixtures/snapshot.v1.json",
+            env!("CARGO_MANIFEST_DIR")
+        );
+        let mut snap: Snapshot =
+            serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
+        let id = device.id.clone();
+        snap.devices.push(device);
+        let state = HomeState::new(snap);
+        let theme = Theme::default();
+        let i18n = I18n::new("es");
+        let mut view = View::new(0, 0.0);
+        if let Some(e) = error {
+            view.command_failed(&id, e.to_string(), 0.0);
+        }
+        view.selected = Some(id);
+        let ctx = egui::Context::default();
+        theme.apply(&ctx);
+        let scale = crate::app::scale_for(1024);
+        let mut out = None;
+        // A few frames: panels settle their sizes after the first.
+        for i in 0..4 {
+            let mut raw = egui::RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(1024.0, 600.0) / scale)),
+                time: Some(i as f64 * 0.5),
+                ..Default::default()
+            };
+            raw.viewports
+                .entry(ViewportId::ROOT)
+                .or_default()
+                .native_pixels_per_point = Some(scale);
+            let frame = Frame {
+                state: Some(&state),
+                conn: Conn::Local,
+                unlinked: false,
+                problem: None,
+                image: None,
+                theme: &theme,
+                i18n: &i18n,
+                pin: None,
+                scene_ok: false,
+                time: i as f64 * 0.5,
+            };
+            let mut o = ctx.run_ui(raw, |ui| {
+                draw(ui, &mut view, &frame);
+            });
+            o.textures_delta.clear();
+            out = Some(o);
+        }
+        let out = out.unwrap();
+        let surface = theme.surface;
+        let mut fill: Option<Rect> = None;
+        for clipped in &out.shapes {
+            if let egui::Shape::Rect(r) = &clipped.shape
+                && r.fill == surface
+                && fill.is_none_or(|f| r.rect.area() > f.area())
+            {
+                fill = Some(r.rect);
+            }
+        }
+        let fill = fill.expect("the panel is drawn");
+        // What the panel draws (inside its clip), unclipped: a widget wider
+        // than the panel would be cut off at the screen's edge.
+        let mut content = Rect::NOTHING;
+        for clipped in &out.shapes {
+            let b = clipped.shape.visual_bounding_rect();
+            if b.is_positive() && clipped.clip_rect.min.x >= fill.min.x - 1.0 && b != fill {
+                content = content.union(b);
+            }
+        }
+        // A label scrolled out of sight is not drawn at all.
+        let shown = error.and_then(|e| {
+            out.shapes.iter().find_map(|clipped| match &clipped.shape {
+                egui::Shape::Text(t) if t.galley.text() == e => {
+                    Some(t.visual_bounding_rect().intersect(clipped.clip_rect))
+                }
+                _ => None,
+            })
+        });
+        (fill, content, shown)
+    }
+
+    #[test]
+    fn a_busy_panel_keeps_its_width_and_its_content_inside() {
+        let device: Device = serde_json::from_str(BUSY_LIGHT).unwrap();
+        let (fill, content, _) = panel_on_screen(device, None);
+        let screen_w = 1024.0 / crate::app::scale_for(1024);
+        assert!(
+            (fill.width() - panel::WIDTH).abs() < 1.0 && (fill.max.x - screen_w).abs() < 1.0,
+            "panel {fill:?}, screen width {screen_w}"
+        );
+        assert!(
+            content.min.x >= fill.min.x && content.max.x <= fill.max.x,
+            "content {content:?} leaves the panel {fill:?}"
+        );
+    }
+
+    #[test]
+    fn a_refused_command_shows_at_the_top_of_a_busy_panel() {
+        let device: Device = serde_json::from_str(BUSY_LIGHT).unwrap();
+        let message = "Esta pantalla no puede hacer acciones críticas";
+        let (fill, _, shown) = panel_on_screen(device, Some(message));
+        let shown = shown.expect("the refusal is drawn where it can be seen");
+        assert!(
+            shown.is_positive() && fill.contains_rect(shown),
+            "refusal at {shown:?}, panel {fill:?}"
+        );
+    }
 }

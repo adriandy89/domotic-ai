@@ -84,6 +84,16 @@ export interface EdgeDisplay {
   allowCritical: boolean;
 }
 
+/**
+ * A device the home's displays may command through the edge (hub mode): one
+ * the platform would let them command (enabled, of the home). The hub refuses
+ * any other, whatever its local broker has seen.
+ */
+export interface EdgeDisplayDevice {
+  protocol: string;
+  uniqueId: string;
+}
+
 export interface EdgeBundle {
   homeUniqueId: string;
   organizationId: string;
@@ -97,6 +107,8 @@ export interface EdgeBundle {
   applianceMonitors?: EdgeApplianceMonitor[];
   /** Optional (back-compat): the home's live displays, for hub mode. */
   displays?: EdgeDisplay[];
+  /** Optional: what those displays may command (hub mode). Absent: nothing. */
+  displayDevices?: EdgeDisplayDevice[];
 }
 
 /** Signed envelope published to `home/id/{uuid}/edge/rules` (retained). */

@@ -29,15 +29,15 @@ pub enum Flavor {
 }
 
 pub fn flavor(d: &Device) -> Flavor {
-    let on = d.primary.as_ref().and_then(|p| p.on.as_str()).unwrap_or("");
-    if d.kind == "lock" || on.eq_ignore_ascii_case("lock") {
-        Flavor::Lock
-    } else if matches!(d.kind.as_str(), "cover" | "blind" | "curtain")
-        || on.eq_ignore_ascii_case("open")
-    {
-        Flavor::Cover
-    } else {
-        Flavor::Switch
+    // The words follow what the button sends: a plug with a child lock is
+    // a "lock" to the platform, and its button still sends ON/OFF.
+    match d.primary.as_ref().map(|p| p.on.as_str().unwrap_or("")) {
+        Some(on) if on.eq_ignore_ascii_case("lock") => Flavor::Lock,
+        Some(on) if on.eq_ignore_ascii_case("open") => Flavor::Cover,
+        Some(_) => Flavor::Switch,
+        None if d.kind == "lock" => Flavor::Lock,
+        None if matches!(d.kind.as_str(), "cover" | "blind" | "curtain") => Flavor::Cover,
+        None => Flavor::Switch,
     }
 }
 
@@ -145,6 +145,14 @@ pub fn show(
         });
     });
     ui.separator();
+    // Up here, not after the controls: a long panel scrolls, and a refusal
+    // below the fold is never seen.
+    if let Some(e) = error {
+        ui.label(RichText::new(e).color(theme.alert));
+    }
+    if !can_control {
+        ui.label(RichText::new(i18n.t("panel.readonly")).color(theme.muted));
+    }
 
     let enabled = can_control && d.online;
     if let Some(primary) = &d.primary {
@@ -155,7 +163,7 @@ pub fn show(
         let fill = if is_on { theme.raised } else { theme.accent };
         let button = egui::Button::new(RichText::new(label).size(18.0))
             .fill(fill)
-            .min_size(vec2(WIDTH - 24.0, 56.0));
+            .min_size(vec2(ui.available_width(), 56.0));
         if ui.add_enabled(enabled, button).clicked() {
             action = PanelAction::Intent(Intent::Primary { on: !is_on });
         }
@@ -180,10 +188,19 @@ pub fn show(
                 if let Some(s) = step {
                     slider = slider.step_by(*s);
                 }
-                if let Some(u) = unit {
-                    slider = slider.suffix(format!(" {u}"));
+                let suffix = unit.as_ref().map(|u| format!(" {u}")).unwrap_or_default();
+                if !suffix.is_empty() {
+                    slider = slider.suffix(suffix.clone());
                 }
-                let resp = ui.add_enabled(enabled, slider);
+                // The rail takes what the value box leaves: a box with a unit
+                // ("326 mired") must not push the panel off the screen.
+                let width = slider_width(ui, &[*min, *max], &suffix);
+                let resp = ui
+                    .scope(|ui| {
+                        ui.spacing_mut().slider_width = width;
+                        ui.add_enabled(enabled, slider)
+                    })
+                    .inner;
                 if resp.drag_stopped() || (resp.changed() && !resp.dragged()) {
                     action = PanelAction::Intent(Intent::Set {
                         property: property.clone(),
@@ -247,12 +264,6 @@ pub fn show(
                     ui.end_row();
                 }
             });
-    }
-    if !can_control {
-        ui.label(RichText::new(i18n.t("panel.readonly")).color(theme.muted));
-    }
-    if let Some(e) = error {
-        ui.label(RichText::new(e).color(theme.alert));
     }
     action
 }
@@ -408,6 +419,25 @@ pub fn confirm(
     out
 }
 
+/// The slider rail's width in `ui`: the room left by its value box at its
+/// widest (the range's ends with the unit), never under 60 points.
+fn slider_width(ui: &Ui, ends: &[f64], suffix: &str) -> f32 {
+    let style = ui.style();
+    let font = style.drag_value_text_style.resolve(style);
+    let text = ends
+        .iter()
+        .map(|v| {
+            ui.painter()
+                .layout_no_wrap(format!("{v}{suffix}"), font.clone(), Color32::WHITE)
+                .size()
+                .x
+        })
+        .fold(0.0, f32::max);
+    let spacing = &style.spacing;
+    let value_box = (text + 2.0 * spacing.button_padding.x).max(spacing.interact_size.x);
+    (ui.available_width() - value_box - spacing.item_spacing.x).clamp(60.0, spacing.slider_width)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -436,5 +466,21 @@ mod tests {
         assert_eq!(flavor(&light), Flavor::Switch);
         assert_eq!(action_text(&i18n, &light, true), "Encender");
         assert_eq!(status_text(&i18n, &light, Status::Neutral), None);
+    }
+
+    #[test]
+    fn the_words_follow_what_the_button_sends() {
+        // A plug with a child lock: the platform calls it a lock, its button
+        // sends ON/OFF. "Cerrar" would switch on a water heater.
+        let i18n = I18n::new("es");
+        let mut plug = devices().into_iter().find(|d| d.kind == "lock").unwrap();
+        let primary = plug.primary.as_mut().unwrap();
+        primary.on = Value::from("ON");
+        primary.off = Value::from("OFF");
+        assert_eq!(flavor(&plug), Flavor::Switch);
+        assert_eq!(action_text(&i18n, &plug, true), "Encender");
+        // Without a button, the kind still names it.
+        plug.primary = None;
+        assert_eq!(flavor(&plug), Flavor::Lock);
     }
 }

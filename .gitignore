@@ -44,6 +44,7 @@ lerna-debug.log*
 .env.local
 .env.dev
 .env.docker.dev
+display.env
 
 # temp directory
 .temp

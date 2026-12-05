@@ -55,7 +55,11 @@ export function validateCommand(
     const action = actions.find((a) => a.property === property);
 
     if (!action) {
-      const special = SPECIAL_PROPERTIES[property];
+      // Own keys only: "__proto__" or "hasOwnProperty" must not find
+      // Object.prototype's members (a command is untrusted input).
+      const special = Object.hasOwn(SPECIAL_PROPERTIES, property)
+        ? SPECIAL_PROPERTIES[property]
+        : undefined;
       if (special) {
         const err = special(value);
         if (err) errors.push(err);

@@ -132,6 +132,15 @@ impl HomeState {
         &self.snapshot.devices
     }
 
+    /// The device the hub calls `(protocol, unique_id)`.
+    pub fn device_id_for(&self, protocol: &str, unique_id: &str) -> Option<String> {
+        self.snapshot
+            .devices
+            .iter()
+            .find(|d| d.protocol == protocol && d.unique_id == unique_id)
+            .map(|d| d.id.clone())
+    }
+
     pub fn apply(&mut self, event: &StreamEvent) -> Applied {
         match event {
             StreamEvent::SensorData {
