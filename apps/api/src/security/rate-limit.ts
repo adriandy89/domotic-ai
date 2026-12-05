@@ -110,11 +110,14 @@ interface RateLimitedRequest {
   user?: { id?: unknown };
   /** MCP token user (McpAuthMiddleware). */
   auth?: { extra?: { userId?: unknown } };
+  /** Home display (DisplayAuthMiddleware). */
+  display?: { tokenId?: unknown };
 }
 
 /**
- * Who a request counts against: the signed-in user, else the client IP when
- * it can be trusted, else nobody (undefined: not limited). A request another
+ * Who a request counts against: a display (its token), else the signed-in
+ * user, else the client IP when it can be trusted, else nobody (undefined:
+ * not limited). A request another
  * site makes the browser send (Sec-Fetch-Site: cross-site, with the session
  * cookie) never spends the user's quota: it counts against the IP, so a
  * page left open elsewhere cannot lock the user out.
@@ -123,6 +126,11 @@ export function rateLimitTracker(
   req: RateLimitedRequest,
   ipTrusted: boolean,
 ): string | undefined {
+  // A display (bearer token, never a browser) spends its own quota.
+  const displayId = req.display?.tokenId;
+  if (typeof displayId === 'string' && displayId) {
+    return `display:${displayId}`;
+  }
   const crossSite = req.headers?.['sec-fetch-site'] === 'cross-site';
   const userId = req.user?.id ?? req.auth?.extra?.userId;
   if (!crossSite && typeof userId === 'string' && userId) {

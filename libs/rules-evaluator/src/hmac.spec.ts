@@ -58,4 +58,18 @@ describe('bundle HMAC', () => {
   it('canonical JSON is key-order independent', () => {
     expect(canonicalJson({ b: 1, a: 2 })).toBe(canonicalJson({ a: 2, b: 1 }));
   });
+
+  it('signs the displays too: an engine that ignores them still verifies', () => {
+    const withDisplays: EdgeBundle = {
+      ...bundle,
+      displays: [{ id: 'disp-1', allowControl: true, allowCritical: false }],
+    };
+    const signed = signBundle(withDisplays, 'secret-token');
+    // What an older engine receives is the same JSON: it verifies as is.
+    const received = JSON.parse(JSON.stringify(signed));
+    expect(verifyBundle(received, 'secret-token')).toBe(true);
+    // And a display's permissions cannot be raised on the way.
+    received.bundle.displays[0].allowCritical = true;
+    expect(verifyBundle(received, 'secret-token')).toBe(false);
+  });
 });

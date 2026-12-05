@@ -77,3 +77,67 @@ describe('DeviceCommandService topic confinement', () => {
     expect(mqttClient.publish).not.toHaveBeenCalled();
   });
 });
+
+describe('DeviceCommandService audit', () => {
+  it('records which display sent a command', async () => {
+    const { service, db } = makeAuditedService();
+    await service.publishCommand({
+      homeUniqueId: 'home-a',
+      deviceUniqueId: 'tv1',
+      organizationId: 'org1',
+      command: { power: 'ON' },
+      source: 'display',
+      displayTokenId: 'dsp-1',
+    });
+    expect(db.commandExecution.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        device_id: 'd1',
+        user_id: null,
+        source: 'display',
+        display_token_id: 'dsp-1',
+        ok: true,
+      }),
+    });
+  });
+
+  it('records no display for the other sources', async () => {
+    const { service, db } = makeAuditedService();
+    await service.publishCommand({
+      homeUniqueId: 'home-a',
+      deviceUniqueId: 'tv1',
+      organizationId: 'org1',
+      command: { power: 'ON' },
+      source: 'api',
+      userId: 'u1',
+    });
+    expect(db.commandExecution.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        source: 'api',
+        user_id: 'u1',
+        display_token_id: null,
+      }),
+    });
+  });
+});
+
+function makeAuditedService() {
+  const db = {
+    device: {
+      findUnique: jest.fn().mockResolvedValue({
+        id: 'd1',
+        disabled: false,
+        protocol: 'wifi',
+        attributes: tvConfig('~/set/power'),
+        home: { unique_id: 'home-a' },
+      }),
+    },
+    commandExecution: { create: jest.fn().mockResolvedValue({}) },
+  };
+  const mqttClient = {
+    publish: jest.fn(
+      (_t: string, _p: string, _o: unknown, cb: (e?: Error) => void) => cb(),
+    ),
+  };
+  const service = new DeviceCommandService(db as any, mqttClient as any);
+  return { service, db };
+}

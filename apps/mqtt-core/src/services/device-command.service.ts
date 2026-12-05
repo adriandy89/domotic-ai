@@ -1,5 +1,5 @@
 import { DbService } from '@app/db';
-import { DeviceProtocol, getAdapter } from '@app/models';
+import { CommandSource, DeviceProtocol, getAdapter } from '@app/models';
 import {
   Inject,
   Injectable,
@@ -60,9 +60,11 @@ export class DeviceCommandService implements OnModuleInit, OnModuleDestroy {
     organizationId: string;
     command: Record<string, unknown>;
     /** Origin of the command — used for the audit trail. */
-    source?: 'api' | 'ai' | 'rule' | 'schedule' | 'alexa';
+    source?: CommandSource;
     /** Optional originating user id for the audit trail. */
     userId?: string;
+    /** The display that sent it (source `display`), for the audit trail. */
+    displayTokenId?: string;
   }): Promise<PublishCommandResult> {
     const {
       homeUniqueId,
@@ -71,6 +73,7 @@ export class DeviceCommandService implements OnModuleInit, OnModuleDestroy {
       command,
       source = 'api',
       userId,
+      displayTokenId,
     } = payload;
 
     if (
@@ -144,6 +147,7 @@ export class DeviceCommandService implements OnModuleInit, OnModuleDestroy {
         await this.recordCommandExecution({
           deviceId: device.id,
           userId,
+          displayTokenId,
           source,
           command,
           result,
@@ -169,6 +173,7 @@ export class DeviceCommandService implements OnModuleInit, OnModuleDestroy {
       await this.recordCommandExecution({
         deviceId: device.id,
         userId,
+        displayTokenId,
         source,
         command,
         result,
@@ -197,6 +202,7 @@ export class DeviceCommandService implements OnModuleInit, OnModuleDestroy {
       await this.recordCommandExecution({
         deviceId: device.id,
         userId,
+        displayTokenId,
         source,
         command,
         result,
@@ -219,6 +225,7 @@ export class DeviceCommandService implements OnModuleInit, OnModuleDestroy {
       await this.recordCommandExecution({
         deviceId: device.id,
         userId,
+        displayTokenId,
         source,
         command,
         result,
@@ -231,6 +238,7 @@ export class DeviceCommandService implements OnModuleInit, OnModuleDestroy {
     await this.recordCommandExecution({
       deviceId: device.id,
       userId,
+      displayTokenId,
       source,
       command,
       result: publishResult,
@@ -267,7 +275,8 @@ export class DeviceCommandService implements OnModuleInit, OnModuleDestroy {
   private async recordCommandExecution(input: {
     deviceId: string;
     userId?: string;
-    source: 'api' | 'ai' | 'rule' | 'schedule' | 'alexa';
+    displayTokenId?: string;
+    source: CommandSource;
     command: Record<string, unknown>;
     result: PublishCommandResult;
   }): Promise<void> {
@@ -276,6 +285,7 @@ export class DeviceCommandService implements OnModuleInit, OnModuleDestroy {
         data: {
           device_id: input.deviceId,
           user_id: input.userId ?? null,
+          display_token_id: input.displayTokenId ?? null,
           source: input.source,
           command: input.command as Prisma.InputJsonValue,
           ok: input.result.ok,

@@ -73,6 +73,17 @@ export interface EdgeApplianceMonitor {
   active: boolean;
 }
 
+/**
+ * A home display allowed to send commands through the edge (hub mode): the
+ * edge enforces these permissions locally, whatever the display claims.
+ */
+export interface EdgeDisplay {
+  /** The display's id (its token's id on the platform; never the token). */
+  id: string;
+  allowControl: boolean;
+  allowCritical: boolean;
+}
+
 export interface EdgeBundle {
   homeUniqueId: string;
   organizationId: string;
@@ -84,6 +95,8 @@ export interface EdgeBundle {
   schedules: EdgeSchedule[];
   /** Optional (back-compat): power-monitoring appliance monitors for the edge host. */
   applianceMonitors?: EdgeApplianceMonitor[];
+  /** Optional (back-compat): the home's live displays, for hub mode. */
+  displays?: EdgeDisplay[];
 }
 
 /** Signed envelope published to `home/id/{uuid}/edge/rules` (retained). */

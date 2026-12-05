@@ -1,6 +1,7 @@
 export * from './appliance-monitor';
 export * from './common';
 export * from './device';
+export * from './display';
 export * from './home';
 export * from './pricing';
 export * from './reports';

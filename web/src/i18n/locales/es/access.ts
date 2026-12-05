@@ -136,6 +136,53 @@ export const access: AccessNS = {
     },
   },
 
+  // Pantallas táctiles de la casa (Orange Pi) y sus tokens.
+  displays: {
+    title: 'Pantallas',
+    description:
+      'Pantallas táctiles que muestran esta casa (plano, 3D y dispositivos). Cada una tiene su propio token.',
+    newDisplay: 'Nueva pantalla',
+    empty: 'Todavía no hay pantallas.',
+    loadError: 'No se pudieron cargar las pantallas',
+    createError: 'No se pudo crear la pantalla',
+    limitError: 'Esta casa ya tiene el máximo de pantallas: revoca una primero',
+    revokeError: 'No se pudo revocar la pantalla',
+    permControl: 'Controla dispositivos',
+    permViewOnly: 'Solo ver',
+    permCritical: 'Cerraduras y alarmas',
+    lastUsed: 'Último uso: {{date}}',
+    created: 'Creada: {{date}}',
+    revoke: 'Revocar',
+    createTitle: 'Nueva pantalla',
+    createDesc:
+      'Ponle un nombre para distinguirla (dónde está) y elige qué puede hacer.',
+    namePlaceholder: 'Cocina, entrada…',
+    allowControl: 'Controlar dispositivos',
+    allowControlHint:
+      'Encender luces, enchufes, persianas… Desactivado: solo muestra la casa.',
+    allowCritical: 'Cerraduras y alarmas',
+    allowCriticalHint:
+      'Abrir cerraduras y manejar sirenas. Cualquiera que esté delante de la pantalla podrá hacerlo.',
+    createdTitle: 'Pantalla creada',
+    createdDesc:
+      'Copia el token ahora: solo se muestra una vez. Puedes revocarlo cuando quieras.',
+    tokenLabel: 'Token de la pantalla',
+    showToken: 'Mostrar token',
+    hideToken: 'Ocultar token',
+    copyToken: 'Copiar token',
+    envLabel: 'display.env',
+    copyEnv: 'Copiar',
+    envHint:
+      'Guárdalo en la pantalla como /etc/domotic-display/display.env (legible solo por root).',
+    copied: 'Copiado',
+    treatLikePassword:
+      'Trátalo como una contraseña: quien lo tenga ve esta casa y, si está permitido, la controla.',
+    savedIt: 'Ya lo he guardado',
+    revokeTitle: 'Revocar pantalla',
+    revokeDesc:
+      '<b>{{name}}</b> perderá el acceso en segundos y mostrará que se ha desvinculado. No se puede deshacer.',
+  },
+
   integrations: {
     title: 'Integraciones',
     description:

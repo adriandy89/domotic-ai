@@ -15,6 +15,7 @@ import { HomeModule } from './home';
 import { HomeLayoutModule } from './home-layout/home-layout.module';
 import { XiaozhiIntegrationModule } from './integrations/xiaozhi/xiaozhi.module';
 import { McpModule } from './mcp/mcp.module';
+import { DisplayModule } from './display/display.module';
 import { NotificationModule } from './notification';
 import { PricingModule } from './pricing';
 import { ReportsModule } from './reports';
@@ -55,6 +56,7 @@ import { UserModule } from './user';
     NotificationModule,
     AiModule,
     McpModule,
+    DisplayModule,
     XiaozhiIntegrationModule,
     AlexaModule,
   ],

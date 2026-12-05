@@ -1,4 +1,4 @@
-import { DeviceProtocol } from '@app/models';
+import { CommandSource, DeviceProtocol } from '@app/models';
 import { Injectable, Logger } from '@nestjs/common';
 import { PublishCommandResult } from './mqtt-core.types';
 import { DeviceAvailabilityService } from './services/device-availability.service';
@@ -106,9 +106,11 @@ export class MqttCoreService {
     organizationId: string;
     command: Record<string, unknown>;
     /** Origin of the command — used for the audit trail. */
-    source?: 'api' | 'ai' | 'rule' | 'schedule' | 'alexa';
+    source?: CommandSource;
     /** Optional originating user id for the audit trail. */
     userId?: string;
+    /** The display that sent it (source `display`), for the audit trail. */
+    displayTokenId?: string;
   }): Promise<PublishCommandResult> {
     return this.deviceCommand.publishCommand(payload);
   }

@@ -20,6 +20,7 @@ interface UploadExecutionsDto {
  * Edge-facing endpoints (token-auth, no session):
  *   GET  /api/v1/edge/rules/:homeUniqueId  → signed offline bundle (pull fallback)
  *   POST /api/v1/edge/executions           → upload buffered executions (idempotent)
+ *   POST /api/v1/edge/display-commands     → commands run for displays (hub mode)
  * Never rate limited: it carries what the homes ran while offline.
  */
 @Controller('edge')
@@ -41,5 +42,15 @@ export class EdgeController {
       body.homeUniqueId,
       body.executions ?? [],
     );
+  }
+
+  /** `{ homeUniqueId, items }`: the token guard checks the home. */
+  @Post('display-commands')
+  async uploadDisplayCommands(
+    @Body() body: { homeUniqueId: string; items?: unknown },
+  ) {
+    return this.edgeService.ingestDisplayCommands(body.homeUniqueId, {
+      items: body.items,
+    });
   }
 }

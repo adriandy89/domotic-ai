@@ -1,9 +1,11 @@
 import { CacheService } from '@app/cache';
 import { DbService } from '@app/db';
 import { buildSignedEdgeBundle, deriveEdgeToken } from '@app/edge-bundle';
+import { edgeDisplayCommandUploadSchema } from '@app/models';
 import { SignedEdgeBundle } from '@app/rules-evaluator';
-import { Injectable, Logger } from '@nestjs/common';
+import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import type { Prisma } from 'generated/prisma/client';
 
 export interface EdgeExecutionInput {
   dedup_key: string;
@@ -20,6 +22,13 @@ export interface EdgeExecutionInput {
 export interface IngestResult {
   accepted: string[];
   duplicates: string[];
+}
+
+export interface DisplayIngestResult {
+  accepted: string[];
+  duplicates: string[];
+  /** Not matched (device or display unknown in this home): not retried. */
+  skipped: string[];
 }
 
 // 24h dedup window mirrored in Redis (fast path); the DB unique is the backstop.
@@ -100,5 +109,102 @@ export class EdgeService {
     }
 
     return { accepted, duplicates };
+  }
+
+  /**
+   * Record the commands a home's edge ran for its displays (hub mode), once
+   * each (dedup by home + requestId for 24 h, in Redis only: nothing else
+   * would ever repeat them). Only devices and displays of that home count;
+   * an item that matches neither is skipped (and remembered as seen) so the
+   * edge does not retry it forever.
+   */
+  async ingestDisplayCommands(
+    homeUniqueId: string,
+    body: unknown,
+  ): Promise<DisplayIngestResult> {
+    const parsed = edgeDisplayCommandUploadSchema.safeParse(body);
+    if (!parsed.success) {
+      throw new BadRequestException({
+        code: 'INVALID_REQUEST',
+        message: parsed.error.issues
+          .map((i) => `${i.path.join('.') || 'body'}: ${i.message}`)
+          .join('; '),
+      });
+    }
+    const { items } = parsed.data;
+    const result: DisplayIngestResult = {
+      accepted: [],
+      duplicates: [],
+      skipped: [],
+    };
+    const home = await this.db.home.findUnique({
+      where: { unique_id: homeUniqueId },
+      select: { id: true, organization_id: true },
+    });
+    if (!home || items.length === 0) return result;
+
+    const scope = { home_id: home.id, organization_id: home.organization_id };
+    const [displays, devices] = await Promise.all([
+      // Revoked ones too: what a display ran before it was revoked happened.
+      this.db.displayToken.findMany({
+        where: {
+          ...scope,
+          id: { in: [...new Set(items.map((i) => i.displayId))] },
+        },
+        select: { id: true },
+      }),
+      this.db.device.findMany({
+        where: {
+          ...scope,
+          unique_id: { in: [...new Set(items.map((i) => i.uniqueId))] },
+        },
+        select: { id: true, unique_id: true, protocol: true },
+      }),
+    ]);
+    const displayIds = new Set(displays.map((d) => d.id));
+    const deviceIds = new Map(
+      devices.map((d) => [`${d.protocol}\u0000${d.unique_id}`, d.id]),
+    );
+
+    for (const item of items) {
+      const key = `edge:display-cmd:${home.id}:${item.requestId}`;
+      if (!(await this.cache.setnx(key, 1, DEDUP_TTL_SECONDS))) {
+        result.duplicates.push(item.requestId);
+        continue;
+      }
+      const deviceId = deviceIds.get(`${item.protocol}\u0000${item.uniqueId}`);
+      if (!deviceId || !displayIds.has(item.displayId)) {
+        this.logger.warn(
+          `home ${home.id}: display command ${item.requestId} skipped (unknown ${deviceId ? 'display' : 'device'})`,
+        );
+        result.skipped.push(item.requestId);
+        continue;
+      }
+      const executedAt = new Date(item.executedAt);
+      try {
+        await this.db.commandExecution.create({
+          data: {
+            device_id: deviceId,
+            user_id: null,
+            source: 'display',
+            display_token_id: item.displayId,
+            command: item.command as Prisma.InputJsonValue,
+            ok: item.ok,
+            code: item.code ?? null,
+            // The edge's clock, never ahead of ours.
+            sent_at:
+              executedAt.getTime() > Date.now() ? new Date() : executedAt,
+          },
+        });
+        result.accepted.push(item.requestId);
+      } catch (err: any) {
+        this.logger.error(
+          `display command ${item.requestId} not recorded: ${err?.message}`,
+        );
+        // Let the edge retry later: release the marker.
+        await this.cache.del(key);
+      }
+    }
+    return result;
   }
 }

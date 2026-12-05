@@ -8,11 +8,13 @@ import type { SessionUser } from '@app/models';
 import type { Request } from 'express';
 import type { Subscription } from 'rxjs';
 import type { AuthService } from '../auth';
+import { LiveEventsService } from './live-events.service';
 import { SSEController } from './sse.controller';
 
 function setup() {
   const auth = { sessionAccess: jest.fn().mockResolvedValue({ ok: true }) };
-  const controller = new SSEController(auth as unknown as AuthService);
+  const live = new LiveEventsService();
+  const controller = new SSEController(auth as unknown as AuthService, live);
   const received: { topic: string; payload: Record<string, unknown> }[] = [];
   const sub: Subscription = controller
     .stream(

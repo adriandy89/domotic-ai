@@ -136,6 +136,53 @@ export const access: AccessNS = {
     },
   },
 
+  // Écrans tactiles de la maison (Orange Pi) et leurs jetons.
+  displays: {
+    title: 'Écrans',
+    description:
+      'Écrans tactiles qui affichent cette maison (plan, 3D et appareils). Chacun a son propre jeton.',
+    newDisplay: 'Nouvel écran',
+    empty: 'Aucun écran pour l’instant.',
+    loadError: 'Impossible de charger les écrans',
+    createError: 'Impossible de créer l’écran',
+    limitError: 'Cette maison a déjà le nombre maximal d’écrans : révoquez-en un d’abord',
+    revokeError: 'Impossible de révoquer l’écran',
+    permControl: 'Pilote les appareils',
+    permViewOnly: 'Lecture seule',
+    permCritical: 'Serrures et alarmes',
+    lastUsed: 'Dernière utilisation : {{date}}',
+    created: 'Créé : {{date}}',
+    revoke: 'Révoquer',
+    createTitle: 'Nouvel écran',
+    createDesc:
+      'Donnez-lui un nom pour le reconnaître (où il est) et choisissez ce qu’il peut faire.',
+    namePlaceholder: 'Cuisine, entrée…',
+    allowControl: 'Piloter les appareils',
+    allowControlHint:
+      'Allumer lumières, prises, volets… Désactivé : il affiche seulement la maison.',
+    allowCritical: 'Serrures et alarmes',
+    allowCriticalHint:
+      'Ouvrir les serrures et actionner les sirènes. Toute personne devant l’écran pourra le faire.',
+    createdTitle: 'Écran créé',
+    createdDesc:
+      'Copiez le jeton maintenant : il n’est affiché qu’une fois. Vous pouvez le révoquer à tout moment.',
+    tokenLabel: 'Jeton de l’écran',
+    showToken: 'Afficher le jeton',
+    hideToken: 'Masquer le jeton',
+    copyToken: 'Copier le jeton',
+    envLabel: 'display.env',
+    copyEnv: 'Copier',
+    envHint:
+      'Enregistrez-le sur l’écran sous /etc/domotic-display/display.env (lisible par root uniquement).',
+    copied: 'Copié',
+    treatLikePassword:
+      'Traitez-le comme un mot de passe : qui le possède voit cette maison et, si c’est permis, la pilote.',
+    savedIt: 'Je l’ai enregistré',
+    revokeTitle: 'Révoquer l’écran',
+    revokeDesc:
+      '<b>{{name}}</b> perdra l’accès en quelques secondes et indiquera qu’il a été dissocié. Action irréversible.',
+  },
+
   integrations: {
     title: 'Intégrations',
     description:

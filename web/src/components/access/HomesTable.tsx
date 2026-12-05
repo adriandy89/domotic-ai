@@ -23,6 +23,8 @@ import {
 import { DropdownMenu, DropdownMenuItem } from '../ui/dropdown-menu';
 import { LinkDialog } from './LinkDialog';
 import { IntegrationsPanel } from './IntegrationsPanel';
+import { DisplaysPanel } from './DisplaysPanel';
+import { useAuthStore } from '../../store/useAuthStore';
 import { HomeLocationMap } from './HomeLocationMap';
 import {
   Home,
@@ -133,6 +135,9 @@ export default function HomesTable({ onDataChange }: HomesTableProps) {
   });
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [expandedIds, setExpandedIds] = useState<string[]>([]);
+  // Displays are managed by a MANAGER or an ADMIN (the API checks it too).
+  const role = useAuthStore((s) => s.user?.role);
+  const mayManageDisplays = role === 'MANAGER' || role === 'ADMIN';
   const [showAddModal, setShowAddModal] = useState(false);
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [showEditModal, setShowEditModal] = useState(false);
@@ -799,6 +804,10 @@ export default function HomesTable({ onDataChange }: HomesTableProps) {
                                 host={mqttConfig?.mqttHost || ''}
                                 port={mqttConfig?.mqttPort || 1883}
                               />
+                            )}
+
+                            {mayManageDisplays && (
+                              <DisplaysPanel homeId={home.id} />
                             )}
 
                             <div className="border-t border-border pt-4">

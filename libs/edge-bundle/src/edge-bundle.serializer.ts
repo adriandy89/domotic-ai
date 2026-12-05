@@ -1,6 +1,7 @@
 import { DbService } from '@app/db';
 import {
   EdgeApplianceMonitor,
+  EdgeDisplay,
   EdgeBundle,
   EdgeDeviceMeta,
   EdgeRule,
@@ -116,6 +117,12 @@ export async function serializeEdgeBundle(
           active: true,
         },
       },
+      // Hub mode: which displays may command through the edge (no secrets).
+      display_tokens: {
+        where: { revoked_at: null },
+        select: { id: true, allow_control: true, allow_critical: true },
+        orderBy: { created_at: 'asc' },
+      },
     },
   });
 
@@ -208,6 +215,12 @@ export async function serializeEdgeBundle(
     }),
   );
 
+  const displays: EdgeDisplay[] = home.display_tokens.map((d) => ({
+    id: d.id,
+    allowControl: d.allow_control,
+    allowCritical: d.allow_critical,
+  }));
+
   return {
     homeUniqueId: home.unique_id,
     organizationId: home.organization_id,
@@ -217,6 +230,7 @@ export async function serializeEdgeBundle(
     rules,
     schedules,
     applianceMonitors,
+    displays,
   };
 }
 
