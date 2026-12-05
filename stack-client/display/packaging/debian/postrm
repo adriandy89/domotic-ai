@@ -1,0 +1,11 @@
+#!/bin/sh
+set -e
+if [ "$1" = purge ]; then
+  # The cache (home layout, last device data) and the token go with the package.
+  rm -rf /var/lib/domotic-display /etc/domotic-display
+  getent passwd domotic-display >/dev/null && deluser --system domotic-display >/dev/null 2>&1 || true
+fi
+if [ -d /run/systemd/system ]; then
+  systemctl daemon-reload >/dev/null 2>&1 || true
+fi
+exit 0

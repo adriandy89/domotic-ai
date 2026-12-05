@@ -1,0 +1,31 @@
+#!/bin/sh
+set -e
+if [ "$1" = configure ]; then
+  if ! getent passwd domotic-display >/dev/null; then
+    adduser --system --group --no-create-home --home /var/lib/domotic-display domotic-display
+  fi
+  for g in video render input; do
+    if getent group "$g" >/dev/null && ! id -nG domotic-display | grep -qw "$g"; then
+      adduser domotic-display "$g" >/dev/null
+    fi
+  done
+  # The token is root-only; the service gets it through LoadCredential.
+  install -d -m 0700 -o root -g root /etc/domotic-display
+  if [ -f /etc/domotic-display/display.env ]; then
+    chown root:root /etc/domotic-display/display.env
+    chmod 0600 /etc/domotic-display/display.env
+  fi
+  udevadm control --reload-rules >/dev/null 2>&1 || true
+  if [ -d /run/systemd/system ]; then
+    systemctl daemon-reload
+    systemctl enable domotic-display.service domotic-display-touch.service >/dev/null
+    systemctl restart domotic-display-touch.service || true
+    if [ -f /etc/domotic-display/display.env ]; then
+      systemctl restart domotic-display.service || true
+    else
+      echo "domotic-display: create /etc/domotic-display/display.env (web admin → Displays)," >&2
+      echo "  then: systemctl restart domotic-display" >&2
+    fi
+  fi
+fi
+exit 0

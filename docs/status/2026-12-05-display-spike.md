@@ -64,7 +64,10 @@ on the parent hub (`/sys/bus/usb/devices/1-1/authorized` 0 → 1) did.
 - [ ] That touch events arrive while the screen is off, and that the first touch only wakes it.
 - [ ] Touch orientation: a tap lands under the finger. Otherwise use `TOUCH_SWAP_XY` /
       `TOUCH_INVERT_X` / `TOUCH_INVERT_Y`.
-- [ ] Touch after a cold boot. The spec notes a `-22` probe failure at boot.
+- [x] Touch after a cold boot (checked 2026-12-05 by rebooting the Pi remotely). The controller
+      fails to probe (`-22`) at boot and keeps dropping off later. `domotic-display-touch.service`
+      with `TOUCH_USB_RESET=1-1` brings it back within a minute or two, and the app picks it up on
+      its own. Recommended: plug the touch cable into the Pi directly, or through a powered hub.
 
 How to run it on the Pi:
 
