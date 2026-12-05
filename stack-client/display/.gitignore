@@ -1,0 +1,3 @@
+/target
+# glibc link files copied from a Pi (scripts/fetch-sysroot.sh)
+/.sysroot
