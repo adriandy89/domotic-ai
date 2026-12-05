@@ -70,6 +70,9 @@ function homeFixture() {
       },
     ],
     appliance_monitors: [],
+    display_tokens: [
+      { id: 'disp-1', allow_control: true, allow_critical: false },
+    ],
   };
 }
 
@@ -136,5 +139,19 @@ describe('serializeEdgeBundle', () => {
     };
     expect(arg.select.rules.where).toEqual(where);
     expect(arg.select.schedules.where).toEqual(where);
+  });
+
+  it('lists the live displays of the home, with their permissions', async () => {
+    const db = makeDb(homeFixture());
+    const bundle = await serializeEdgeBundle(db, 'home-1');
+    expect(bundle!.displays).toEqual([
+      { id: 'disp-1', allowControl: true, allowCritical: false },
+    ]);
+    const arg = db.home.findUnique.mock.calls[0][0];
+    expect(arg.select.display_tokens).toEqual({
+      where: { revoked_at: null },
+      select: { id: true, allow_control: true, allow_critical: true },
+      orderBy: { created_at: 'asc' },
+    });
   });
 });
