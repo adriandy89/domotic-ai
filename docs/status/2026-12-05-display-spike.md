@@ -64,10 +64,12 @@ on the parent hub (`/sys/bus/usb/devices/1-1/authorized` 0 → 1) did.
 - [ ] That touch events arrive while the screen is off, and that the first touch only wakes it.
 - [ ] Touch orientation: a tap lands under the finger. Otherwise use `TOUCH_SWAP_XY` /
       `TOUCH_INVERT_X` / `TOUCH_INVERT_Y`.
-- [x] Touch after a cold boot (checked 2026-12-05 by rebooting the Pi remotely). The controller
-      fails to probe (`-22`) at boot and keeps dropping off later. `domotic-display-touch.service`
-      with `TOUCH_USB_RESET=1-1` brings it back within a minute or two, and the app picks it up on
-      its own. Recommended: plug the touch cable into the Pi directly, or through a powered hub.
+- [x] Touch after a cold boot. **Cause found (2026-12-05): power.** The panel, backlight included,
+      was fed from the Pi's USB port through the passive hub. Each brownout shows in `dmesg` as an
+      HDMI `plugout`/`plugin` together with the touch controller's `USB disconnect`. That accounts
+      for the `-22` probe failures at boot, for the drops every 20–70 s, and for a hang (`error -110`)
+      that hub resets could not clear; cutting VBUS did clear it. With the panel on its own power
+      cable: no `-22` at boot and no drops.
 
 How to run it on the Pi:
 

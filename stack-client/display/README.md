@@ -25,11 +25,13 @@ Tested on an Orange Pi Zero 3 with Armbian trixie minimal (kernel 6.18, Mesa 27,
 1. **GPU:** `ls /dev/dri` must list `card0` and `renderD128`. If `renderD128` is missing, enable
    the GPU in `armbian-config` (some images ship with it off).
 2. **Memory:** keep zram on (Armbian's default), since the board is shared with zigbee2mqtt and the edge.
-3. **Package:** CI builds `domotic-display_<version>_arm64.deb` (artifact `domotic-display-deb`),
+3. **Power:** give the panel its own 5 V supply. Powered from the Pi's USB port it browns out: `dmesg`
+   shows HDMI `plugout`/`plugin` and the touch controller drops off the bus.
+4. **Package:** CI builds `domotic-display_<version>_arm64.deb` (artifact `domotic-display-deb`),
    or build it with `scripts/build-pi.sh && scripts/package-deb.sh`. Then
    `apt install ./domotic-display_<version>_arm64.deb`. It needs `libegl1`, `libegl-mesa0` and
    `libgbm1`, all from Mesa.
-4. **Link:** in the web admin, Homes → the home → Displays → New display. Paste the `display.env`
+5. **Link:** in the web admin, Homes → the home → Displays → New display. Paste the `display.env`
    it shows (once) into `/etc/domotic-display/display.env` with `chmod 600`. Then
    `systemctl restart domotic-display`.
 
