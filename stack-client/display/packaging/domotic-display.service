@@ -1,0 +1,54 @@
+# The home touch display. Draws straight to the screen with DRM/KMS: no X11,
+# no Wayland, so it takes tty1 over from the login prompt.
+[Unit]
+Description=Domotic home display
+Documentation=file:///usr/share/doc/domotic-display/README.md
+Wants=network-online.target
+After=network-online.target systemd-user-sessions.service
+Conflicts=getty@tty1.service
+# Not linked yet: leave tty1 to the login prompt.
+ConditionPathExists=/etc/domotic-display/display.env
+
+[Service]
+User=domotic-display
+Group=domotic-display
+SupplementaryGroups=video render input
+# display.env stays root-only (0600, it holds the token): systemd hands the
+# service a private copy.
+LoadCredential=display.env:/etc/domotic-display/display.env
+Environment=DISPLAY_ENV_FILE=%d/display.env
+ExecStart=/usr/bin/domotic-display run
+Restart=always
+RestartSec=3
+# The cache: snapshot, plan image, last data (0700, owned by the user).
+StateDirectory=domotic-display
+StateDirectoryMode=0700
+# A leak must not starve zigbee2mqtt and the edge on a 1 GB board.
+MemoryHigh=160M
+MemoryMax=256M
+
+# Hardening: the GPU, the touchscreen and the network, nothing else.
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+DevicePolicy=closed
+DeviceAllow=char-drm rw
+DeviceAllow=char-input r
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

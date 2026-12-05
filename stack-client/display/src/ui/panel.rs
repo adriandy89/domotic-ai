@@ -1,0 +1,440 @@
+//! The quick panel of a device (its primary toggle, controls and
+//! readings) and the confirmation, with PIN keypad, for critical actions.
+
+use super::icons;
+use super::theme::Theme;
+use crate::command::Intent;
+use crate::contract::{Control, Device};
+use crate::i18n::I18n;
+use crate::model::{HomeState, Status, same_value};
+use egui::{Align2, Color32, RichText, Sense, Ui, vec2};
+use serde_json::Value;
+use std::collections::HashMap;
+
+pub const WIDTH: f32 = 300.0;
+
+#[derive(Debug, PartialEq)]
+pub enum PanelAction {
+    None,
+    Close,
+    Intent(Intent),
+}
+
+/// What the primary button reads as, by device kind and its on/off values.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Flavor {
+    Switch,
+    Lock,
+    Cover,
+}
+
+pub fn flavor(d: &Device) -> Flavor {
+    let on = d.primary.as_ref().and_then(|p| p.on.as_str()).unwrap_or("");
+    if d.kind == "lock" || on.eq_ignore_ascii_case("lock") {
+        Flavor::Lock
+    } else if matches!(d.kind.as_str(), "cover" | "blind" | "curtain")
+        || on.eq_ignore_ascii_case("open")
+    {
+        Flavor::Cover
+    } else {
+        Flavor::Switch
+    }
+}
+
+/// The status text: "On", "Locked", "Open", "Offline", "Alert".
+pub fn status_text(i18n: &I18n, d: &Device, status: Status) -> Option<String> {
+    let key = match (status, flavor(d)) {
+        (Status::Offline, _) => "state.offline",
+        (Status::Alert, _) => "state.alert",
+        (Status::On, Flavor::Lock) => "state.locked",
+        (Status::Off, Flavor::Lock) => "state.unlocked",
+        (Status::On, Flavor::Cover) => "state.open",
+        (Status::Off, Flavor::Cover) => "state.closed",
+        (Status::On, Flavor::Switch) => "state.on",
+        (Status::Off, Flavor::Switch) => "state.off",
+        (Status::Neutral, _) => return None,
+    };
+    Some(i18n.t(key).to_string())
+}
+
+/// The label of the action that turns the primary state to `on`.
+/// A value about to be sent, in words when it is a known command.
+pub fn value_text(i18n: &I18n, v: &Value) -> String {
+    let key = match v.as_str().map(str::to_ascii_uppercase).as_deref() {
+        Some("LOCK") => "action.lock",
+        Some("UNLOCK") => "action.unlock",
+        Some("ON") => "action.on",
+        Some("OFF") => "action.off",
+        Some("OPEN") => "action.open",
+        Some("CLOSE") => "action.close",
+        _ => return show_value(v),
+    };
+    i18n.t(key).to_string()
+}
+
+pub fn action_text(i18n: &I18n, d: &Device, on: bool) -> String {
+    let key = match (flavor(d), on) {
+        (Flavor::Lock, true) => "action.lock",
+        (Flavor::Lock, false) => "action.unlock",
+        (Flavor::Cover, true) => "action.open",
+        (Flavor::Cover, false) => "action.close",
+        (Flavor::Switch, true) => "action.on",
+        (Flavor::Switch, false) => "action.off",
+    };
+    i18n.t(key).to_string()
+}
+
+pub fn show_value(v: &Value) -> String {
+    match v {
+        Value::Number(n) => match n.as_f64() {
+            Some(f) if f.fract() == 0.0 => format!("{f:.0}"),
+            Some(f) => format!("{f:.1}"),
+            None => n.to_string(),
+        },
+        Value::String(s) => s.clone(),
+        Value::Bool(b) => if *b { "✔" } else { "—" }.to_string(),
+        Value::Null => "—".into(),
+        other => other.to_string(),
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn show(
+    ui: &mut Ui,
+    d: &Device,
+    state: &HomeState,
+    theme: &Theme,
+    i18n: &I18n,
+    can_control: bool,
+    drafts: &mut HashMap<String, f64>,
+    error: Option<&str>,
+) -> PanelAction {
+    let mut action = PanelAction::None;
+    let status = state.status(d);
+    ui.horizontal(|ui| {
+        let (rect, _) = ui.allocate_exact_size(vec2(36.0, 36.0), Sense::hover());
+        icons::device(
+            ui.painter(),
+            &d.kind,
+            rect.center(),
+            14.0,
+            theme.status(status),
+            flavor(d) == Flavor::Lock && status == Status::Off,
+        );
+        ui.vertical(|ui| {
+            ui.label(RichText::new(&d.name).size(18.0).strong());
+            let mut line = status_text(i18n, d, status).unwrap_or_default();
+            if state.is_pending(&d.id) {
+                line = format!("{line}  ·  {}", i18n.t("panel.sending"));
+            }
+            if !line.is_empty() {
+                ui.label(RichText::new(line).color(theme.status(status)));
+            }
+        });
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::TOP), |ui| {
+            let (rect, resp) = ui.allocate_exact_size(vec2(40.0, 40.0), Sense::click());
+            let c = rect.center();
+            let s = egui::Stroke::new(2.5, theme.muted);
+            ui.painter()
+                .line_segment([c - vec2(8.0, 8.0), c + vec2(8.0, 8.0)], s);
+            ui.painter()
+                .line_segment([c + vec2(-8.0, 8.0), c + vec2(8.0, -8.0)], s);
+            if resp.clicked() {
+                action = PanelAction::Close;
+            }
+        });
+    });
+    ui.separator();
+
+    let enabled = can_control && d.online;
+    if let Some(primary) = &d.primary {
+        let is_on = state
+            .value(d, &primary.property)
+            .is_some_and(|v| same_value(v, &primary.on));
+        let label = action_text(i18n, d, !is_on);
+        let fill = if is_on { theme.raised } else { theme.accent };
+        let button = egui::Button::new(RichText::new(label).size(18.0))
+            .fill(fill)
+            .min_size(vec2(WIDTH - 24.0, 56.0));
+        if ui.add_enabled(enabled, button).clicked() {
+            action = PanelAction::Intent(Intent::Primary { on: !is_on });
+        }
+    }
+
+    for control in &d.controls {
+        match control {
+            Control::Numeric {
+                property,
+                min,
+                max,
+                step,
+                unit,
+            } => {
+                ui.label(RichText::new(i18n.label("control", property)).color(theme.muted));
+                let current = state
+                    .value(d, property)
+                    .and_then(Value::as_f64)
+                    .unwrap_or(*min);
+                let draft = drafts.entry(property.clone()).or_insert(current);
+                let mut slider = egui::Slider::new(draft, *min..=*max);
+                if let Some(s) = step {
+                    slider = slider.step_by(*s);
+                }
+                if let Some(u) = unit {
+                    slider = slider.suffix(format!(" {u}"));
+                }
+                let resp = ui.add_enabled(enabled, slider);
+                if resp.drag_stopped() || (resp.changed() && !resp.dragged()) {
+                    action = PanelAction::Intent(Intent::Set {
+                        property: property.clone(),
+                        value: Value::from(*draft),
+                    });
+                } else if !resp.dragged() && !resp.has_focus() {
+                    // Follow the device while the finger is not on it.
+                    *draft = current;
+                }
+            }
+            Control::Binary { property, on, off } => {
+                let is_on = state.value(d, property).is_some_and(|v| same_value(v, on));
+                ui.horizontal(|ui| {
+                    ui.label(i18n.label("control", property));
+                    let mut value = is_on;
+                    if ui
+                        .add_enabled(enabled, egui::Checkbox::without_text(&mut value))
+                        .changed()
+                    {
+                        action = PanelAction::Intent(Intent::Set {
+                            property: property.clone(),
+                            value: if value { on.clone() } else { off.clone() },
+                        });
+                    }
+                });
+            }
+            Control::Enum { property, values } => {
+                ui.label(RichText::new(i18n.label("control", property)).color(theme.muted));
+                let current = state.value(d, property);
+                ui.horizontal_wrapped(|ui| {
+                    for v in values {
+                        let selected = current.is_some_and(|c| same_value(c, v));
+                        let button = egui::Button::selectable(selected, show_value(v));
+                        if ui.add_enabled(enabled, button).clicked() && !selected {
+                            action = PanelAction::Intent(Intent::Set {
+                                property: property.clone(),
+                                value: v.clone(),
+                            });
+                        }
+                    }
+                });
+            }
+            Control::Unknown => {}
+        }
+    }
+
+    if !d.readings.is_empty() {
+        ui.separator();
+        egui::Grid::new(("readings", &d.id))
+            .num_columns(2)
+            .spacing(vec2(16.0, 6.0))
+            .show(ui, |ui| {
+                for r in &d.readings {
+                    ui.label(RichText::new(i18n.label("reading", &r.property)).color(theme.muted));
+                    let value = state
+                        .value(d, &r.property)
+                        .map(show_value)
+                        .unwrap_or_else(|| "—".into());
+                    let unit = r.unit.as_deref().unwrap_or("");
+                    ui.label(RichText::new(format!("{value} {unit}")).strong());
+                    ui.end_row();
+                }
+            });
+    }
+    if !can_control {
+        ui.label(RichText::new(i18n.t("panel.readonly")).color(theme.muted));
+    }
+    if let Some(e) = error {
+        ui.label(RichText::new(e).color(theme.alert));
+    }
+    action
+}
+
+/// A critical action waiting for "yes" (and the PIN).
+#[derive(Debug, Clone)]
+pub struct Confirm {
+    pub device_id: String,
+    pub intent: Intent,
+    pub action: String,
+    pub name: String,
+    pub need_pin: bool,
+    pub typed: String,
+    pub wrong: bool,
+    /// When it was asked (`Frame::time`): it expires, a PIN typed and left
+    /// there must not wait for the next person.
+    pub opened: f64,
+}
+
+#[derive(Debug, PartialEq)]
+pub enum ConfirmAction {
+    None,
+    Cancel,
+    /// "Yes" (with the typed PIN, to be checked by the caller).
+    Accept,
+}
+
+fn keypad(ui: &mut Ui, c: &mut Confirm, i18n: &I18n) {
+    egui::Grid::new("pin-keypad")
+        .spacing(vec2(6.0, 6.0))
+        .show(ui, |ui| {
+            for row in [
+                ["1", "2", "3"],
+                ["4", "5", "6"],
+                ["7", "8", "9"],
+                ["C", "0", "<"],
+            ] {
+                for key in row {
+                    let label = match key {
+                        "C" => i18n.t("pin.clear").to_string(),
+                        k => k.to_string(),
+                    };
+                    // The clear key's word is smaller, so all the keys keep one width.
+                    let size = if key == "C" { 14.0 } else { 20.0 };
+                    let b = egui::Button::new(RichText::new(label).size(size))
+                        .min_size(vec2(76.0, 50.0));
+                    if ui.add(b).clicked() {
+                        c.wrong = false;
+                        match key {
+                            "C" => c.typed.clear(),
+                            "<" => {
+                                c.typed.pop();
+                            }
+                            k if c.typed.len() < 8 => c.typed.push_str(k),
+                            _ => {}
+                        }
+                    }
+                }
+                ui.end_row();
+            }
+        });
+}
+
+/// A modal over everything: the question, and a keypad when a PIN is set.
+/// `wait`: seconds before a PIN can be tried again, after too many wrong ones.
+pub fn confirm(
+    ctx: &egui::Context,
+    c: &mut Confirm,
+    theme: &Theme,
+    i18n: &I18n,
+    wait: Option<f64>,
+) -> ConfirmAction {
+    let screen = ctx.content_rect();
+    let mut out = ConfirmAction::None;
+    egui::Area::new(egui::Id::unique("display-confirm-dim"))
+        .order(egui::Order::Foreground)
+        .fixed_pos(screen.min)
+        .show(ctx, |ui| {
+            let resp = ui.allocate_rect(screen, Sense::click());
+            ui.painter()
+                .rect_filled(screen, 0.0, Color32::from_black_alpha(170));
+            if resp.clicked() {
+                out = ConfirmAction::Cancel;
+            }
+        });
+    egui::Area::new(egui::Id::unique("display-confirm"))
+        .order(egui::Order::Tooltip)
+        .anchor(Align2::CENTER_CENTER, vec2(0.0, 0.0))
+        .show(ctx, |ui| {
+            egui::Frame::popup(ui.style())
+                .fill(theme.surface)
+                .inner_margin(18.0)
+                .show(ui, |ui| {
+                    // Landscape: the question and its buttons left, the keypad right.
+                    ui.horizontal_top(|ui| {
+                        ui.vertical(|ui| {
+                            ui.set_width(230.0);
+                            ui.label(RichText::new(i18n.t("confirm.title")).size(20.0).strong());
+                            ui.label(
+                                i18n.tf(
+                                    "confirm.body",
+                                    &[("action", &c.action), ("name", &c.name)],
+                                ),
+                            );
+                            if c.need_pin {
+                                ui.add_space(4.0);
+                                ui.label(RichText::new(i18n.t("pin.title")).color(theme.muted));
+                                // Drawn: the fonts have no "●".
+                                let (row, _) =
+                                    ui.allocate_exact_size(vec2(230.0, 26.0), Sense::hover());
+                                for i in 0..c.typed.len() {
+                                    ui.painter().circle_filled(
+                                        row.left_center() + vec2(8.0 + i as f32 * 22.0, 0.0),
+                                        7.0,
+                                        theme.text,
+                                    );
+                                }
+                                if let Some(w) = wait {
+                                    let seconds = (w.ceil() as u64).to_string();
+                                    ui.label(
+                                        RichText::new(
+                                            i18n.tf("pin.locked", &[("seconds", &seconds)]),
+                                        )
+                                        .color(theme.alert),
+                                    );
+                                } else if c.wrong {
+                                    ui.label(RichText::new(i18n.t("pin.wrong")).color(theme.alert));
+                                }
+                            }
+                            ui.add_space(8.0);
+                            let ready = !c.need_pin || (c.typed.len() >= 4 && wait.is_none());
+                            let yes =
+                                egui::Button::new(RichText::new(i18n.t("confirm.yes")).size(17.0))
+                                    .fill(theme.alert)
+                                    .min_size(vec2(230.0, 48.0));
+                            if ui.add_enabled(ready, yes).clicked() {
+                                out = ConfirmAction::Accept;
+                            }
+                            let no =
+                                egui::Button::new(RichText::new(i18n.t("confirm.no")).size(17.0))
+                                    .min_size(vec2(230.0, 48.0));
+                            if ui.add(no).clicked() {
+                                out = ConfirmAction::Cancel;
+                            }
+                        });
+                        if c.need_pin {
+                            ui.add_space(12.0);
+                            keypad(ui, c, i18n);
+                        }
+                    });
+                });
+        });
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::contract::Snapshot;
+
+    fn devices() -> Vec<Device> {
+        let path = format!(
+            "{}/contract/fixtures/snapshot.v1.json",
+            env!("CARGO_MANIFEST_DIR")
+        );
+        let s: Snapshot = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
+        s.devices
+    }
+
+    #[test]
+    fn locks_read_as_locked_and_unlocked() {
+        let i18n = I18n::new("es");
+        let lock = devices().into_iter().find(|d| d.kind == "lock").unwrap();
+        assert_eq!(flavor(&lock), Flavor::Lock);
+        assert_eq!(
+            status_text(&i18n, &lock, Status::On).as_deref(),
+            Some("Cerrada")
+        );
+        assert_eq!(action_text(&i18n, &lock, false), "Abrir");
+        let light = devices().into_iter().find(|d| d.kind == "light").unwrap();
+        assert_eq!(flavor(&light), Flavor::Switch);
+        assert_eq!(action_text(&i18n, &light, true), "Encender");
+        assert_eq!(status_text(&i18n, &light, Status::Neutral), None);
+    }
+}

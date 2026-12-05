@@ -119,6 +119,12 @@ verify-full: verify ## + build de las 7 apps, build web, typecheck/tests de stac
 	pnpm -C web exec tsc -b && pnpm -C web exec vite build >/dev/null && echo "web build OK"
 	for p in stack-client/edge/rules-engine stack-client/lan-bridge; do \
 	  (cd $$p && pnpm exec tsc --noEmit -p tsconfig.json && pnpm test --ci --silent); done
+	$(MAKE) verify-display
 
-.PHONY: verify verify-full
+# App Rust de la pantalla (stack-client/display): lo mismo que el job "display" de CI, sin el build aarch64
+verify-display: ## fmt, clippy, tests y drift del contrato de stack-client/display
+	cd stack-client/display && bash scripts/vendor-contract.sh --check && cargo fmt --check \
+	  && cargo clippy --all-targets -- -D warnings && cargo test
+
+.PHONY: verify verify-full verify-display
 .PHONY: dev-up dev-down dev-ps dev-logs dev-db dev-session dev-alexa-e2e dev-api dev-init dev-core dev-rules dev-appliance dev-ai dev-integrations dev-all

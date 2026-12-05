@@ -1,0 +1,31 @@
+# Some USB touch controllers drop off the bus (see the display spike report).
+# When no touchscreen shows up for 20 s, re-enumerate the USB hub named in
+# TOUCH_USB_RESET (display.env). Without it, this only logs.
+[Unit]
+Description=Domotic display touchscreen watchdog
+
+[Service]
+Environment=DISPLAY_ENV_FILE=/etc/domotic-display/display.env
+ExecStart=/usr/bin/domotic-display touch-watch
+Restart=on-failure
+RestartSec=30
+# Root only for /sys/bus/usb/devices/*/authorized; no network, no writes elsewhere.
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateNetwork=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+DevicePolicy=closed
+DeviceAllow=char-input r
+RestrictAddressFamilies=AF_UNIX
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+
+[Install]
+WantedBy=multi-user.target

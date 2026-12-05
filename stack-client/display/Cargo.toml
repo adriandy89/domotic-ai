@@ -1,0 +1,42 @@
+[package]
+name = "domotic-display"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.100"
+description = "Home touch display for the Orange Pi: plan and 3D views of a Domotic AI home"
+license = "UNLICENSED"
+publish = false
+
+[features]
+# Test hooks driven by files in DISPLAY_DEBUG_DIR (src/debug.rs). Never in the .deb.
+debug-hooks = []
+
+[dependencies]
+anyhow = "1"
+egui = { version = "0.38", default-features = false, features = ["default_fonts"] }
+egui_glow = { version = "0.38", default-features = false }
+# Same glow as egui_glow (and three-d 0.19).
+glow = "0.17"
+glam = "0.34"
+# EGL and GBM are loaded at run time (dlopen): the binary links only glibc,
+# so it cross-compiles without the Pi's graphics libraries.
+khronos-egl = { version = "6", features = ["dynamic"] }
+libloading = "0.8"
+drm = "0.15"
+evdev = "0.13"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+# HTTPS without C code: rustls with the pure-Rust graviola provider (the
+# H618's Cortex-A53 has the AES/PMULL/SHA2 instructions it uses).
+ureq = { version = "3", default-features = false, features = ["rustls-no-provider", "rustls-webpki-roots", "json"] }
+rustls-graviola = "0.4"
+uuid = { version = "1", features = ["v4"] }
+image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
+earcutr = "0.5"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+strip = true
+panic = "abort"

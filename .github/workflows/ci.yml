@@ -101,3 +101,39 @@ jobs:
       - name: Tests
         # Sin "--": `pnpm test -- --ci` pasaría "--" a jest como patrón.
         run: pnpm test --ci
+
+  display:
+    # stack-client/display: the Rust touch-display app (own toolchain in
+    # rust-toolchain.toml). The .deb for the Pi is kept as an artifact.
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: stack-client/display
+    steps:
+      - uses: actions/checkout@v4
+      - name: Toolchain (from rust-toolchain.toml)
+        run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: stack-client/display
+      - name: Contract fixtures in sync with libs/display-contract
+        run: bash scripts/vendor-contract.sh --check
+      - name: Format
+        run: cargo fmt --check
+      - name: Clippy
+        run: cargo clippy --all-targets -- -D warnings
+      - name: Tests
+        run: cargo test
+      - uses: mlugg/setup-zig@v2
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-zigbuild
+      - name: aarch64 build (glibc 2.36, Debian bookworm and newer)
+        run: bash scripts/build-pi.sh
+      - name: .deb
+        run: bash scripts/package-deb.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: domotic-display-deb
+          path: stack-client/display/target/domotic-display_*_arm64.deb
+          if-no-files-found: error

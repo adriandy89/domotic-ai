@@ -1,0 +1,441 @@
+//! The display's screens: the top bar (tabs, home, connection, ⏻), the
+//! plan and 3D tabs, the quick panel, and the linking/unlinked screens.
+//! Drawing only: what to send comes back as `Effect`s.
+
+pub mod icons;
+pub mod panel;
+pub mod plan;
+pub mod theme;
+
+use crate::command::{self, Gate, Intent, PinGuard};
+use crate::i18n::I18n;
+use crate::model::HomeState;
+use crate::scene3d::SceneView;
+use egui::{Align2, FontId, RichText, Sense, vec2};
+use panel::{Confirm, ConfirmAction, PanelAction};
+use plan::{PlanAction, PlanImage, PlanView};
+use std::collections::HashMap;
+use theme::Theme;
+
+const ERROR_FOR_S: f64 = 8.0;
+/// A confirmation left open goes away, with whatever PIN was typed.
+const CONFIRM_FOR_S: f64 = 60.0;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Tab {
+    Plan,
+    Scene,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Conn {
+    Connecting,
+    Online,
+    Offline,
+}
+
+#[derive(Debug, PartialEq)]
+pub enum Effect {
+    Send { device_id: String, intent: Intent },
+    ScreenOff,
+}
+
+/// What the UI remembers between frames.
+pub struct View {
+    pub tab: Tab,
+    pub plan: PlanView,
+    pub scene: SceneView,
+    pub selected: Option<String>,
+    drafts: HashMap<String, f64>,
+    confirm: Option<Confirm>,
+    pin_guard: PinGuard,
+    errors: HashMap<String, (String, f64)>,
+}
+
+impl Default for View {
+    fn default() -> Self {
+        let mut plan = PlanView::default();
+        plan.fit();
+        Self {
+            tab: Tab::Plan,
+            plan,
+            scene: SceneView::default(),
+            selected: None,
+            drafts: HashMap::new(),
+            confirm: None,
+            pin_guard: PinGuard::default(),
+            errors: HashMap::new(),
+        }
+    }
+}
+
+impl View {
+    /// With the PIN tries remembered from before a restart.
+    pub fn new(pin_failures: u32, now: f64) -> Self {
+        Self {
+            pin_guard: PinGuard::restore(pin_failures, now),
+            ..Self::default()
+        }
+    }
+
+    /// Wrong PIN tries since the last right one (kept across restarts).
+    pub fn pin_failures(&self) -> u32 {
+        self.pin_guard.failures()
+    }
+
+    /// The screen went off: nothing half-done stays for the next person.
+    pub fn screen_off(&mut self) {
+        self.confirm = None;
+        self.drafts.clear();
+    }
+
+    /// The display was unlinked: forget the home, not the wrong PINs.
+    pub fn forget_home(&mut self) {
+        *self = Self {
+            pin_guard: std::mem::take(&mut self.pin_guard),
+            ..Self::default()
+        };
+    }
+
+    /// A command refused or lost: shown in the device's panel for a while.
+    pub fn command_failed(&mut self, device_id: &str, message: String, now: f64) {
+        self.errors.insert(device_id.to_string(), (message, now));
+    }
+
+    /// Whether the 3D view should be drawn behind the UI this frame.
+    pub fn wants_scene(&self, state: Option<&HomeState>) -> bool {
+        self.tab == Tab::Scene && state.is_some_and(|s| s.snapshot.scene.is_some())
+    }
+}
+
+/// Everything a frame draws from.
+pub struct Frame<'a> {
+    pub state: Option<&'a HomeState>,
+    pub conn: Conn,
+    pub unlinked: bool,
+    pub problem: Option<&'a str>,
+    pub image: Option<&'a PlanImage>,
+    pub theme: &'a Theme,
+    pub i18n: &'a I18n,
+    pub pin: Option<&'a str>,
+    /// The 3D renderer started (else the 3D tab is hidden).
+    pub scene_ok: bool,
+    pub time: f64,
+}
+
+fn top_bar(root: &mut egui::Ui, view: &mut View, f: &Frame, effects: &mut Vec<Effect>) {
+    let (theme, i18n) = (f.theme, f.i18n);
+    egui::Panel::top("top")
+        .frame(
+            egui::Frame::new()
+                .fill(theme.surface)
+                .inner_margin(egui::Margin::symmetric(10, 6)),
+        )
+        .show(root, |ui| {
+            ui.horizontal(|ui| {
+                if f.state.is_some() && !f.unlinked {
+                    ui.selectable_value(
+                        &mut view.tab,
+                        Tab::Plan,
+                        RichText::new(i18n.t("tab.plan")).size(17.0),
+                    );
+                    if f.scene_ok && f.state.is_some_and(|s| s.snapshot.scene.is_some()) {
+                        ui.selectable_value(
+                            &mut view.tab,
+                            Tab::Scene,
+                            RichText::new(i18n.t("tab.scene")).size(17.0),
+                        );
+                    }
+                }
+                if let Some(s) = f.state {
+                    ui.add_space(12.0);
+                    ui.label(RichText::new(&s.snapshot.home.name).size(17.0).strong());
+                }
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    let (rect, resp) = ui.allocate_exact_size(vec2(52.0, 40.0), Sense::click());
+                    let fill = if resp.is_pointer_button_down_on() {
+                        theme.accent
+                    } else {
+                        theme.background
+                    };
+                    ui.painter().rect_filled(rect, 10.0, fill);
+                    icons::power(
+                        ui.painter(),
+                        rect.center() + vec2(0.0, 2.0),
+                        10.0,
+                        theme.text,
+                    );
+                    if resp.clicked() {
+                        effects.push(Effect::ScreenOff);
+                    }
+                    let (key, color) = match f.conn {
+                        Conn::Online => ("conn.cloud", theme.accent),
+                        Conn::Connecting => ("conn.connecting", theme.muted),
+                        Conn::Offline => ("conn.offline", theme.alert),
+                    };
+                    let text = i18n.t(key);
+                    let galley = ui.painter().layout_no_wrap(
+                        text.to_string(),
+                        FontId::proportional(13.0),
+                        theme.text,
+                    );
+                    let (pill, _) =
+                        ui.allocate_exact_size(galley.size() + vec2(28.0, 12.0), Sense::hover());
+                    ui.painter().rect_filled(pill, 12.0, theme.background);
+                    ui.painter()
+                        .circle_filled(pill.left_center() + vec2(11.0, 0.0), 4.0, color);
+                    ui.painter()
+                        .galley(pill.min + vec2(20.0, 6.0), galley, theme.text);
+                    if f.state.is_some_and(|s| !s.snapshot.home.connected) {
+                        ui.label(
+                            RichText::new(i18n.t("home.disconnected"))
+                                .color(theme.alert)
+                                .size(13.0),
+                        );
+                    }
+                });
+            });
+        });
+}
+
+fn message(root: &mut egui::Ui, title: &str, body: &str, f: &Frame) {
+    egui::CentralPanel::default_margins().show(root, |ui| {
+        let r = ui.available_rect_before_wrap();
+        ui.painter().text(
+            r.center() - vec2(0.0, 20.0),
+            Align2::CENTER_CENTER,
+            title,
+            FontId::proportional(24.0),
+            f.theme.text,
+        );
+        let galley = ui.painter().layout(
+            body.to_string(),
+            FontId::proportional(15.0),
+            f.theme.muted,
+            (r.width() - 80.0).min(560.0),
+        );
+        let at = r.center() + vec2(-galley.size().x / 2.0, 14.0);
+        ui.painter().galley(at, galley, f.theme.muted);
+    });
+}
+
+/// Runs a panel intent through the gate: send, ask, or explain the refusal.
+fn intent(
+    view: &mut View,
+    state: &HomeState,
+    device_id: &str,
+    intent: Intent,
+    f: &Frame,
+    effects: &mut Vec<Effect>,
+) {
+    let Some(d) = state.device(device_id) else {
+        return;
+    };
+    match command::gate(d, &state.snapshot.display, f.pin.is_some()) {
+        Gate::Send => effects.push(Effect::Send {
+            device_id: device_id.to_string(),
+            intent,
+        }),
+        Gate::Confirm { pin } => {
+            let action = match &intent {
+                Intent::Primary { on } => panel::action_text(f.i18n, d, *on),
+                // Which value, not only which control: "Unlock · State l2".
+                Intent::Set { property, value } => format!(
+                    "{} · {}",
+                    panel::value_text(f.i18n, value),
+                    f.i18n.label("control", property)
+                ),
+            };
+            view.confirm = Some(Confirm {
+                device_id: device_id.to_string(),
+                intent,
+                action,
+                name: d.name.clone(),
+                need_pin: pin,
+                typed: String::new(),
+                wrong: false,
+                opened: f.time,
+            });
+        }
+        Gate::Refuse(code) => view.command_failed(device_id, f.i18n.error(code), f.time),
+    }
+}
+
+pub fn draw(root: &mut egui::Ui, view: &mut View, f: &Frame) -> Vec<Effect> {
+    let mut effects = Vec::new();
+    top_bar(root, view, f, &mut effects);
+    let i18n = f.i18n;
+    if f.unlinked {
+        message(
+            root,
+            i18n.t("screen.unlinked.title"),
+            i18n.t("screen.unlinked.body"),
+            f,
+        );
+        return effects;
+    }
+    let Some(state) = f.state else {
+        let body = match f.problem {
+            Some(p) => format!("{}\n{p}", i18n.t("screen.error.retry")),
+            None => String::new(),
+        };
+        let title = if f.problem.is_some() {
+            i18n.t("screen.error.title")
+        } else {
+            i18n.t("screen.linking")
+        };
+        message(root, title, &body, f);
+        return effects;
+    };
+    if view.tab == Tab::Scene && (state.snapshot.scene.is_none() || !f.scene_ok) {
+        view.tab = Tab::Plan;
+    }
+    view.errors.retain(|_, (_, at)| f.time - *at < ERROR_FOR_S);
+    // Drawn on demand: ask for the frame that takes the oldest error away.
+    if let Some(left) = view
+        .errors
+        .values()
+        .map(|(_, at)| ERROR_FOR_S - (f.time - at))
+        .reduce(f64::min)
+    {
+        root.ctx()
+            .request_repaint_after(std::time::Duration::from_secs_f64(left.max(0.05)));
+    }
+    if view
+        .selected
+        .as_ref()
+        .is_some_and(|id| state.device(id).is_none())
+    {
+        view.selected = None;
+    }
+
+    // The quick panel, on the right, when a device is selected.
+    if let Some(id) = view.selected.clone()
+        && let Some(d) = state.device(&id)
+    {
+        let can_control = state.snapshot.display.allow_control && f.conn == Conn::Online;
+        let error = view.errors.get(&id).map(|(m, _)| m.clone());
+        let mut act = PanelAction::None;
+        egui::Panel::right("panel")
+            .exact_size(panel::WIDTH)
+            .resizable(false)
+            .frame(egui::Frame::new().fill(f.theme.surface).inner_margin(12.0))
+            .show(root, |ui| {
+                egui::ScrollArea::vertical()
+                    .scroll_source(egui::scroll_area::ScrollSource::ALL)
+                    .show(ui, |ui| {
+                        act = panel::show(
+                            ui,
+                            d,
+                            state,
+                            f.theme,
+                            i18n,
+                            can_control,
+                            &mut view.drafts,
+                            error.as_deref(),
+                        );
+                    });
+            });
+        match act {
+            PanelAction::Close => {
+                view.selected = None;
+                view.drafts.clear();
+            }
+            PanelAction::Intent(i) => intent(view, state, &id, i, f, &mut effects),
+            PanelAction::None => {}
+        }
+    }
+
+    let frame = egui::Frame::new().fill(if view.tab == Tab::Scene {
+        egui::Color32::TRANSPARENT
+    } else {
+        f.theme.background
+    });
+    egui::CentralPanel::no_frame()
+        .frame(frame)
+        .show(root, |ui| {
+            let action = match view.tab {
+                Tab::Plan => plan::show(
+                    ui,
+                    &mut view.plan,
+                    state,
+                    f.image,
+                    f.theme,
+                    i18n,
+                    view.selected.as_deref(),
+                    f.time,
+                ),
+                Tab::Scene => crate::scene3d::overlay(
+                    ui,
+                    &mut view.scene,
+                    state,
+                    f.theme,
+                    i18n,
+                    view.selected.as_deref(),
+                    f.time,
+                ),
+            };
+            match action {
+                PlanAction::Select(id) => {
+                    if view.selected.as_ref() != Some(&id) {
+                        view.drafts.clear();
+                    }
+                    view.selected = Some(id);
+                }
+                PlanAction::Deselect => {
+                    view.selected = None;
+                    view.drafts.clear();
+                }
+                PlanAction::None => {}
+            }
+        });
+
+    if view
+        .confirm
+        .as_ref()
+        .is_some_and(|c| f.time - c.opened > CONFIRM_FOR_S)
+    {
+        view.confirm = None;
+    }
+    if let Some(mut c) = view.confirm.take() {
+        let wait = if c.need_pin {
+            view.pin_guard.wait(f.time)
+        } else {
+            None
+        };
+        if wait.is_some() {
+            // The countdown is drawn on demand: ask for the next second.
+            root.ctx()
+                .request_repaint_after(std::time::Duration::from_millis(500));
+        }
+        match panel::confirm(root.ctx(), &mut c, f.theme, i18n, wait) {
+            ConfirmAction::None => view.confirm = Some(c),
+            ConfirmAction::Cancel => {}
+            // Waiting after wrong PINs: no try counts, right or wrong.
+            ConfirmAction::Accept if wait.is_some() => view.confirm = Some(c),
+            ConfirmAction::Accept => {
+                let ok = match f.pin {
+                    Some(pin) if c.need_pin => command::pin_matches(&c.typed, pin),
+                    Some(_) => true,
+                    // A PIN was asked for but none is set: never let it through.
+                    None => !c.need_pin,
+                };
+                if ok {
+                    if c.need_pin {
+                        view.pin_guard.passed();
+                    }
+                    effects.push(Effect::Send {
+                        device_id: c.device_id,
+                        intent: c.intent,
+                    });
+                } else {
+                    view.pin_guard.failed(f.time);
+                    c.wrong = true;
+                    c.typed.clear();
+                    view.confirm = Some(c);
+                }
+            }
+        }
+    }
+    effects
+}
