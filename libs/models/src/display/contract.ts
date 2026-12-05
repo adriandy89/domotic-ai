@@ -218,19 +218,22 @@ export const displayStreamEventSchema = z.discriminatedUnion('topic', [
 
 export const DISPLAY_COMMAND_MAX_KEYS = 8;
 
+/** A command: 1 to `DISPLAY_COMMAND_MAX_KEYS` properties. */
+const commandSchema = z
+  .record(z.unknown())
+  .refine(
+    (c) =>
+      Object.keys(c).length > 0 &&
+      Object.keys(c).length <= DISPLAY_COMMAND_MAX_KEYS,
+    { message: `1 to ${DISPLAY_COMMAND_MAX_KEYS} properties` },
+  );
+
 export const displayCommandRequestSchema = z.object({
   /** A fresh uuid per command: a retry with the same one is not re-sent. */
   requestId: z.string().uuid(),
   deviceId: z.string().uuid(),
   /** Absolute values only (ON/OFF, a position): never a toggle. */
-  command: z
-    .record(z.unknown())
-    .refine(
-      (c) =>
-        Object.keys(c).length > 0 &&
-        Object.keys(c).length <= DISPLAY_COMMAND_MAX_KEYS,
-      { message: `1 to ${DISPLAY_COMMAND_MAX_KEYS} properties` },
-    ),
+  command: commandSchema,
 });
 
 export const displayCommandResponseSchema = z.object({
@@ -252,9 +255,10 @@ export const edgeDisplayCommandUploadSchema = z.object({
         displayId: z.string().uuid(),
         protocol: z.string().max(32),
         uniqueId: z.string().min(1).max(128),
-        command: z.record(z.unknown()),
+        command: commandSchema,
         ok: z.boolean(),
-        code: z.string().max(64).optional(),
+        /** command_executions.code is VARCHAR(40). */
+        code: z.string().max(40).optional(),
         executedAt: z.string().datetime(),
       }),
     )
