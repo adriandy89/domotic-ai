@@ -10,3 +10,5 @@ export * from './templates';
 export * from './solver';
 export * from './program';
 export * from './assist';
+export * from './plan';
+export * from './scene';

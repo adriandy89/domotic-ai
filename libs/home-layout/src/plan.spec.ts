@@ -1,13 +1,9 @@
-import { describe, expect, it } from 'vitest';
-import {
-  applyOps,
-  emptyLayout,
-  pointInPolygon,
-  type HomeLayoutDoc,
-  type LayoutOp,
-  type Vec2,
-} from '../../vendor/home-layout';
-import { planShapes, PLAN_MARGIN } from './plan-shapes';
+import { applyOps } from './ops';
+import { emptyLayout } from './edit';
+import { pointInPolygon } from './geometry';
+import { planShapes, PLAN_MARGIN } from './plan';
+import type { LayoutOp } from './ops';
+import type { HomeLayoutDoc, Vec2 } from './types';
 
 const DEVICE = '00000000-0000-4000-8000-000000000001';
 const UPSTAIRS = '00000000-0000-4000-8000-000000000002';
