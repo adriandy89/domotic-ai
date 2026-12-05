@@ -44,6 +44,7 @@ function buildLeafAction(expose: DeviceExpose): DeviceAction | null {
     description: expose.description,
     unit: expose.unit,
   };
+  if (expose.category) action.category = expose.category;
 
   if (expose.type === 'binary') {
     action.valueOn = expose.value_on ?? true;

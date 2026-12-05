@@ -199,14 +199,17 @@ export function deviceView(input: {
 }): DeviceView {
   const { actions, readings } = capabilities(input.protocol, input.attributes);
   const critical = actions.some(isCriticalAction);
+  // Device settings stay in the web: on a wall display, "on"/"off" of a
+  // power-on behaviour reads as the light's own switch.
+  const usable = actions.filter((a) => a.category !== 'config');
 
-  const onOff = actions.filter(hasOnOff);
+  const onOff = usable.filter(hasOnOff);
   const main = onOff.find((a) => a.property === 'state') ?? onOff[0];
   const primary: DisplayPrimary | null = main
     ? { property: main.property, on: main.valueOn, off: main.valueOff }
     : null;
 
-  const controls = actions
+  const controls = usable
     .filter((a) => a !== main)
     .map(toControl)
     .filter((c): c is DisplayControl => c !== null)

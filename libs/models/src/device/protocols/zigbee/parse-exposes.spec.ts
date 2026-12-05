@@ -107,6 +107,35 @@ describe('getAvailableActions — composite exposes', () => {
   });
 });
 
+describe('getAvailableActions — categories', () => {
+  it("keeps zigbee2mqtt's category, so a setting can be told from a control", () => {
+    const actions = getAvailableActions([
+      {
+        type: 'enum',
+        name: 'power_on_behavior',
+        property: 'power_on_behavior',
+        access: 7,
+        category: 'config',
+        values: ['off', 'on', 'toggle', 'previous'],
+      },
+      {
+        type: 'binary',
+        name: 'state',
+        property: 'state',
+        access: 7,
+        value_on: 'ON',
+        value_off: 'OFF',
+      },
+    ]);
+    expect(actions.find((a) => a.property === 'power_on_behavior')?.category).toBe(
+      'config',
+    );
+    expect(actions.find((a) => a.property === 'state')).not.toHaveProperty(
+      'category',
+    );
+  });
+});
+
 describe('validateCommand — composite exposes', () => {
   const actions = getAvailableActions([warningComposite]);
 

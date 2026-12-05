@@ -158,9 +158,13 @@ impl HomeState {
                 if let Some(t) = timestamp.as_str() {
                     device.updated_at = Some(t.to_string());
                 }
-                // The device's own report wins over what was sent.
+                // A report of what was sent confirms it. Another value does
+                // not undo it at once: some devices echo their old state
+                // first (Tuya), and the button would flick back and forth.
+                // The device's word stands once the wait is over (`expire`).
                 if let Some(p) = self.pending.get_mut(device_id) {
-                    p.values.retain(|k, _| !data.contains_key(k));
+                    p.values
+                        .retain(|k, sent| !data.get(k).is_some_and(|v| same_value(v, sent)));
                     if p.values.is_empty() {
                         self.pending.remove(device_id);
                     }
@@ -183,7 +187,7 @@ impl HomeState {
         }
     }
 
-    /// Shows `command`'s values on `device_id` until it reports (or 10 s),
+    /// Shows `command`'s values on `device_id` until it reports them (or 10 s),
     /// on top of those of earlier commands still on their way.
     pub fn set_pending(
         &mut self,
@@ -393,10 +397,11 @@ mod tests {
         );
         assert_eq!(s.status(s.device(&light).unwrap()), Status::Off);
         assert!(s.is_pending(&light));
-        // The device says it is still ON: that wins.
-        s.apply(&data(&light, json!({"state": "ON"})));
+        // The device confirms it: done.
+        s.apply(&data(&light, json!({"state": "off"})));
         assert!(!s.is_pending(&light));
-        assert_eq!(s.status(s.device(&light).unwrap()), Status::On);
+        assert_eq!(s.status(s.device(&light).unwrap()), Status::Off);
+        s.apply(&data(&light, json!({"state": "ON"})));
         s.set_pending(
             &light,
             "r2",
@@ -407,6 +412,51 @@ mod tests {
         assert!(!s.expire(now + Duration::from_secs(5)));
         assert!(s.expire(now + PENDING_FOR + Duration::from_millis(1)));
         assert_eq!(s.status(s.device(&light).unwrap()), Status::On);
+    }
+
+    #[test]
+    fn an_echo_of_the_old_value_does_not_undo_a_command() {
+        // A Tuya bulb answers a set with its old state, then the new one: the
+        // button must not flick back and forth as if sent twice.
+        let mut s = state();
+        let light = id_of(&s, "light");
+        let now = Instant::now();
+        s.apply(&data(&light, json!({"state": "OFF"})));
+        s.set_pending(
+            &light,
+            "r1",
+            json!({"state": "ON"}).as_object().unwrap(),
+            now,
+        );
+        s.sent(&light, "r1", now);
+        s.apply(&data(&light, json!({"state": "OFF", "brightness": 10})));
+        assert_eq!(
+            s.status(s.device(&light).unwrap()),
+            Status::On,
+            "the old value echoed"
+        );
+        assert!(s.is_pending(&light));
+        s.apply(&data(&light, json!({"state": "ON"})));
+        assert!(!s.is_pending(&light), "confirmed");
+        assert_eq!(s.status(s.device(&light).unwrap()), Status::On);
+    }
+
+    #[test]
+    fn a_device_that_did_not_change_shows_its_real_value_once_the_wait_is_over() {
+        let mut s = state();
+        let light = id_of(&s, "light");
+        let now = Instant::now();
+        s.apply(&data(&light, json!({"state": "OFF"})));
+        s.set_pending(
+            &light,
+            "r1",
+            json!({"state": "ON"}).as_object().unwrap(),
+            now,
+        );
+        s.sent(&light, "r1", now);
+        s.apply(&data(&light, json!({"state": "OFF"})));
+        assert!(s.expire(now + PENDING_FOR + Duration::from_millis(1)));
+        assert_eq!(s.status(s.device(&light).unwrap()), Status::Off);
     }
 
     #[test]

@@ -154,6 +154,61 @@ describe('deviceView', () => {
     expect(view.readings).toEqual([]);
   });
 
+  it('leaves the settings out (power-on behaviour, do not disturb): they look like a switch', () => {
+    // A Tuya bulb as zigbee2mqtt describes it: "on"/"off" of power_on_behavior
+    // sat right under the light's own button, and got tapped for it.
+    const bulb = zigbee([
+      {
+        type: 'enum',
+        name: 'power_on_behavior',
+        property: 'power_on_behavior',
+        access: RW,
+        category: 'config',
+        values: ['off', 'on', 'toggle', 'previous'],
+      },
+      ...(light.definition.exposes as unknown[]),
+      {
+        type: 'binary',
+        name: 'do_not_disturb',
+        property: 'do_not_disturb',
+        access: 3,
+        category: 'config',
+        value_on: true,
+        value_off: false,
+      },
+      {
+        type: 'enum',
+        name: 'color_power_on_behavior',
+        property: 'color_power_on_behavior',
+        access: 3,
+        category: 'config',
+        values: ['initial', 'previous', 'customized'],
+      },
+    ]);
+    const view = deviceView({ protocol: 'zigbee', attributes: bulb });
+    expect(view.primary).toEqual({ property: 'state', on: 'ON', off: 'OFF' });
+    expect(view.controls.map((c) => c.property)).toEqual(['brightness']);
+  });
+
+  it('never makes a setting the main button', () => {
+    const view = deviceView({
+      protocol: 'zigbee',
+      attributes: zigbee([
+        {
+          type: 'binary',
+          name: 'do_not_disturb',
+          property: 'do_not_disturb',
+          access: RW,
+          category: 'config',
+          value_on: true,
+          value_off: false,
+        },
+      ]),
+    });
+    expect(view.primary).toBeNull();
+    expect(view.controls).toEqual([]);
+  });
+
   it('shows a lock as critical, its main control the lock', () => {
     const view = deviceView({ protocol: 'zigbee', attributes: lock });
     expect(view.kind).toBe('lock');

@@ -33,6 +33,12 @@ export interface DeviceAction {
   valueMax?: number;
   valueStep?: number;
   values?: (string | number)[];
+  /**
+   * What the protocol says the action is for, when it says: `config` for a
+   * device setting (power-on behaviour, indicator mode…) rather than a
+   * control. zigbee2mqtt's expose `category`.
+   */
+  category?: string;
   /** Color-only: which composite formats this device accepts ('xy' | 'hs' | 'rgb'). */
   colorFormats?: ('xy' | 'hs' | 'rgb')[];
   /**
