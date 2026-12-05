@@ -11,17 +11,10 @@ import type { Request } from 'express';
 
 import { EventPattern, Payload } from '@nestjs/microservices';
 import { ApiTags } from '@nestjs/swagger';
-import {
-  filter,
-  interval,
-  map,
-  merge,
-  Observable,
-  Subject,
-  takeUntil,
-} from 'rxjs';
+import { filter, interval, map, merge, Observable, takeUntil } from 'rxjs';
 import { AuthenticatedGuard, AuthService, GetUserInfo } from '../auth';
 import { NoRateLimit } from '../security/rate-limit';
+import { LiveEvent, LiveEventsService } from './live-events.service';
 import { sessionRevoked$ } from './session-revoked';
 import type {
   IDeviceAvailability,
@@ -39,26 +32,24 @@ interface IHomeLayoutUpdated {
 }
 
 // Message interface with topic-based routing
-interface IMessage<T> {
-  topic: string;
-  payload: T;
-}
+type IMessage<T> = LiveEvent<T>;
 
 @ApiTags('SSE')
 @Controller('sse')
 export class SSEController implements OnModuleDestroy {
-  // Unified subject for all messages with topic-based routing
-  private messageSubject = new Subject<IMessage<any>>();
-
-  // Observable that SSE clients can subscribe to
-  public message$ = this.messageSubject.asObservable();
+  // All live messages, with topic-based routing (shared with the displays).
+  public message$: Observable<IMessage<any>>;
 
   // Observable for sending pings every 15 seconds
   private ping$: Observable<MessageEvent>;
 
   private readonly logger = new Logger(SSEController.name);
 
-  constructor(private readonly authService: AuthService) {
+  constructor(
+    private readonly authService: AuthService,
+    private readonly liveEvents: LiveEventsService,
+  ) {
+    this.message$ = liveEvents.events$;
     this.ping$ = interval(15000).pipe(
       map(() => ({
         data: JSON.stringify({
@@ -72,11 +63,8 @@ export class SSEController implements OnModuleDestroy {
   }
 
   onModuleDestroy() {
-    // Complete subjects to prevent memory leaks
-    this.messageSubject.complete();
-    this.logger.log(
-      'SSEController: All streams and subjects cleaned up on module destroy.',
-    );
+    // LiveEventsService completes the shared subject on its own destroy.
+    this.logger.log('SSEController: module destroyed.');
   }
 
   // ? Unified SSE Stream --------------------------------------------------------------
@@ -202,7 +190,7 @@ export class SSEController implements OnModuleDestroy {
     this.logger.log(
       `Received mqtt-core.sensor.data: ${JSON.stringify(payload)}`,
     );
-    this.messageSubject.next({
+    this.liveEvents.publish({
       topic: 'sensor.data',
       payload,
     });
@@ -216,7 +204,7 @@ export class SSEController implements OnModuleDestroy {
     this.logger.log(
       `Received mqtt-core.home.connected: ${JSON.stringify(payload)}`,
     );
-    this.messageSubject.next({
+    this.liveEvents.publish({
       topic: 'home.status',
       payload,
     });
@@ -227,7 +215,7 @@ export class SSEController implements OnModuleDestroy {
     this.logger.log(
       `Received mqtt-core.device.availability: ${JSON.stringify(payload)}`,
     );
-    this.messageSubject.next({
+    this.liveEvents.publish({
       topic: 'device.availability',
       payload,
     });
@@ -238,7 +226,7 @@ export class SSEController implements OnModuleDestroy {
     this.logger.log(
       `Received home.layout.updated: home ${payload?.homeId} v${payload?.version}`,
     );
-    this.messageSubject.next({
+    this.liveEvents.publish({
       topic: 'home.layout.updated',
       payload,
     });
@@ -249,7 +237,7 @@ export class SSEController implements OnModuleDestroy {
     this.logger.log(
       `Received user.attributes.updated: ${JSON.stringify(payload)}`,
     );
-    this.messageSubject.next({
+    this.liveEvents.publish({
       topic: 'user.attributes.updated',
       payload,
     });
@@ -262,7 +250,7 @@ export class SSEController implements OnModuleDestroy {
     this.logger.log(
       `Received user.session.revoked: ${JSON.stringify(payload)}`,
     );
-    this.messageSubject.next({
+    this.liveEvents.publish({
       topic: 'user.session.revoked',
       payload,
     });

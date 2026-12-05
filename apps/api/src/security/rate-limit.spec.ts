@@ -388,3 +388,20 @@ describe('AppThrottlerGuard on the real routes', () => {
     );
   });
 });
+
+describe('rateLimitTracker for displays', () => {
+  it('counts a display against its token', () => {
+    expect(
+      rateLimitTracker({ display: { tokenId: 'd1' }, ip: '1.2.3.4' }, true),
+    ).toBe('display:d1');
+  });
+
+  it('prefers the display to a session that came along', () => {
+    expect(
+      rateLimitTracker(
+        { display: { tokenId: 'd1' }, user: { id: 'u1' } },
+        true,
+      ),
+    ).toBe('display:d1');
+  });
+});
