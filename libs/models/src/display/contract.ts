@@ -114,6 +114,11 @@ export const displayControlSchema = z.discriminatedUnion('type', [
     type: z.literal('enum'),
     values: z.array(z.union([z.string(), z.number()])),
   }),
+  z.object({
+    property: z.string(),
+    type: z.literal('color'),
+    presets: z.array(color).min(1).max(12),
+  }),
 ]);
 
 /** A room, for grouping devices: `order` sorts the rooms (level, name). */

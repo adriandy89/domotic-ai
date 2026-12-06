@@ -60,6 +60,31 @@ describe('display contract v1', () => {
     ).toBe(false);
   });
 
+  it("carries a light's colour swatches, as #rrggbb only", () => {
+    const snapshot = displaySnapshotSchema.parse(fixture('snapshot.v1.json'));
+    const light = snapshot.devices.find((d) =>
+      d.controls.some((c) => c.type === 'color'),
+    );
+    expect(light).toBeDefined();
+    const withPresets = (presets: unknown) => ({
+      ...snapshot,
+      devices: [
+        {
+          ...light,
+          controls: [{ property: 'color', type: 'color', presets }],
+        },
+      ],
+    });
+    expect(
+      displaySnapshotSchema.safeParse(withPresets(['#FF0018', '#ffffff']))
+        .success,
+    ).toBe(true);
+    for (const bad of [[], ['red'], ['#FFF'], Array(13).fill('#FFFFFF')])
+      expect(displaySnapshotSchema.safeParse(withPresets(bad)).success).toBe(
+        false,
+      );
+  });
+
   it('refuses a command that is empty, too big or without a uuid', () => {
     const ok = {
       requestId: '0d5f3f8e-2c7b-4f0e-9a51-7c3e2b1d4a60',

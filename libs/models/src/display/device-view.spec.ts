@@ -1,4 +1,11 @@
-import { deviceImageUrl, deviceView, viewDataKeys } from './device-view';
+import {
+  DISPLAY_COLOR_PRESETS,
+  deviceImageUrl,
+  deviceView,
+  viewDataKeys,
+} from './device-view';
+import { getAdapter } from '../device/protocols/registry';
+import { commandRefusal } from '../device/protocols/shared/command-policy';
 
 const zigbee = (exposes: unknown[]) => ({ definition: { exposes } });
 const RW = 7;
@@ -480,6 +487,234 @@ describe('deviceView', () => {
   it('lists the data keys a view needs, and only those', () => {
     const view = deviceView({ protocol: 'zigbee', attributes: light });
     expect(viewDataKeys(view)).toEqual(['state', 'brightness']);
+  });
+
+  describe('colour lights', () => {
+    const xy = {
+      type: 'composite',
+      name: 'color_xy',
+      property: 'color',
+      access: RW,
+      features: [
+        { type: 'numeric', name: 'x', property: 'x', access: RW },
+        { type: 'numeric', name: 'y', property: 'y', access: RW },
+      ],
+    };
+    const hs = {
+      type: 'composite',
+      name: 'color_hs',
+      property: 'color',
+      access: RW,
+      features: [
+        { type: 'numeric', name: 'hue', property: 'hue', access: RW },
+        {
+          type: 'numeric',
+          name: 'saturation',
+          property: 'saturation',
+          access: RW,
+        },
+      ],
+    };
+    const numeric = (name: string, extra: Record<string, unknown> = {}) => ({
+      type: 'numeric',
+      name,
+      property: name,
+      access: RW,
+      value_min: 0,
+      value_max: 100,
+      ...extra,
+    });
+    // An RGB+CCT bulb (TS0505B) as zigbee2mqtt describes it: the colour comes
+    // after everything else in the light, its effect outside it.
+    const rgbBulb = (extra: unknown[] = []) =>
+      zigbee([
+        {
+          type: 'light',
+          features: [
+            {
+              type: 'binary',
+              name: 'state',
+              property: 'state',
+              access: RW,
+              value_on: 'ON',
+              value_off: 'OFF',
+            },
+            numeric('brightness', { value_max: 254 }),
+            numeric('color_temp', {
+              value_min: 153,
+              value_max: 500,
+              unit: 'mired',
+            }),
+            xy,
+            hs,
+          ],
+        },
+        {
+          type: 'enum',
+          name: 'effect',
+          property: 'effect',
+          access: 2,
+          values: ['blink', 'colorloop'],
+        },
+        ...extra,
+      ]);
+
+    it('offers the web\'s swatches right after the brightness, and no "x"/"y" readings', () => {
+      const view = deviceView({ protocol: 'zigbee', attributes: rgbBulb() });
+      expect(view.kind).toBe('light');
+      expect(view.controls.map((c) => c.property)).toEqual([
+        'brightness',
+        'color',
+        'color_temp',
+        'effect',
+      ]);
+      expect(view.controls[1]).toEqual({
+        property: 'color',
+        type: 'color',
+        presets: DISPLAY_COLOR_PRESETS,
+      });
+      // The colour's parts come nested in `color`: alone they read "—".
+      expect(view.readings).toEqual([]);
+      expect(viewDataKeys(view)).toContain('color');
+    });
+
+    it('makes, with every swatch, a command the platform and the edge accept', () => {
+      const attributes = rgbBulb();
+      const view = deviceView({ protocol: 'zigbee', attributes });
+      const control = view.controls.find((c) => c.type === 'color');
+      const primary = view.primary;
+      if (control?.type !== 'color' || !primary) throw new Error('no colour');
+      const adapter = getAdapter('zigbee');
+      const actions = adapter.getAvailableActions(attributes);
+      for (const hex of control.presets) {
+        // What the display sends: the swatch, and the light's "on".
+        const command = {
+          [control.property]: { hex },
+          [primary.property]: primary.on,
+        };
+        expect(
+          commandRefusal({
+            mayControl: true,
+            mayCritical: false,
+            actions: () => actions,
+            command,
+          }),
+        ).toBeNull();
+        const { command: normalized } = adapter.normalizeCommand(
+          command,
+          actions,
+        );
+        // The bulb's own format (xy first), never the hex as sent.
+        const color = normalized.color as Record<string, unknown>;
+        expect(Object.keys(color).sort()).toEqual(['x', 'y']);
+        expect(typeof color.x).toBe('number');
+        expect(typeof color.y).toBe('number');
+        expect(adapter.validateCommand(normalized, actions).valid).toBe(true);
+      }
+    });
+
+    it('offers the same nine colours as the web: six, then three whites', () => {
+      expect(DISPLAY_COLOR_PRESETS).toEqual([
+        '#FF0018',
+        '#FFA52C',
+        '#FFFF41',
+        '#008018',
+        '#0000F9',
+        '#86007D',
+        '#FFFFFF',
+        '#FDF4DC',
+        '#F4FDFF',
+      ]);
+    });
+
+    it('keeps the colour on a light with more controls than fit', () => {
+      const many = Array.from({ length: 8 }, (_, i) => numeric(`setting_${i}`));
+      const view = deviceView({
+        protocol: 'zigbee',
+        attributes: rgbBulb(many),
+      });
+      expect(view.controls).toHaveLength(8);
+      expect(view.controls.map((c) => c.property)).toContain('color');
+    });
+
+    it('puts the colour first on a light without brightness', () => {
+      const bulb = zigbee([
+        {
+          type: 'light',
+          features: [
+            {
+              type: 'binary',
+              name: 'state',
+              property: 'state',
+              access: RW,
+              value_on: 'ON',
+              value_off: 'OFF',
+            },
+            numeric('color_temp', { value_min: 153, value_max: 500 }),
+            xy,
+          ],
+        },
+      ]);
+      const view = deviceView({ protocol: 'zigbee', attributes: bulb });
+      expect(view.controls.map((c) => c.property)).toEqual([
+        'color',
+        'color_temp',
+      ]);
+    });
+
+    it("keeps the readings named like a colour's parts on a device without colour", () => {
+      const meter = zigbee([
+        { type: 'numeric', name: 'x', property: 'x', access: R },
+        {
+          type: 'numeric',
+          name: 'temperature',
+          property: 'temperature',
+          access: R,
+        },
+      ]);
+      const view = deviceView({ protocol: 'zigbee', attributes: meter });
+      expect(view.readings.map((r) => r.property)).toEqual([
+        'x',
+        'temperature',
+      ]);
+    });
+
+    it("still leaves other composites out (a siren's warning)", () => {
+      const siren = zigbee([
+        {
+          type: 'composite',
+          name: 'warning',
+          property: 'warning',
+          access: 2,
+          features: [
+            {
+              type: 'enum',
+              name: 'mode',
+              property: 'mode',
+              access: 2,
+              values: ['stop', 'burglar'],
+            },
+            {
+              type: 'numeric',
+              name: 'duration',
+              property: 'duration',
+              access: 2,
+            },
+          ],
+        },
+      ]);
+      const view = deviceView({ protocol: 'zigbee', attributes: siren });
+      expect(view.controls.some((c) => c.property === 'warning')).toBe(false);
+    });
+
+    it('gives an HA light no colour (its adapter has none)', () => {
+      const view = deviceView({
+        protocol: 'wifi',
+        attributes: haSwitch(false),
+        category: 'Lights',
+      });
+      expect(view.controls.some((c) => c.type === 'color')).toBe(false);
+    });
   });
 });
 

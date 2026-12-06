@@ -49,7 +49,26 @@ export type DisplayControl =
       step?: number;
       unit?: string;
     }
-  | { property: string; type: 'enum'; values: (string | number)[] };
+  | { property: string; type: 'enum'; values: (string | number)[] }
+  /** A light's colour: sent as `{ hex }`, which the platform converts. */
+  | { property: string; type: 'color'; presets: string[] };
+
+/**
+ * The colours a display offers for a light: the web's swatches, six colours
+ * then three whites (`ColorFeature` in web/src/components/device/Feature.tsx;
+ * keep both in step).
+ */
+export const DISPLAY_COLOR_PRESETS: readonly string[] = [
+  '#FF0018',
+  '#FFA52C',
+  '#FFFF41',
+  '#008018',
+  '#0000F9',
+  '#86007D',
+  '#FFFFFF',
+  '#FDF4DC',
+  '#F4FDFF',
+];
 
 export interface DisplayReading {
   property: string;
@@ -82,6 +101,9 @@ const HIDDEN_READINGS = new Set([
   'update_available',
   'identify',
 ]);
+
+/** A colour's parts: zigbee2mqtt reports them nested in `color`, never alone. */
+const COLOR_PARTS = new Set(['x', 'y', 'hue', 'saturation', 'r', 'g', 'b']);
 
 const LIGHT_ACTIONS = /(^|_)(brightness|color|color_temp)$/;
 /**
@@ -158,9 +180,27 @@ function toControl(a: DeviceAction): DisplayControl | null {
   }
   if (a.type === 'enum' && a.values && a.values.length > 0)
     return { property: a.property, type: 'enum', values: a.values };
-  // Colours, composites (a siren's warning), text and schedules: not on a
-  // wall display.
+  if (a.type === 'color')
+    return {
+      property: a.property,
+      type: 'color',
+      presets: [...DISPLAY_COLOR_PRESETS],
+    };
+  // Other composites (a siren's warning), text and schedules: not on a wall
+  // display.
   return null;
+}
+
+/**
+ * A light's colour goes right after its brightness (first without one):
+ * zigbee lists it last, where the cut to `MAX_CONTROLS` would drop it.
+ */
+function colorAfterBrightness(controls: DisplayControl[]): DisplayControl[] {
+  const color = controls.find((c) => c.type === 'color');
+  if (!color) return controls;
+  const rest = controls.filter((c) => c !== color);
+  const at = rest.findIndex((c) => c.property === 'brightness') + 1;
+  return [...rest.slice(0, at), color, ...rest.slice(at)];
 }
 
 function kindOf(
@@ -249,16 +289,21 @@ export function deviceView(input: {
     ? { property: main.property, on: main.valueOn, off: main.valueOff }
     : null;
 
-  const controls = usable
-    .filter((a) => a !== main)
-    .map(toControl)
-    .filter((c): c is DisplayControl => c !== null)
-    .slice(0, MAX_CONTROLS);
+  const controls = colorAfterBrightness(
+    usable
+      .filter((a) => a !== main)
+      .map(toControl)
+      .filter((c): c is DisplayControl => c !== null),
+  ).slice(0, MAX_CONTROLS);
 
   const writable = new Set(actions.map((a) => a.property));
+  const colored = actions.some((a) => a.type === 'color');
   const shown = readings
     .filter(
-      (r) => !HIDDEN_READINGS.has(r.property) && !writable.has(r.property),
+      (r) =>
+        !HIDDEN_READINGS.has(r.property) &&
+        !writable.has(r.property) &&
+        !(colored && COLOR_PARTS.has(r.property)),
     )
     .slice(0, MAX_READINGS)
     .map((r) => {

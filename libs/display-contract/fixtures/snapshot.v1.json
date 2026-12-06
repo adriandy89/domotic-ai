@@ -477,12 +477,28 @@
           "type": "numeric",
           "min": 0,
           "max": 254
+        },
+        {
+          "property": "color",
+          "type": "color",
+          "presets": [
+            "#FF0018",
+            "#FFA52C",
+            "#FFFF41",
+            "#008018",
+            "#0000F9",
+            "#86007D",
+            "#FFFFFF",
+            "#FDF4DC",
+            "#F4FDFF"
+          ]
         }
       ],
       "readings": [],
       "data": {
         "state": "ON",
-        "brightness": 180
+        "brightness": 180,
+        "color": { "x": 0.4573, "y": 0.41 }
       },
       "updatedAt": "2026-12-05T09:59:30.000Z"
     },
