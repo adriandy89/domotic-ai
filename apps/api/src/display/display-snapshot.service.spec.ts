@@ -74,6 +74,7 @@ const light = {
   show_on_map: true,
   attributes: {
     definition: {
+      model: 'LED1545G12',
       exposes: [
         {
           type: 'light',
@@ -161,6 +162,14 @@ describe('DisplaySnapshotService', () => {
       timezone: 'Europe/Madrid',
       connected: true,
     });
+  });
+
+  it("gives each device its model's picture, as the web shows it", async () => {
+    const { service } = makeService();
+    const snapshot = await service.build(DISPLAY);
+    expect(snapshot.devices.find((d) => d.id === LIGHT_ID)?.image).toBe(
+      'https://www.zigbee2mqtt.io/images/devices/LED1545G12.png',
+    );
   });
 
   it('reads only the enabled devices of the display home and organization', async () => {

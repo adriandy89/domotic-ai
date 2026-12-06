@@ -20,6 +20,18 @@ pub enum PanelAction {
     Intent(Intent),
 }
 
+/// What the popover of a tapped marker asks for.
+#[derive(Debug, PartialEq)]
+pub enum PeekAction {
+    None,
+    Intent(Intent),
+    /// The side panel, with everything.
+    Details,
+}
+
+/// The popover's width (points).
+pub const PEEK_WIDTH: f32 = 250.0;
+
 /// What the primary button reads as, by device kind and its on/off values.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Flavor {
@@ -155,18 +167,8 @@ pub fn show(
     }
 
     let enabled = can_control && d.online;
-    if let Some(primary) = &d.primary {
-        let is_on = state
-            .value(d, &primary.property)
-            .is_some_and(|v| same_value(v, &primary.on));
-        let label = action_text(i18n, d, !is_on);
-        let fill = if is_on { theme.raised } else { theme.accent };
-        let button = egui::Button::new(RichText::new(label).size(18.0))
-            .fill(fill)
-            .min_size(vec2(ui.available_width(), 56.0));
-        if ui.add_enabled(enabled, button).clicked() {
-            action = PanelAction::Intent(Intent::Primary { on: !is_on });
-        }
+    if let Some(intent) = primary_button(ui, d, state, theme, i18n, enabled) {
+        action = PanelAction::Intent(intent);
     }
 
     for control in &d.controls {
@@ -264,6 +266,84 @@ pub fn show(
                     ui.end_row();
                 }
             });
+    }
+    action
+}
+
+/// The device's main button ("Turn on", "Lock"…), full width; the intent
+/// when tapped. Nothing for a device without one (a sensor).
+fn primary_button(
+    ui: &mut Ui,
+    d: &Device,
+    state: &HomeState,
+    theme: &Theme,
+    i18n: &I18n,
+    enabled: bool,
+) -> Option<Intent> {
+    let primary = d.primary.as_ref()?;
+    let is_on = state
+        .value(d, &primary.property)
+        .is_some_and(|v| same_value(v, &primary.on));
+    let label = action_text(i18n, d, !is_on);
+    let fill = if is_on { theme.raised } else { theme.accent };
+    let button = egui::Button::new(RichText::new(label).size(18.0))
+        .fill(fill)
+        .min_size(vec2(ui.available_width(), 52.0));
+    ui.add_enabled(enabled, button)
+        .clicked()
+        .then_some(Intent::Primary { on: !is_on })
+}
+
+/// A tapped marker's popover, as on the web: the name and state, the main
+/// button (or the main value of a sensor), then the way to every detail.
+pub fn peek(
+    ui: &mut Ui,
+    d: &Device,
+    state: &HomeState,
+    theme: &Theme,
+    i18n: &I18n,
+    can_control: bool,
+    error: Option<&str>,
+) -> PeekAction {
+    let mut action = PeekAction::None;
+    ui.set_width(PEEK_WIDTH);
+    let status = state.status(d);
+    ui.label(RichText::new(&d.name).size(17.0).strong());
+    let mut line = status_text(i18n, d, status).unwrap_or_default();
+    if state.is_pending(&d.id) {
+        line = if line.is_empty() {
+            i18n.t("panel.sending").to_string()
+        } else {
+            format!("{line}  ·  {}", i18n.t("panel.sending"))
+        };
+    }
+    if !line.is_empty() {
+        ui.label(RichText::new(line).color(theme.status(status)));
+    }
+    if let Some(e) = error {
+        ui.label(RichText::new(e).color(theme.alert));
+    }
+    ui.add_space(4.0);
+    match d.primary {
+        Some(_) => {
+            if let Some(intent) = primary_button(ui, d, state, theme, i18n, can_control && d.online)
+            {
+                action = PeekAction::Intent(intent);
+            }
+        }
+        None => {
+            if let Some(chip) = state.chip(d) {
+                ui.label(RichText::new(chip).size(22.0).strong());
+            }
+        }
+    }
+    ui.add_space(2.0);
+    let details = egui::Button::new(RichText::new(i18n.t("panel.details")).size(16.0))
+        .fill(theme.surface)
+        .stroke(egui::Stroke::new(1.0, theme.muted.gamma_multiply(0.6)))
+        .min_size(vec2(ui.available_width(), 44.0));
+    if ui.add(details).clicked() {
+        action = PeekAction::Details;
     }
     action
 }

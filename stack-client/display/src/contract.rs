@@ -214,6 +214,9 @@ pub struct Device {
     pub unique_id: String,
     pub protocol: String,
     pub name: String,
+    /// Its model's picture (https), for the marker; else its icon.
+    #[serde(default)]
+    pub image: Option<String>,
     pub kind: String,
     pub critical: bool,
     pub online: bool,
@@ -388,6 +391,20 @@ mod tests {
         let light = s.devices.iter().find(|d| d.kind == "light").unwrap();
         assert_eq!(light.primary.as_ref().unwrap().property, "state");
         assert!(matches!(light.controls[0], Control::Numeric { .. }));
+    }
+
+    #[test]
+    fn a_device_may_carry_its_picture() {
+        let s: Snapshot = serde_json::from_str(&fixture("snapshot.v1.json")).unwrap();
+        let images: Vec<Option<&str>> = s.devices.iter().map(|d| d.image.as_deref()).collect();
+        assert_eq!(
+            images,
+            [
+                Some("https://www.zigbee2mqtt.io/images/devices/LED1545G12.png"),
+                None, // null
+                None, // absent: a platform from before the field
+            ]
+        );
     }
 
     #[test]

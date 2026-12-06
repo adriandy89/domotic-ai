@@ -124,6 +124,11 @@ export const displayDeviceSchema = z.object({
   kind: z.string(),
   critical: z.boolean(),
   online: z.boolean(),
+  /**
+   * Its model's picture (https), for the marker; null or absent: its icon.
+   * Added in v1: older readers ignore it.
+   */
+  image: z.string().nullable().optional(),
   /** On the image plan, in % of its width and height. */
   pos2d: z.object({ x: z.number(), y: z.number() }).nullable(),
   /** In the 3D layout: world position (the level's elevation included). */

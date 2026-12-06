@@ -1,4 +1,4 @@
-import { deviceView, viewDataKeys } from './device-view';
+import { deviceImageUrl, deviceView, viewDataKeys } from './device-view';
 
 const zigbee = (exposes: unknown[]) => ({ definition: { exposes } });
 const RW = 7;
@@ -297,5 +297,30 @@ describe('deviceView', () => {
   it('lists the data keys a view needs, and only those', () => {
     const view = deviceView({ protocol: 'zigbee', attributes: light });
     expect(viewDataKeys(view)).toEqual(['state', 'brightness']);
+  });
+});
+
+describe('deviceImageUrl', () => {
+  const z2m = (model: unknown) => ({ definition: { model } });
+
+  it("points a zigbee device at its model's picture, as the web does", () => {
+    expect(deviceImageUrl('zigbee', z2m('CK-BL702-AL-01'))).toBe(
+      'https://www.zigbee2mqtt.io/images/devices/CK-BL702-AL-01.png',
+    );
+    // Spaces, slashes and colons become dashes (zigbee2mqtt's file names).
+    expect(deviceImageUrl('zigbee', z2m('E1743/E1744 :x'))).toBe(
+      'https://www.zigbee2mqtt.io/images/devices/E1743-E1744--x.png',
+    );
+  });
+
+  it('gives nothing for other protocols, a missing model or one that would leave the path', () => {
+    expect(deviceImageUrl('hadiscovery', z2m('X'))).toBeNull();
+    expect(deviceImageUrl('zigbee', {})).toBeNull();
+    expect(deviceImageUrl('zigbee', null)).toBeNull();
+    expect(deviceImageUrl('zigbee', z2m(42))).toBeNull();
+    expect(deviceImageUrl('zigbee', z2m(''))).toBeNull();
+    for (const bad of ['../../x', 'a?b', 'a#b', 'a%2e', 'x'.repeat(200)]) {
+      expect(deviceImageUrl('zigbee', z2m(bad))).toBeNull();
+    }
   });
 });

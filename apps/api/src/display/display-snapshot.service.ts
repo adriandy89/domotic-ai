@@ -10,6 +10,7 @@ import {
 import {
   DISPLAY_CONTRACT_VERSION,
   DISPLAY_PALETTE,
+  deviceImageUrl,
   deviceView,
   viewDataKeys,
   type DisplayDevice,
@@ -211,6 +212,7 @@ export class DisplaySnapshotService {
           uniqueId: d.unique_id,
           protocol: d.protocol,
           name: d.name,
+          image: deviceImageUrl(d.protocol, d.attributes),
           kind: view.kind,
           critical: view.critical,
           online: d.online !== false,

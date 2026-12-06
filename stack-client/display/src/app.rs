@@ -18,7 +18,7 @@ use crate::model::{Applied, HomeState, PENDING_FOR};
 use crate::power::{Outcome, Power};
 use crate::scene3d::Renderer;
 use crate::touch::{self, Orientation, Touch};
-use crate::ui::plan::PlanImage;
+use crate::ui::plan::{Photos, PlanImage};
 use crate::ui::theme::Theme;
 use crate::ui::{self, Conn, Effect, Frame, View};
 use anyhow::{Context, Result};
@@ -53,6 +53,8 @@ enum Msg {
     Image(String, egui::ColorImage),
     /// The plan image could not be had: try again later.
     ImageFailed(String),
+    Photo(String, egui::ColorImage),
+    PhotoFailed(String),
     StreamOpen,
     StreamClosed(String),
     Event(StreamEvent),
@@ -63,6 +65,25 @@ enum Msg {
     },
     Unlinked,
     Hub(HubEvent),
+}
+
+/// Device pictures, drawn ~40 px wide: 96 leaves room for a denser screen.
+const PHOTO_SIDE: u32 = 96;
+/// At most this many distinct pictures per home (on screen and on the card).
+const PHOTOS_MAX: usize = 200;
+/// A picture that could not be had is asked again after this long.
+const PHOTO_RETRY: Duration = Duration::from_secs(30 * 60);
+
+enum PhotoJob {
+    Fetch(String),
+    /// The home's pictures: the card keeps only these.
+    Keep(Vec<String>),
+}
+
+/// A picture not on screen yet.
+enum PhotoSlot {
+    Loading,
+    Failed(Instant),
 }
 
 enum Fetch {
@@ -113,27 +134,103 @@ fn stream_thread(api: Arc<Api>, tx: Sender<Msg>) {
     }
 }
 
-fn decode(bytes: &[u8]) -> Result<egui::ColorImage> {
+/// An image from bytes, refused from its header when it would be huge.
+fn read_image(bytes: &[u8]) -> Result<image::DynamicImage> {
     let mut reader = image::ImageReader::new(std::io::Cursor::new(bytes))
         .with_guessed_format()
-        .context("plan image")?;
+        .context("image")?;
     let mut limits = image::Limits::default();
     limits.max_image_width = Some(IMAGE_MAX_DIM);
     limits.max_image_height = Some(IMAGE_MAX_DIM);
     limits.max_alloc = Some(IMAGE_MAX_ALLOC);
     reader.limits(limits);
-    let img = reader.decode().context("plan image")?;
+    reader.decode().context("image")
+}
+
+fn color_image(rgba: &image::RgbaImage) -> egui::ColorImage {
+    egui::ColorImage::from_rgba_unmultiplied(
+        [rgba.width() as usize, rgba.height() as usize],
+        rgba.as_raw(),
+    )
+}
+
+fn decode(bytes: &[u8]) -> Result<egui::ColorImage> {
+    let img = read_image(bytes).context("plan image")?;
     // `thumbnail`: integer sampling, no full-size float buffer as `resize` has.
     let img = if img.width().max(img.height()) > IMAGE_MAX_SIDE {
         img.thumbnail(IMAGE_MAX_SIDE, IMAGE_MAX_SIDE)
     } else {
         img
     };
-    let rgba = img.to_rgba8();
-    Ok(egui::ColorImage::from_rgba_unmultiplied(
-        [rgba.width() as usize, rgba.height() as usize],
-        rgba.as_raw(),
-    ))
+    Ok(color_image(&img.to_rgba8()))
+}
+
+/// A device picture as a `PHOTO_SIDE` square: scaled to fit, then centred
+/// on transparency, so the round marker crops it without stretching it.
+fn decode_photo(bytes: &[u8]) -> Result<egui::ColorImage> {
+    let img = read_image(bytes)
+        .context("device picture")?
+        .thumbnail(PHOTO_SIDE, PHOTO_SIDE)
+        .to_rgba8();
+    let mut square = image::RgbaImage::new(PHOTO_SIDE, PHOTO_SIDE);
+    let x = (PHOTO_SIDE - img.width()) / 2;
+    let y = (PHOTO_SIDE - img.height()) / 2;
+    image::imageops::overlay(&mut square, &img, i64::from(x), i64::from(y));
+    Ok(color_image(&square))
+}
+
+/// Device pictures, one at a time, apart from the snapshot's thread: twenty
+/// downloads at start must not hold the home back. Cached on the card, so a
+/// hub without internet still shows them.
+fn photo_thread(
+    api: Arc<Api>,
+    jobs: Receiver<PhotoJob>,
+    tx: Sender<Msg>,
+    cache: Cache,
+    unlinked: Arc<AtomicBool>,
+) {
+    let mut logged = std::collections::HashSet::new();
+    for job in jobs {
+        let url = match job {
+            PhotoJob::Keep(urls) => {
+                if !unlinked.load(Ordering::SeqCst) {
+                    cache.keep_photos(&urls);
+                }
+                continue;
+            }
+            PhotoJob::Fetch(url) => url,
+        };
+        let cached = cache.photo(&url);
+        let from_cache = cached.is_some();
+        let bytes = match cached {
+            Some(b) => Ok(b),
+            None => api.photo(&url).map_err(|e| anyhow::anyhow!("{e}")),
+        };
+        let msg = match bytes.and_then(|b| decode_photo(&b).map(|img| (b, img))) {
+            Ok((bytes, img)) => {
+                if !from_cache
+                    && !unlinked.load(Ordering::SeqCst)
+                    && let Err(e) = cache.save_photo(&url, &bytes)
+                {
+                    log(format!("cannot cache a device picture: {e}"));
+                }
+                Msg::Photo(url, img)
+            }
+            Err(e) => {
+                // Once per picture: a model without one would log forever.
+                if logged.insert(url.clone()) {
+                    log(format!("device picture {url}: {e:#}"));
+                }
+                if from_cache {
+                    cache.forget_photo(&url);
+                }
+                Msg::PhotoFailed(url)
+            }
+        };
+        if tx.send(msg).is_err() {
+            return;
+        }
+    }
 }
 
 /// `unlinked`: set by the UI on a 401, so an image download still in flight
@@ -242,6 +339,10 @@ struct Runtime {
     /// When to ask for the plan image again, after it failed.
     image_retry_at: Option<Instant>,
     image_backoff: Duration,
+    /// Device pictures on screen, by URL, and those still to come.
+    photos: Photos,
+    photo_slots: HashMap<String, PhotoSlot>,
+    photo_jobs: Sender<PhotoJob>,
     fetch: Sender<Fetch>,
     commands: Sender<(CommandRequest, Instant)>,
     /// For the hub threads, started once the home is known.
@@ -451,6 +552,7 @@ impl Runtime {
             self.apply_hub_states();
         }
         self.start_hub();
+        self.want_photos(Instant::now(), true);
         self.i18n = I18n::new(&self.language());
         if url != self.image_url {
             self.image = None;
@@ -494,6 +596,23 @@ impl Runtime {
                 self.image_retry_at = None;
                 self.image_backoff = IMAGE_RETRY_FIRST;
                 true
+            }
+            Msg::Photo(url, img) => {
+                if !matches!(self.photo_slots.get(&url), Some(PhotoSlot::Loading)) {
+                    return false;
+                }
+                self.photo_slots.remove(&url);
+                let texture =
+                    ctx.load_texture(format!("photo {url}"), img, egui::TextureOptions::LINEAR);
+                self.photos.insert(url, texture);
+                true
+            }
+            Msg::PhotoFailed(url) => {
+                if matches!(self.photo_slots.get(&url), Some(PhotoSlot::Loading)) {
+                    self.photo_slots
+                        .insert(url, PhotoSlot::Failed(Instant::now()));
+                }
+                false
             }
             Msg::ImageFailed(url) => {
                 if self.image_url.as_deref() == Some(url.as_str()) {
@@ -559,10 +678,62 @@ impl Runtime {
                 self.image = None;
                 self.image_url = None;
                 self.image_retry_at = None;
+                self.photos.clear();
+                self.photo_slots.clear();
                 self.view.forget_home();
                 self.cache.wipe();
                 true
             }
+        }
+    }
+
+    /// Asks for the pictures of the home's devices it has not got (those
+    /// that failed, once `PHOTO_RETRY` has passed) and forgets the others.
+    /// `keep`: also tell the card which ones to keep.
+    fn want_photos(&mut self, now: Instant, keep: bool) {
+        let Some(state) = &self.state else {
+            return;
+        };
+        let mut wanted: Vec<String> = Vec::new();
+        for d in state.devices() {
+            if let Some(url) = &d.image
+                && crate::api::photo_url_allowed(url)
+                && !wanted.contains(url)
+            {
+                wanted.push(url.clone());
+                if wanted.len() == PHOTOS_MAX {
+                    break;
+                }
+            }
+        }
+        self.photos.retain(|u, _| wanted.contains(u));
+        self.photo_slots.retain(|u, _| wanted.contains(u));
+        for url in &wanted {
+            if self.photos.contains_key(url) {
+                continue;
+            }
+            let due = match self.photo_slots.get(url) {
+                None => true,
+                Some(PhotoSlot::Loading) => false,
+                Some(PhotoSlot::Failed(at)) => now.saturating_duration_since(*at) >= PHOTO_RETRY,
+            };
+            if due {
+                self.photo_slots.insert(url.clone(), PhotoSlot::Loading);
+                let _ = self.photo_jobs.send(PhotoJob::Fetch(url.clone()));
+            }
+        }
+        if keep {
+            let _ = self.photo_jobs.send(PhotoJob::Keep(wanted));
+        }
+    }
+
+    /// The pictures that failed, once their wait is over.
+    fn retry_photos(&mut self, now: Instant) {
+        let due = self.photo_slots.values().any(|s| {
+            matches!(s, PhotoSlot::Failed(at) if now.saturating_duration_since(*at) >= PHOTO_RETRY)
+        });
+        if due {
+            self.want_photos(now, false);
         }
     }
 
@@ -724,7 +895,16 @@ pub fn run() -> Result<()> {
     let api = Arc::new(Api::new(&config.api_url, &config.token));
     let unlinked = Arc::new(AtomicBool::new(false));
     let (fetch_tx, fetch_rx) = mpsc::channel::<Fetch>();
+    let (photo_tx, photo_rx) = mpsc::channel::<PhotoJob>();
     let (cmd_tx, cmd_rx) = mpsc::channel::<(CommandRequest, Instant)>();
+    {
+        let (api, tx) = (api.clone(), tx.clone());
+        let cache = Cache::new(config.state_dir.clone());
+        let unlinked = unlinked.clone();
+        std::thread::Builder::new()
+            .name("photos".into())
+            .spawn(move || photo_thread(api, photo_rx, tx, cache, unlinked))?;
+    }
     {
         let (api, tx) = (api.clone(), tx.clone());
         let cache = Cache::new(config.state_dir.clone());
@@ -777,6 +957,9 @@ pub fn run() -> Result<()> {
         unlinked_flag: unlinked,
         image_retry_at: None,
         image_backoff: IMAGE_RETRY_FIRST,
+        photos: Photos::new(),
+        photo_slots: HashMap::new(),
+        photo_jobs: photo_tx,
         fetch: fetch_tx,
         commands: cmd_tx,
         tx,
@@ -916,6 +1099,7 @@ pub fn run() -> Result<()> {
             rt.refetch();
         }
         rt.retry_image(now);
+        rt.retry_photos(now);
         if let Some(s) = &mut rt.state
             && s.expire(now)
         {
@@ -966,6 +1150,7 @@ pub fn run() -> Result<()> {
                 unlinked: rt.unlinked,
                 problem: rt.problem.as_deref(),
                 image: rt.image.as_ref(),
+                photos: &rt.photos,
                 theme: &rt.theme,
                 i18n: &rt.i18n,
                 pin: rt.config.pin.as_deref(),
@@ -1100,6 +1285,9 @@ mod tests {
             unlinked_flag: Arc::new(AtomicBool::new(false)),
             image_retry_at: None,
             image_backoff: IMAGE_RETRY_FIRST,
+            photos: Photos::new(),
+            photo_slots: HashMap::new(),
+            photo_jobs: mpsc::channel().0,
             fetch,
             commands,
             tx,
@@ -1316,6 +1504,78 @@ mod tests {
             ),
             "{err:#}"
         );
+    }
+
+    fn png(w: u32, h: u32) -> Vec<u8> {
+        let img = image::RgbaImage::from_pixel(w, h, image::Rgba([200, 10, 10, 255]));
+        let mut out = Vec::new();
+        img.write_to(&mut std::io::Cursor::new(&mut out), image::ImageFormat::Png)
+            .unwrap();
+        out
+    }
+
+    #[test]
+    fn a_device_picture_becomes_a_small_square_and_bad_ones_are_refused() {
+        let out = decode_photo(&png(300, 150)).unwrap();
+        assert_eq!(out.resolution(), [PHOTO_SIDE as usize; 2]);
+        // Padded, not stretched: the corners stay transparent.
+        assert_eq!(out.pixels()[0].a(), 0);
+        assert!(decode_photo(b"not a picture").is_err());
+        assert!(decode_photo(&png_header(20_000, 20_000)).is_err());
+    }
+
+    const PHOTO_URL: &str = "https://www.zigbee2mqtt.io/images/devices/LED1545G12.png";
+
+    fn with_photo_jobs(rt: &mut Runtime) -> mpsc::Receiver<PhotoJob> {
+        let (tx, rx) = mpsc::channel();
+        rt.photo_jobs = tx;
+        rx
+    }
+
+    fn fetches(rx: &mpsc::Receiver<PhotoJob>) -> Vec<String> {
+        rx.try_iter()
+            .filter_map(|j| match j {
+                PhotoJob::Fetch(u) => Some(u),
+                PhotoJob::Keep(_) => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_device_picture_is_asked_once_and_shown_when_it_arrives() {
+        let ctx = egui::Context::default();
+        let mut rt = runtime(Connection::Cloud);
+        let jobs = with_photo_jobs(&mut rt);
+        rt.adopt(fixture(), &ctx);
+        assert_eq!(fetches(&jobs), [PHOTO_URL]);
+        // The same snapshot again: no second download.
+        rt.adopt(fixture(), &ctx);
+        assert!(fetches(&jobs).is_empty());
+        let img = egui::ColorImage::filled([2, 2], egui::Color32::WHITE);
+        assert!(rt.handle(Msg::Photo(PHOTO_URL.into(), img), &ctx, 0.0));
+        assert!(rt.photos.contains_key(PHOTO_URL));
+        // A picture nobody asked for is dropped.
+        let img = egui::ColorImage::filled([2, 2], egui::Color32::WHITE);
+        assert!(!rt.handle(Msg::Photo("https://x/other.png".into(), img), &ctx, 0.0));
+        assert!(!rt.photos.contains_key("https://x/other.png"));
+        // Unlinked: forgotten.
+        rt.handle(Msg::Unlinked, &ctx, 0.0);
+        assert!(rt.photos.is_empty());
+    }
+
+    #[test]
+    fn a_picture_that_failed_is_asked_again_only_after_a_while() {
+        let ctx = egui::Context::default();
+        let mut rt = runtime(Connection::Cloud);
+        let jobs = with_photo_jobs(&mut rt);
+        rt.adopt(fixture(), &ctx);
+        assert_eq!(fetches(&jobs).len(), 1);
+        rt.handle(Msg::PhotoFailed(PHOTO_URL.into()), &ctx, 0.0);
+        let now = Instant::now();
+        rt.retry_photos(now);
+        assert!(fetches(&jobs).is_empty());
+        rt.retry_photos(now + PHOTO_RETRY);
+        assert_eq!(fetches(&jobs), [PHOTO_URL]);
     }
 
     #[test]
