@@ -81,6 +81,13 @@ const HIDDEN_READINGS = new Set([
 ]);
 
 const LIGHT_ACTIONS = /(^|_)(brightness|color|color_temp)$/;
+/**
+ * On/off settings of a device, never its main button nor what makes it a
+ * switch: a TV's mute, a smoke detector's silence, a sensor's LED, pairing
+ * or learning modes, a child lock.
+ */
+const NOT_MAIN =
+  /^(mute|muted|is_volume_muted|silence|indicator|indicator_mode|led_indication|led_indicator|led_enable|pairing|permit_join|learn|learn_ir_code|child_lock)$/;
 const CLIMATE_ACTIONS =
   /(heating_setpoint|cooling_setpoint|^target_temp|^system_mode$|^hvac_mode$)/;
 const MEDIA_ACTIONS =
@@ -174,7 +181,7 @@ function kindOf(
     return 'cover';
   if (props.some((p) => CLIMATE_ACTIONS.test(p))) return 'climate';
   if (props.some((p) => MEDIA_ACTIONS.test(p))) return 'media';
-  if (actions.some(hasOnOff)) {
+  if (actions.some((a) => hasOnOff(a) && !NOT_MAIN.test(a.property))) {
     if (category && /light|lamp|bulb|luz|luces|lumi/i.test(category))
       return 'light';
     return has(readings, ['power', 'energy']) ? 'plug' : 'switch';
@@ -228,7 +235,11 @@ export function deviceView(input: {
   const usable = actions.filter((a) => a.category !== 'config');
 
   const onOff = usable.filter(hasOnOff);
-  const main = onOff.find((a) => a.property === 'state') ?? onOff[0];
+  // `state`, else the first on/off that is not a setting (a TV's mute
+  // before its power): never a setting, even with nothing else.
+  const main =
+    onOff.find((a) => a.property === 'state') ??
+    onOff.find((a) => !NOT_MAIN.test(a.property));
   const primary: DisplayPrimary | null = main
     ? { property: main.property, on: main.valueOn, off: main.valueOff }
     : null;
