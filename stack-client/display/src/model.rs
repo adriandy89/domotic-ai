@@ -3,6 +3,7 @@
 //! a few seconds or until the device reports).
 
 use crate::contract::{Device, Snapshot, StreamEvent};
+use crate::sense::{self, Sense, Tone};
 use serde_json::{Map, Value};
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
@@ -31,36 +32,6 @@ pub enum Applied {
     Changed,
     /// The model changed on the platform: fetch the snapshot again.
     Refetch,
-}
-
-const ALERT_PROPERTIES: [&str; 7] = [
-    "smoke",
-    "water_leak",
-    "gas",
-    "carbon_monoxide",
-    "tamper",
-    "alarm",
-    "sos",
-];
-const ALERT_CLASSES: [&str; 6] = [
-    "smoke",
-    "moisture",
-    "gas",
-    "carbon_monoxide",
-    "safety",
-    "tamper",
-];
-
-fn truthy(v: &Value) -> bool {
-    match v {
-        Value::Bool(b) => *b,
-        Value::Number(n) => n.as_f64().is_some_and(|f| f != 0.0),
-        Value::String(s) => matches!(
-            s.to_ascii_lowercase().as_str(),
-            "on" | "true" | "1" | "detected" | "alarm"
-        ),
-        _ => false,
-    }
 }
 
 /// Whether two device values are the same (`"ON"` and `"on"` are).
@@ -260,15 +231,12 @@ impl HomeState {
         if !device.online {
             return Status::Offline;
         }
-        // Binary readings only: `moisture` or `gas` on a numeric sensor is a
-        // measure (soil %, m³), not an alarm.
+        // A safety reading going on: smoke, a leak, gas, tampering.
         let alert = device.readings.iter().any(|r| {
-            r.kind == "binary"
-                && (ALERT_PROPERTIES.contains(&r.property.as_str())
-                    || r.device_class
-                        .as_deref()
-                        .is_some_and(|c| ALERT_CLASSES.contains(&c)))
-                && self.value(device, &r.property).is_some_and(truthy)
+            sense::meaning(r).is_some_and(|m| m.tone == Tone::Danger)
+                && self
+                    .value(device, &r.property)
+                    .is_some_and(|v| sense::is_active(r, v))
         });
         if alert {
             return Status::Alert;
@@ -283,29 +251,51 @@ impl HomeState {
         }
     }
 
-    /// A short value for the marker's chip: the first reading with a value
-    /// (`21.5 °C`), or nothing.
+    /// What its on/off readings say: open, someone there, smoke…
+    pub fn sense(&self, device: &Device) -> Option<Sense> {
+        sense::sense(
+            device
+                .readings
+                .iter()
+                .map(|r| (r, self.value(device, &r.property))),
+        )
+    }
+
+    /// How it looks on the map: the colour of its glow and ring.
+    pub fn tone(&self, device: &Device) -> Tone {
+        match self.status(device) {
+            Status::Offline => Tone::Offline,
+            Status::Alert => Tone::Danger,
+            Status::On => Tone::On,
+            Status::Off | Status::Neutral => match self.sense(device) {
+                Some(s) if s.active => s.tone,
+                _ => Tone::Calm,
+            },
+        }
+    }
+
+    /// A short measure for the popover and the cards: the first reading
+    /// with a number (`21.5 °C`), or nothing. States are words of their own
+    /// (`sense`), and a text ("small") is not a measure.
     pub fn chip(&self, device: &Device) -> Option<String> {
         // Housekeeping values are for the panel, not the map.
         const NOT_ON_THE_MAP: [&str; 3] = ["battery", "linkquality", "voltage"];
         device
             .readings
             .iter()
-            .filter(|r| !NOT_ON_THE_MAP.contains(&r.property.as_str()))
+            // An on/off reading stored as 1/0 is a state, not a measure.
+            .filter(|r| r.kind != "binary" && !NOT_ON_THE_MAP.contains(&r.property.as_str()))
             .find_map(|r| {
-                let v = self.value(device, &r.property)?;
-                let text = match v {
-                    Value::Number(n) => {
-                        let f = n.as_f64()?;
-                        if f.fract() == 0.0 {
-                            format!("{f:.0}")
-                        } else {
-                            format!("{f:.1}")
-                        }
-                    }
-                    Value::String(s) if s.len() <= 12 => s.clone(),
-                    Value::Bool(_) => return None,
+                // A number, or one sent as text ("21.5").
+                let f = match self.value(device, &r.property)? {
+                    Value::Number(n) => n.as_f64()?,
+                    Value::String(s) => s.trim().parse::<f64>().ok().filter(|f| f.is_finite())?,
                     _ => return None,
+                };
+                let text = if f.fract() == 0.0 {
+                    format!("{f:.0}")
+                } else {
+                    format!("{f:.1}")
                 };
                 Some(match &r.unit {
                     Some(u) if !u.is_empty() => format!("{text} {u}"),
@@ -560,6 +550,104 @@ mod tests {
         d.data.insert("soil".into(), json!(42));
         s.replace(snap);
         assert_ne!(s.status(s.device(&sensor).unwrap()), Status::Alert);
+    }
+
+    const WINDOW: &str = "6f1d3c2a-0b7e-4c1a-9d55-2b8f0e6a1c04";
+
+    #[test]
+    fn a_window_says_open_or_closed_and_glows_only_when_open() {
+        let mut s = state();
+        let d = s.device(WINDOW).unwrap();
+        // zigbee2mqtt: `contact: false` is open.
+        assert_eq!(s.status(d), Status::Neutral);
+        assert_eq!(s.sense(d).map(|x| x.word), Some("state.open"));
+        assert_eq!(s.tone(d), Tone::Warning);
+        s.apply(&data(WINDOW, json!({"contact": true})));
+        let d = s.device(WINDOW).unwrap();
+        assert_eq!(s.sense(d).map(|x| x.word), Some("state.closed"));
+        assert_eq!(s.tone(d), Tone::Calm);
+    }
+
+    #[test]
+    fn someone_there_glows_and_a_radar_state_is_no_chip() {
+        let mut s = state();
+        let mut snap = s.snapshot.clone();
+        let d = snap.devices.iter_mut().find(|d| d.id == WINDOW).unwrap();
+        d.kind = "motion".into();
+        d.readings = serde_json::from_value(json!([
+            {"property": "presence", "type": "binary", "on": true, "off": false},
+            {"property": "motion_state", "type": "enum"},
+            {"property": "battery_low", "type": "binary", "on": true, "off": false}
+        ]))
+        .unwrap();
+        d.data = json!({"presence": true, "motion_state": "small", "battery_low": true})
+            .as_object()
+            .unwrap()
+            .clone();
+        s.replace(snap);
+        let d = s.device(WINDOW).unwrap();
+        assert_eq!(s.sense(d).map(|x| x.word), Some("state.detected"));
+        assert_eq!(s.tone(d), Tone::Info, "a low battery does not glow");
+        assert_eq!(s.chip(d), None, "\"small\" is not a measure");
+    }
+
+    #[test]
+    fn the_tone_follows_offline_alarm_and_on_first() {
+        let mut s = state();
+        let light = id_of(&s, "light");
+        assert_eq!(s.tone(s.device(&light).unwrap()), Tone::On);
+        s.apply(&data(&light, json!({"state": "OFF"})));
+        assert_eq!(s.tone(s.device(&light).unwrap()), Tone::Calm);
+        let sensor = id_of(&s, "sensor");
+        assert_eq!(s.tone(s.device(&sensor).unwrap()), Tone::Calm);
+        s.apply(&StreamEvent::Availability {
+            device_id: WINDOW.into(),
+            online: false,
+        });
+        assert_eq!(s.tone(s.device(WINDOW).unwrap()), Tone::Offline);
+    }
+
+    #[test]
+    fn smoke_is_an_alert_on_the_platform_s_own_value() {
+        let mut s = state();
+        let mut snap = s.snapshot.clone();
+        let d = snap.devices.iter_mut().find(|d| d.id == WINDOW).unwrap();
+        d.readings = serde_json::from_value(json!([
+            {"property": "smoke", "type": "binary", "on": true, "off": false}
+        ]))
+        .unwrap();
+        d.data = json!({"smoke": false}).as_object().unwrap().clone();
+        s.replace(snap);
+        assert_ne!(s.status(s.device(WINDOW).unwrap()), Status::Alert);
+        assert_eq!(
+            s.sense(s.device(WINDOW).unwrap()).map(|x| x.word),
+            Some("state.ok")
+        );
+        s.apply(&data(WINDOW, json!({"smoke": true})));
+        let d = s.device(WINDOW).unwrap();
+        assert_eq!(s.status(d), Status::Alert);
+        assert_eq!(s.tone(d), Tone::Danger);
+        assert_eq!(s.sense(d).map(|x| x.word), Some("state.alarm"));
+    }
+
+    #[test]
+    fn a_number_sent_as_text_is_a_measure_and_an_on_off_one_never_is() {
+        let mut s = state();
+        let mut snap = s.snapshot.clone();
+        let d = snap.devices.iter_mut().find(|d| d.id == WINDOW).unwrap();
+        d.readings = serde_json::from_value(json!([
+            {"property": "occupancy", "type": "binary"},
+            {"property": "temperature", "type": "numeric", "unit": "°C"}
+        ]))
+        .unwrap();
+        d.data = json!({"occupancy": 1, "temperature": "21.5"})
+            .as_object()
+            .unwrap()
+            .clone();
+        s.replace(snap);
+        let d = s.device(WINDOW).unwrap();
+        assert_eq!(s.chip(d).as_deref(), Some("21.5 °C"));
+        assert_eq!(s.sense(d).map(|x| x.word), Some("state.detected"));
     }
 
     #[test]

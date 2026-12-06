@@ -942,6 +942,7 @@ pub fn run() -> Result<()> {
     let cached = cache.load();
     let mut pin_failures = cache.pin_failures();
     let mut show_names = cache.show_names();
+    let mut lens = cache.lens();
     let mut rt = Runtime {
         i18n: I18n::new(config.language.as_deref().unwrap_or("en")),
         config,
@@ -950,6 +951,7 @@ pub fn run() -> Result<()> {
         view: {
             let mut v = View::new(pin_failures, 0.0);
             v.names.on = show_names;
+            v.scene.lens = lens;
             v
         },
         theme: Theme::default(),
@@ -1168,6 +1170,12 @@ pub fn run() -> Result<()> {
             show_names = rt.view.names.on;
             if let Err(e) = rt.cache.save_show_names(show_names) {
                 log(format!("cannot save the names preference: {e}"));
+            }
+        }
+        if rt.view.scene.lens != lens {
+            lens = rt.view.scene.lens;
+            if let Err(e) = rt.cache.save_lens(lens) {
+                log(format!("cannot save the lens: {e}"));
             }
         }
         if rt.view.pin_failures() != pin_failures {

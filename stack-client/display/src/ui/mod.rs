@@ -126,6 +126,7 @@ impl View {
         self.selected = None;
         self.devices.filter = devices::Filter::All;
         self.drafts.clear();
+        self.scene.lens_menu = false;
     }
 
     /// The display was unlinked: forget the home, not the wrong PINs.
@@ -133,6 +134,10 @@ impl View {
         *self = Self {
             pin_guard: std::mem::take(&mut self.pin_guard),
             names: std::mem::take(&mut self.names),
+            scene: crate::scene3d::SceneView {
+                lens: self.scene.lens,
+                ..Default::default()
+            },
             ..Self::default()
         };
     }
@@ -1058,7 +1063,7 @@ mod tests {
         s.view.tab = Tab::Plan;
         s.view.tab_picked = true;
         s.frame(Vec::new());
-        assert_eq!(s.view.drawn.len(), 3, "every device is a card");
+        assert_eq!(s.view.drawn.len(), 4, "every device is a card");
         s.tap(s.marker(LIGHT));
         assert_eq!(s.view.peek.as_deref(), Some(LIGHT));
         let pop = s.popover().unwrap();
@@ -1165,7 +1170,7 @@ mod tests {
     #[test]
     fn a_chip_keeps_only_its_devices() {
         let mut s = devices_screen(|_| {});
-        assert_eq!(s.view.devices.cards.len(), 3);
+        assert_eq!(s.view.devices.cards.len(), 4);
         let lights = s.text("Luces  1").center();
         s.tap(lights);
         let shown: Vec<&str> = s
@@ -1207,6 +1212,159 @@ mod tests {
             "{two}: two beside the panel"
         );
         assert!(s.card(LIGHT).right() <= screen.right() - panel::WIDTH);
+    }
+
+    /// How soon the last frame asked for the next one, by itself.
+    fn repaint_in(s: &Screen) -> std::time::Duration {
+        s.out.as_ref().unwrap().viewport_output[&ViewportId::ROOT].repaint_delay
+    }
+
+    /// The light, metering power, with smoke as well when `smoke`.
+    fn metered_light(smoke: bool) -> Screen {
+        let mut s = Screen::with(|snap| {
+            let light = &mut snap.devices[0];
+            light.readings = serde_json::from_value(serde_json::json!([
+                {"property": "power", "type": "numeric", "unit": "W"},
+                {"property": "smoke", "type": "binary", "on": true, "off": false}
+            ]))
+            .unwrap();
+            light.data.insert("power".into(), 12.into());
+            light.data.insert("smoke".into(), smoke.into());
+        });
+        s.frame(Vec::new());
+        s
+    }
+
+    #[test]
+    fn under_a_marker_only_its_name_what_goes_on_is_its_glow() {
+        let s = metered_light(false);
+        assert!(s.texts().iter().any(|(t, _)| t == "Luz salón"));
+        assert!(
+            !s.texts()
+                .iter()
+                .any(|(t, _)| t.contains("12 W") || t.contains("·")),
+            "{:?}",
+            s.texts()
+        );
+    }
+
+    #[test]
+    fn only_an_alarm_beats_and_keeps_the_map_repainting() {
+        let calm = metered_light(false);
+        assert!(repaint_in(&calm) > std::time::Duration::from_secs(1));
+        let smoke = metered_light(true);
+        assert!(repaint_in(&smoke) <= std::time::Duration::from_millis(50));
+    }
+
+    #[test]
+    fn a_glow_fades_out_to_nothing() {
+        let mesh = plan::glow(Pos2::ZERO, 16.0, 32.0, egui::Color32::RED);
+        let far = mesh
+            .vertices
+            .iter()
+            .filter(|v| v.pos.to_vec2().length() > 31.0);
+        assert!(far.clone().count() > 0);
+        assert!(
+            far.into_iter()
+                .all(|v| v.color == egui::Color32::TRANSPARENT)
+        );
+        assert!(mesh.vertices.iter().any(|v| v.color == egui::Color32::RED));
+    }
+
+    const WINDOW: &str = "6f1d3c2a-0b7e-4c1a-9d55-2b8f0e6a1c04";
+
+    /// The window's sensor as a motion sensor with its settings.
+    fn motion_sensor(snap: &mut Snapshot) {
+        let d = snap.devices.iter_mut().find(|d| d.id == WINDOW).unwrap();
+        d.kind = "motion".into();
+        d.readings = serde_json::from_value(serde_json::json!([
+            {"property": "occupancy", "type": "binary", "on": true, "off": false},
+            {"property": "motion_state", "type": "enum"},
+            {"property": "battery_low", "type": "binary", "on": true, "off": false}
+        ]))
+        .unwrap();
+        d.controls = serde_json::from_value(serde_json::json!([
+            {"property": "sensitivity", "type": "enum", "values": ["low", "medium", "high"]}
+        ]))
+        .unwrap();
+        d.data = serde_json::json!({
+            "occupancy": true, "motion_state": "small", "battery_low": false,
+            "sensitivity": "medium"
+        })
+        .as_object()
+        .unwrap()
+        .clone();
+    }
+
+    /// The texts of the popover open now.
+    fn popover_texts(s: &Screen) -> Vec<String> {
+        let pop = s.popover().expect("the popover is drawn");
+        s.texts()
+            .into_iter()
+            .filter(|(_, r)| pop.contains(r.center()))
+            .map(|(t, _)| t)
+            .collect()
+    }
+
+    #[test]
+    fn a_sensor_s_popover_says_its_state_in_words() {
+        let mut s = Screen::new();
+        s.tap(s.marker(WINDOW));
+        let texts = popover_texts(&s);
+        assert!(texts.contains(&"Abierto".to_string()), "{texts:?}");
+
+        let mut s = Screen::with(motion_sensor);
+        s.tap(s.marker(WINDOW));
+        let texts = popover_texts(&s);
+        assert!(texts.contains(&"Detectado".to_string()), "{texts:?}");
+        assert!(!texts.iter().any(|t| t.contains("small")), "{texts:?}");
+
+        let mut s = Screen::with(|snap| {
+            let d = snap.devices.iter_mut().find(|d| d.id == WINDOW).unwrap();
+            d.readings = serde_json::from_value(serde_json::json!([
+                {"property": "smoke", "type": "binary", "on": true, "off": false}
+            ]))
+            .unwrap();
+            d.data.insert("smoke".into(), true.into());
+        });
+        s.tap(s.marker(WINDOW));
+        let texts = popover_texts(&s);
+        assert!(texts.contains(&"¡Alarma!".to_string()), "{texts:?}");
+    }
+
+    #[test]
+    fn details_say_states_and_settings_in_words() {
+        let mut s = Screen::new();
+        s.view.selected = Some(WINDOW.into());
+        s.frame(Vec::new());
+        let texts: Vec<String> = s.texts().into_iter().map(|(t, _)| t).collect();
+        assert!(texts.contains(&"Contacto".to_string()), "{texts:?}");
+        assert!(texts.contains(&"Abierto".to_string()), "{texts:?}");
+
+        let mut s = Screen::with(motion_sensor);
+        s.view.selected = Some(WINDOW.into());
+        s.frame(Vec::new());
+        let texts: Vec<String> = s.texts().into_iter().map(|(t, _)| t).collect();
+        for word in [
+            "Presencia",
+            "Detectado",
+            "Tipo de movimiento",
+            "Movimiento leve",
+            "Batería baja",
+            "No",
+            "Sensibilidad",
+            "Bajo",
+            "Medio",
+            "Alto",
+        ] {
+            assert!(texts.iter().any(|t| t == word), "«{word}» in {texts:?}");
+        }
+        assert!(
+            !texts
+                .iter()
+                .any(|t| t.contains('✔') || t == "small" || t == "low"),
+            "{texts:?}"
+        );
     }
 
     #[test]
@@ -1276,6 +1434,75 @@ mod tests {
         // And back on.
         s.tap(s.view.names.at.unwrap());
         assert!(s.view.names.on);
+    }
+
+    #[test]
+    fn the_3d_lens_is_picked_from_its_menu_and_says_what_its_colour_means() {
+        let mut s = Screen::with(|snap| {
+            motion_sensor(snap);
+            let d = snap.devices.iter_mut().find(|d| d.id == WINDOW).unwrap();
+            d.room = Some(crate::contract::Room {
+                id: "r2".into(),
+                name: "Cocina".into(),
+                order: 0,
+            });
+        });
+        s.scene_ok = true;
+        s.view.tab = Tab::Scene;
+        s.frame(Vec::new());
+        s.frame(Vec::new());
+        assert_eq!(s.view.scene.lens, crate::lens::Lens::Off);
+        let has = |s: &Screen, t: &str| s.texts().iter().any(|(x, _)| x == t);
+        assert!(!has(&s, "Presencia · Hay alguien"));
+
+        s.tap(
+            s.view
+                .scene
+                .lens_at
+                .expect("the 3D view has the lens button"),
+        );
+        assert!(s.view.scene.lens_menu);
+        s.frame(Vec::new());
+        for name in ["Sin lente", "Presencia", "Seguridad"] {
+            assert!(has(&s, name), "«{name}» in the menu");
+        }
+        s.tap(s.text("Presencia").center());
+        assert_eq!(s.view.scene.lens, crate::lens::Lens::Presence);
+        assert!(!s.view.scene.lens_menu, "picking closes the menu");
+        s.frame(Vec::new());
+        assert!(has(&s, "Presencia · Hay alguien"), "{:?}", s.texts());
+
+        // A tap away closes the menu without changing the lens.
+        s.tap(s.view.scene.lens_at.unwrap());
+        s.frame(Vec::new());
+        assert!(s.view.scene.lens_menu);
+        s.tap(pos2(300.0, 300.0));
+        assert!(!s.view.scene.lens_menu);
+        assert_eq!(s.view.scene.lens, crate::lens::Lens::Presence);
+
+        // The screen going off closes the menu; unlinking keeps the lens.
+        s.view.scene.lens_menu = true;
+        s.view.screen_off();
+        assert!(!s.view.scene.lens_menu);
+        s.view.forget_home();
+        assert_eq!(s.view.scene.lens, crate::lens::Lens::Presence);
+    }
+
+    #[test]
+    fn the_security_legend_never_says_all_closed_with_a_window_open_outside_the_rooms() {
+        // The fixture's window is open and in no room.
+        let mut s = Screen::new();
+        s.scene_ok = true;
+        s.view.tab = Tab::Scene;
+        s.view.scene.lens = crate::lens::Lens::Security;
+        s.frame(Vec::new());
+        s.frame(Vec::new());
+        let texts: Vec<String> = s.texts().into_iter().map(|(t, _)| t).collect();
+        assert!(
+            texts.contains(&"Seguridad · Abierto o alarma".to_string()),
+            "{texts:?}"
+        );
+        assert!(!texts.iter().any(|t| t.contains("Todo cerrado")));
     }
 
     #[test]

@@ -4,6 +4,7 @@
 //! rename); live data at most once a minute, to spare the card.
 
 use crate::contract::Snapshot;
+use crate::lens::Lens;
 use crate::model::HomeState;
 use serde_json::{Map, Value, json};
 use std::fs;
@@ -210,21 +211,41 @@ impl Cache {
         )
     }
 
-    /// Whether the maps show the devices' names (true when none saved).
-    pub fn show_names(&self) -> bool {
+    /// The saved preferences (`prefs.json`), an empty object when none.
+    fn prefs(&self) -> Value {
         fs::read_to_string(self.path("prefs.json"))
             .ok()
             .and_then(|t| serde_json::from_str::<Value>(&t).ok())
-            .and_then(|v| v["names"].as_bool())
-            .unwrap_or(true)
+            .filter(Value::is_object)
+            .unwrap_or_else(|| json!({}))
+    }
+
+    /// Saves one preference, keeping the others.
+    fn save_pref(&self, key: &str, value: Value) -> std::io::Result<()> {
+        self.ensure_dir()?;
+        let mut prefs = self.prefs();
+        prefs[key] = value;
+        write_atomic(&self.path("prefs.json"), prefs.to_string().as_bytes())
+    }
+
+    /// Whether the maps show the devices' names (true when none saved).
+    pub fn show_names(&self) -> bool {
+        self.prefs()["names"].as_bool().unwrap_or(true)
     }
 
     pub fn save_show_names(&self, on: bool) -> std::io::Result<()> {
-        self.ensure_dir()?;
-        write_atomic(
-            &self.path("prefs.json"),
-            json!({ "names": on }).to_string().as_bytes(),
-        )
+        self.save_pref("names", json!(on))
+    }
+
+    /// The 3D view's lens (none when none saved, or one unknown).
+    pub fn lens(&self) -> Lens {
+        self.prefs()["lens"]
+            .as_str()
+            .map_or(Lens::Off, Lens::from_key)
+    }
+
+    pub fn save_lens(&self, lens: Lens) -> std::io::Result<()> {
+        self.save_pref("lens", json!(lens.key()))
     }
 
     /// Forget the home (the display was unlinked). The PIN tries and the
@@ -364,6 +385,29 @@ mod tests {
         assert!(!Cache::new(dir.clone()).show_names());
         cache.wipe();
         assert!(!cache.show_names(), "unlinking keeps the preference");
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn the_lens_survives_a_restart_and_an_unlink_beside_the_names() {
+        let dir = temp_dir("lens");
+        let cache = Cache::new(dir.clone());
+        assert_eq!(cache.lens(), Lens::Off, "no lens until one is picked");
+        cache.save_lens(Lens::Presence).unwrap();
+        cache.save_show_names(false).unwrap();
+        let again = Cache::new(dir.clone());
+        assert_eq!(again.lens(), Lens::Presence, "saving the names kept it");
+        assert!(!again.show_names());
+        cache.save_lens(Lens::Security).unwrap();
+        assert!(!cache.show_names(), "saving the lens kept the names");
+        cache.wipe();
+        assert_eq!(cache.lens(), Lens::Security, "unlinking keeps it");
+        fs::write(dir.join("prefs.json"), r#"{"lens": "x-ray"}"#).unwrap();
+        assert_eq!(cache.lens(), Lens::Off);
+        fs::write(dir.join("prefs.json"), "[1, 2]").unwrap();
+        assert!(cache.show_names());
+        cache.save_lens(Lens::Presence).unwrap();
+        assert_eq!(cache.lens(), Lens::Presence, "a broken file is replaced");
         let _ = fs::remove_dir_all(dir);
     }
 
