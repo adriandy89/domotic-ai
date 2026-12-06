@@ -185,6 +185,13 @@ describe('hub setup', () => {
     // Interactive: the password is typed, never in the shell history.
     expect(lines[passwd - 1]).toContain('docker run --rm -it ');
     expect(text).not.toMatch(/mosquitto_passwd (-b|-c)/);
+    // The broker's own user (uid 1883) reads both files on a restart or a HUP,
+    // and no one else can: mosquitto 2 warns, and later refuses, world-readable ones.
+    const perms = at('chmod 600 mosquitto/passwords mosquitto/acl');
+    expect(at('chown 1883:1883 mosquitto/passwords mosquitto/acl')).toBe(perms);
+    expect(perms).toBeGreaterThan(passwd);
+    expect(perms).toBeLessThan(at('docker compose up'));
+    expect(text).not.toContain('chmod 644');
     // An ACL file takes no trailing comments: every comment has its own line.
     for (const line of lines) {
       if (/^(user|topic) /.test(line)) expect(line).not.toContain(' #');

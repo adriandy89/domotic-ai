@@ -49,8 +49,9 @@ talks to TBMQ from the home changes (the bridge instead of zigbee2mqtt directly)
    docker run --rm -it -v "$PWD/mosquitto:/m" eclipse-mosquitto:2-openssl \
      mosquitto_passwd /m/passwords "$HOME_UNIQUE_ID"
 
-    # Important:
-    chmod 644 mosquitto/passwords
+    # Important: only the broker's user (uid 1883 in the image) may read it.
+    # mosquitto_passwd leaves it owned by root: run this again after each change.
+    chown 1883:1883 mosquitto/passwords && chmod 600 mosquitto/passwords
    ```
 
 3. **Bridge credentials.** In `mosquitto/mosquitto.conf`, replace `HOME_UNIQUE_ID`,
@@ -162,7 +163,9 @@ home hub"): the display's `display.env`, and these steps for this Pi, in this or
    `docker-compose.yml`.
 3. `DISPLAY_HUB_ENABLED=true` in `.env`.
 4. The display's user in `mosquitto/passwords`: `mosquitto_passwd` without `-b` (it asks for
-   the password, so it stays out of the shell history) and without `-c`.
+   the password, so it stays out of the shell history) and without `-c`. Then give both files
+   to the broker's user: `chown 1883:1883 mosquitto/passwords mosquitto/acl && chmod 600
+   mosquitto/passwords mosquitto/acl`.
 5. `docker compose up -d --force-recreate mosquitto edge-rules-engine`.
 
 **Careful with the ACL.** With an `acl_file`, mosquitto checks *every* local user: a user
@@ -248,9 +251,12 @@ it. Also remove the display's user from `passwords` and `acl`.
   publishes UP only telemetry (never `/set`). in-set and out-set don't overlap, so a
   command the edge engine runs locally is never shipped up and can't bounce back and
   re-execute. See the comments in `mosquitto/mosquitto.conf`.
-- **Passwords file permissions:** `mosquitto_passwd` run via `docker run` leaves the file
-  owned by root; the in-container `chown` fails on the `:ro` mount, so make it readable
-  (`chmod 644 mosquitto/passwords`) or mosquitto dies with `Unable to open pwfile`.
+- **Passwords and ACL permissions:** `mosquitto_passwd` run via `docker run` leaves the file
+  owned by root, and an edited `acl` is root's too; the in-container `chown` fails on the `:ro`
+  mount. Give both to the broker's user (uid 1883 in the image) after each change:
+  `chown 1883:1883 mosquitto/passwords mosquitto/acl && chmod 600 mosquitto/passwords mosquitto/acl`.
+  Root-only, mosquitto dies with `Unable to open pwfile` (it reads them as uid 1883, also on a
+  `HUP`); world-readable (`644`), it warns that future versions will refuse to load them.
 - **Clock:** local schedules depend on the device clock — run NTP/chrony on the host.
 
 EXAMPLE:
@@ -265,5 +271,5 @@ docker run --rm -it -v "$PWD/mosquitto:/m" eclipse-mosquitto:2-openssl \
 
 # pon la password de edge-rules en EDGE_MQTT_PASS del .env (sigue en placeholder)
 
-chmod 644 mosquitto/passwords
+chown 1883:1883 mosquitto/passwords && chmod 600 mosquitto/passwords
 docker compose up -d
