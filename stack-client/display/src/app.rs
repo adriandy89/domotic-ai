@@ -941,12 +941,17 @@ pub fn run() -> Result<()> {
     let cache = Cache::new(config.state_dir.clone());
     let cached = cache.load();
     let mut pin_failures = cache.pin_failures();
+    let mut show_names = cache.show_names();
     let mut rt = Runtime {
         i18n: I18n::new(config.language.as_deref().unwrap_or("en")),
         config,
         cache,
         state: None,
-        view: View::new(pin_failures, 0.0),
+        view: {
+            let mut v = View::new(pin_failures, 0.0);
+            v.names.on = show_names;
+            v
+        },
         theme: Theme::default(),
         conn: Conn::Connecting,
         unlinked: false,
@@ -1159,6 +1164,12 @@ pub fn run() -> Result<()> {
             };
             ctx.run_ui(raw, |ui| effects = ui::draw(ui, &mut rt.view, &frame))
         };
+        if rt.view.names.on != show_names {
+            show_names = rt.view.names.on;
+            if let Err(e) = rt.cache.save_show_names(show_names) {
+                log(format!("cannot save the names preference: {e}"));
+            }
+        }
         if rt.view.pin_failures() != pin_failures {
             pin_failures = rt.view.pin_failures();
             if let Err(e) = rt.cache.save_pin_failures(pin_failures) {

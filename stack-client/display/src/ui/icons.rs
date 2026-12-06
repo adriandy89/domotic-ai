@@ -37,6 +37,21 @@ pub fn minus(p: &Painter, c: Pos2, r: f32, color: Color32) {
     );
 }
 
+/// "Aa": the devices' names; struck through when they are hidden.
+pub fn names(p: &Painter, c: Pos2, r: f32, color: Color32, shown: bool) {
+    p.text(
+        c,
+        egui::Align2::CENTER_CENTER,
+        "Aa",
+        egui::FontId::proportional(r * 1.6),
+        color,
+    );
+    if !shown {
+        let s = Stroke::new(r * 0.22, color);
+        p.line_segment([c + vec2(-r, r), c + vec2(r, -r)], s);
+    }
+}
+
 /// ⤢: four corners, for "fit".
 pub fn fit(p: &Painter, c: Pos2, r: f32, color: Color32) {
     let s = Stroke::new(r * 0.2, color);

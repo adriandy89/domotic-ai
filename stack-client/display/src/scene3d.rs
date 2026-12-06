@@ -6,7 +6,7 @@
 use crate::contract::{Scene, SceneBox};
 use crate::i18n::I18n;
 use crate::model::HomeState;
-use crate::ui::plan::{Drawn, Photos, PlanAction, draw_marker};
+use crate::ui::plan::{Drawn, Names, Photos, PlanAction, draw_marker};
 use crate::ui::{icons, theme::Theme};
 use anyhow::{Result, anyhow};
 use egui::{Align2, FontId, Pos2, Rect, Sense, Ui, Vec2, pos2, vec2};
@@ -394,9 +394,11 @@ pub fn overlay(
     theme: &Theme,
     photos: &Photos,
     i18n: &I18n,
+    names: &mut Names,
     selected: Option<&str>,
     t: f64,
 ) -> (PlanAction, Drawn) {
+    names.at = None;
     let area = ui.available_rect_before_wrap();
     view.viewport = Some(area);
     let Some(scene) = state.snapshot.scene.as_ref() else {
@@ -463,7 +465,7 @@ pub fn overlay(
             photos,
             selected == Some(id.as_str()),
             t,
-            true,
+            names.on,
         );
     }
 
@@ -506,6 +508,7 @@ pub fn overlay(
             view.pan = Vec2::ZERO;
         }
     }
+    names.button(ui, base - vec2(0.0, 224.0), theme);
     if scene.levels.len() > 1 {
         let mut x = area.left() + 10.0;
         for (i, l) in scene.levels.iter().enumerate() {

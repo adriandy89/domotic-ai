@@ -55,6 +55,11 @@ home's hub while it is up (see "Hub mode").
 
 **Logs:** `journalctl -u domotic-display -u domotic-display-touch`.
 
+**Names on the maps.** The «Aa» button, above the zoom buttons of the plan and the 3D view,
+shows or hides the devices' names under their markers, for both views at once. Hidden, only
+the icons and pictures are left, and tapping a marker still opens its popover. The choice is kept
+across restarts and updates (`prefs.json` in the cache directory), and unlinking keeps it.
+
 **Tapping a device** on the plan, in 3D or in the strip opens a small popover by it, as in the web:
 - its name and state;
 - its main button, or a sensor's main value;
