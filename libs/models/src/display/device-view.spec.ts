@@ -209,6 +209,115 @@ describe('deviceView', () => {
     expect(view.controls).toEqual([]);
   });
 
+  describe('the main button is the device, never one of its settings', () => {
+    const haSwitches = (names: string[]) => ({
+      source: 'hadiscovery',
+      protocol: 'wifi',
+      config: {
+        dev: { ids: ['tv1'], name: 'TV' },
+        '~': 'home/id/h1/wifi/tv1',
+        cmps: Object.fromEntries(
+          names.map((n) => [
+            n,
+            {
+              p: 'switch',
+              uniq_id: `tv1_${n}`,
+              stat_t: `~/${n}`,
+              cmd_t: `~/${n}/set`,
+              pl_on: 'ON',
+              pl_off: 'OFF',
+            },
+          ]),
+        ),
+      },
+    });
+    const binary = (name: string) => ({
+      type: 'binary',
+      name,
+      property: name,
+      access: RW,
+      value_on: true,
+      value_off: false,
+    });
+    const reading = (name: string) => ({
+      type: 'binary',
+      name,
+      property: name,
+      access: R,
+      value_on: true,
+      value_off: false,
+    });
+
+    it('turns a TV on and off, its mute among the controls', () => {
+      const view = deviceView({
+        protocol: 'wifi',
+        attributes: haSwitches(['mute', 'power']),
+      });
+      expect(view.primary).toEqual({ property: 'power', on: 'ON', off: 'OFF' });
+      expect(view.controls.map((c) => c.property)).toEqual(['mute']);
+      expect(viewDataKeys(view)).toEqual(
+        expect.arrayContaining(['power', 'mute']),
+      );
+    });
+
+    it('keeps an HA relay, whatever its name, as the main button', () => {
+      const view = deviceView({
+        protocol: 'wifi',
+        attributes: haSwitches(['relay']),
+      });
+      expect(view.primary).toEqual({ property: 'relay', on: 'ON', off: 'OFF' });
+      expect(view.kind).toBe('switch');
+    });
+
+    it('gives a smoke detector no main button, and it reads as one', () => {
+      const view = deviceView({
+        protocol: 'zigbee',
+        attributes: zigbee([binary('silence'), reading('smoke')]),
+      });
+      expect(view.primary).toBeNull();
+      expect(view.kind).toBe('smoke');
+      expect(view.controls.map((c) => c.property)).toEqual(['silence']);
+    });
+
+    it("does not make a presence sensor's LED its main button", () => {
+      const view = deviceView({
+        protocol: 'zigbee',
+        attributes: zigbee([binary('indicator'), reading('occupancy')]),
+      });
+      expect(view.primary).toBeNull();
+      expect(view.kind).toBe('motion');
+      expect(view.controls.map((c) => c.property)).toEqual(['indicator']);
+    });
+
+    it.each(['pairing', 'learn_ir_code', 'mute', 'child_lock'])(
+      'gives a device whose only switch is %s no main button',
+      (name) => {
+        const view = deviceView({
+          protocol: 'zigbee',
+          attributes: zigbee([binary(name)]),
+        });
+        expect(view.primary).toBeNull();
+      },
+    );
+
+    it('skips the settings to the first real switch, whatever its name', () => {
+      const view = deviceView({
+        protocol: 'wifi',
+        attributes: haSwitches(['mute', 'relay']),
+      });
+      expect(view.primary).toEqual({ property: 'relay', on: 'ON', off: 'OFF' });
+      expect(view.controls.map((c) => c.property)).toEqual(['mute']);
+    });
+
+    it('still prefers state over any earlier switch', () => {
+      const view = deviceView({
+        protocol: 'zigbee',
+        attributes: zigbee([binary('backlight'), binary('state')]),
+      });
+      expect(view.primary?.property).toBe('state');
+    });
+  });
+
   it('shows a lock as critical, its main control the lock', () => {
     const view = deviceView({ protocol: 'zigbee', attributes: lock });
     expect(view.kind).toBe('lock');
