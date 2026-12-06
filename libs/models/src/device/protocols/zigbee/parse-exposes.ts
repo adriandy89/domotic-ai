@@ -186,6 +186,10 @@ export function getReadableAttributes(
     };
     if (expose.unit) attr.unit = expose.unit;
     if (expose.type === 'enum' && expose.values) attr.values = expose.values;
+    if (expose.type === 'binary') {
+      if (expose.value_on !== undefined) attr.valueOn = expose.value_on;
+      if (expose.value_off !== undefined) attr.valueOff = expose.value_off;
+    }
 
     seen.add(property);
     result.push(attr);

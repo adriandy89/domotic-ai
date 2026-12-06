@@ -157,6 +157,9 @@ export const displayDeviceSchema = z.object({
       type: z.string(),
       unit: z.string().optional(),
       deviceClass: z.string().optional(),
+      /** Binary, when known: the values that mean on (open, detected…) and off. */
+      on: scalar.optional(),
+      off: scalar.optional(),
     }),
   ),
   /** Its last known values, only the keys its view shows. */

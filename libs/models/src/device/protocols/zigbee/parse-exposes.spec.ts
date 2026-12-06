@@ -1,6 +1,6 @@
-import { getAvailableActions } from './parse-exposes';
+import { getAvailableActions, getReadableAttributes } from './parse-exposes';
 import { validateCommand } from '../shared/validate-command';
-import { DeviceExpose, ACCESS_SET } from './exposes.types';
+import { DeviceExpose, ACCESS_SET, ACCESS_PUBLISHED } from './exposes.types';
 
 /** Mirrors zigbee2mqtt's TS0224 siren `warning` composite (a write-only command). */
 const warningComposite: DeviceExpose = {
@@ -173,5 +173,43 @@ describe('validateCommand — composite exposes', () => {
   it('no longer accepts the old flattened sub-property at the top level', () => {
     const res = validateCommand({ strobe: true }, actions);
     expect(res.valid).toBe(false);
+  });
+});
+
+describe('getReadableAttributes — what an on/off reading means', () => {
+  it("keeps a binary's values: zigbee2mqtt's contact is `true` when closed", () => {
+    const readable = getReadableAttributes([
+      {
+        type: 'binary',
+        name: 'contact',
+        property: 'contact',
+        access: ACCESS_PUBLISHED,
+        value_on: false,
+        value_off: true,
+      },
+      {
+        type: 'numeric',
+        name: 'temperature',
+        property: 'temperature',
+        access: ACCESS_PUBLISHED,
+        unit: '°C',
+      },
+    ]);
+    expect(readable).toEqual([
+      { property: 'contact', type: 'binary', valueOn: false, valueOff: true },
+      { property: 'temperature', type: 'numeric', unit: '°C' },
+    ]);
+  });
+
+  it('adds no values to a binary that declares none', () => {
+    const [occupancy] = getReadableAttributes([
+      {
+        type: 'binary',
+        name: 'occupancy',
+        property: 'occupancy',
+        access: ACCESS_PUBLISHED,
+      },
+    ]);
+    expect(occupancy).toEqual({ property: 'occupancy', type: 'binary' });
   });
 });
