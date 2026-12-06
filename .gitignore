@@ -65,3 +65,7 @@ report.[0-9]*.[0-9]*.[0-9]*.[0-9]*.json
 # Ajustes personales de Claude Code (permisos locales)
 /.claude/settings.local.json
 /web-zigbee2mqtt
+
+# Documentación de trabajo local (specs, planes, estado): se queda en disco, no se versiona
+/docs/status/
+/docs/superpowers/

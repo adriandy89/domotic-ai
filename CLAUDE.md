@@ -21,7 +21,7 @@ Redis + NATS + MQTT (TBMQ en producción) + React 19 (web/) + stacks de cliente
 | `web/` | SPA React (proyecto pnpm propio). i18n en/es/fr obligatorio |
 | `stack-client/edge/rules-engine`, `stack-client/lan-bridge` | Proyectos **independientes** (su propio package.json) |
 | `prisma/` | Schema + migraciones (TimescaleDB: hypertables, caggs, jobs) |
-| `docs/superpowers/specs`, `docs/superpowers/plans` | Specs y planes aprobados (metodología) |
+| `docs/superpowers/specs`, `docs/superpowers/plans` | Specs y planes aprobados (metodología). **Locales**: en `.gitignore`, no se versionan |
 
 ## Comandos
 
@@ -96,4 +96,5 @@ i18n completo + sin drift de vendor + resumen honesto de lo que NO se pudo verif
   testeables sin Nest (ver `apps/api/src/alexa/mapping/*`).
 - Fallar cerrado: entradas desconocidas → error explícito, nunca un valor por defecto
   peligroso (p.ej. una directiva desconocida jamás debe "desbloquear").
-- Backlog y estado del proyecto: `docs/status/`.
+- Backlog y estado del proyecto: `docs/status/` (**local**, en `.gitignore`, como `docs/superpowers/`).
+  Nunca los añadas a git ni escribas en ellos IPs o datos de la casa real.
