@@ -32,6 +32,31 @@ pub struct PlanView {
     last_tap: Option<(f64, Pos2)>,
 }
 
+/// Whether the maps (plan and 3D) show the devices' names under their
+/// markers, and where its button was drawn last.
+pub struct Names {
+    pub on: bool,
+    pub(crate) at: Option<Pos2>,
+}
+
+impl Default for Names {
+    fn default() -> Self {
+        Self { on: true, at: None }
+    }
+}
+
+impl Names {
+    /// The round button that turns them on and off, centred at `center`.
+    pub(crate) fn button(&mut self, ui: &mut Ui, center: Pos2, theme: &Theme) {
+        self.at = Some(center);
+        let on = self.on;
+        let c = theme.text;
+        if round_button(ui, center, theme, |p, at| icons::names(p, at, 10.0, c, on)) {
+            self.on = !self.on;
+        }
+    }
+}
+
 #[derive(Debug, PartialEq)]
 pub enum PlanAction {
     None,
@@ -354,7 +379,7 @@ fn placed(state: &HomeState, content: Rect, layout: Option<&PlanShapes>) -> Vec<
     }
 }
 
-fn round_button(
+pub(crate) fn round_button(
     ui: &mut Ui,
     center: Pos2,
     theme: &Theme,
@@ -386,10 +411,12 @@ pub fn show(
     theme: &Theme,
     photos: &Photos,
     i18n: &I18n,
+    names: &mut Names,
     selected: Option<&str>,
     t: f64,
 ) -> (PlanAction, Drawn) {
     let plan = &state.snapshot.plan;
+    names.at = None;
     let mut drawn = Drawn::new();
     let use_image = image.is_some()
         && (plan.preferred == crate::contract::PlanKind::Image || plan.levels.is_empty());
@@ -527,7 +554,7 @@ pub fn show(
                 photos,
                 selected == Some(id.as_str()),
                 t,
-                true,
+                names.on,
             );
         }
     }
@@ -575,6 +602,9 @@ pub fn show(
     }
     if round_button(ui, base, theme, |p, at| icons::fit(p, at, 8.0, c)) {
         view.fit();
+    }
+    if !markers.is_empty() {
+        names.button(ui, base - vec2(0.0, 168.0), theme);
     }
     if !use_image && plan.levels.len() > 1 {
         let mut x = area.left() + 10.0;

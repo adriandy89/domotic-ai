@@ -210,7 +210,25 @@ impl Cache {
         )
     }
 
-    /// Forget the home (the display was unlinked). The PIN tries stay.
+    /// Whether the maps show the devices' names (true when none saved).
+    pub fn show_names(&self) -> bool {
+        fs::read_to_string(self.path("prefs.json"))
+            .ok()
+            .and_then(|t| serde_json::from_str::<Value>(&t).ok())
+            .and_then(|v| v["names"].as_bool())
+            .unwrap_or(true)
+    }
+
+    pub fn save_show_names(&self, on: bool) -> std::io::Result<()> {
+        self.ensure_dir()?;
+        write_atomic(
+            &self.path("prefs.json"),
+            json!({ "names": on }).to_string().as_bytes(),
+        )
+    }
+
+    /// Forget the home (the display was unlinked). The PIN tries and the
+    /// preferences stay.
     pub fn wipe(&self) {
         for name in [
             "snapshot.json",
@@ -334,6 +352,18 @@ mod tests {
         let big = vec![0u8; PHOTO_MAX as usize + 1];
         assert!(cache.save_photo("https://x/big.png", &big).is_err());
         assert_eq!(cache.photo("https://x/big.png"), None);
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn the_names_preference_survives_a_restart_and_an_unlink() {
+        let dir = temp_dir("prefs");
+        let cache = Cache::new(dir.clone());
+        assert!(cache.show_names(), "names are shown until hidden");
+        cache.save_show_names(false).unwrap();
+        assert!(!Cache::new(dir.clone()).show_names());
+        cache.wipe();
+        assert!(!cache.show_names(), "unlinking keeps the preference");
         let _ = fs::remove_dir_all(dir);
     }
 

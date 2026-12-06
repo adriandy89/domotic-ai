@@ -70,6 +70,8 @@ pub struct View {
     pub peek: Option<String>,
     peek_tab: Tab,
     pub devices: devices::DevicesView,
+    /// The devices' names on the maps: a preference, kept across restarts.
+    pub names: plan::Names,
     /// A tab was picked by hand: no more choosing it for the user.
     tab_picked: bool,
     /// Where each marker was drawn last frame.
@@ -92,6 +94,7 @@ impl Default for View {
             peek: None,
             peek_tab: Tab::Plan,
             devices: devices::DevicesView::default(),
+            names: plan::Names::default(),
             tab_picked: false,
             drawn: Drawn::new(),
             drafts: HashMap::new(),
@@ -129,6 +132,7 @@ impl View {
     pub fn forget_home(&mut self) {
         *self = Self {
             pin_guard: std::mem::take(&mut self.pin_guard),
+            names: std::mem::take(&mut self.names),
             ..Self::default()
         };
     }
@@ -511,6 +515,7 @@ pub fn draw(root: &mut egui::Ui, view: &mut View, f: &Frame) -> Vec<Effect> {
                     f.theme,
                     f.photos,
                     i18n,
+                    &mut view.names,
                     highlight.as_deref(),
                     f.time,
                 ),
@@ -521,6 +526,7 @@ pub fn draw(root: &mut egui::Ui, view: &mut View, f: &Frame) -> Vec<Effect> {
                     f.theme,
                     f.photos,
                     i18n,
+                    &mut view.names,
                     highlight.as_deref(),
                     f.time,
                 ),
@@ -1240,6 +1246,36 @@ mod tests {
         s.tap(plan_tab);
         s.frame(Vec::new());
         assert_eq!(s.view.tab, Tab::Plan);
+    }
+
+    #[test]
+    fn the_names_button_hides_the_names_on_both_maps_and_markers_still_open() {
+        let has_label = |s: &Screen| s.texts().iter().any(|(t, _)| t.starts_with("Luz salón"));
+        let mut s = Screen::new();
+        assert!(s.view.names.on);
+        assert!(has_label(&s), "the plan shows the names");
+        let button = s.view.names.at.expect("the plan has the button");
+        s.tap(button);
+        assert!(!s.view.names.on);
+        assert!(!has_label(&s), "only the icons are left");
+
+        // The 3D view follows the same choice.
+        s.scene_ok = true;
+        s.view.tab = Tab::Scene;
+        s.frame(Vec::new());
+        s.frame(Vec::new());
+        assert!(s.view.names.at.is_some(), "the 3D view has the button");
+        assert!(!has_label(&s));
+
+        // A marker without its name still opens its popover.
+        s.view.tab = Tab::Plan;
+        s.frame(Vec::new());
+        s.tap(s.marker(LIGHT));
+        assert_eq!(s.view.peek.as_deref(), Some(LIGHT));
+
+        // And back on.
+        s.tap(s.view.names.at.unwrap());
+        assert!(s.view.names.on);
     }
 
     #[test]
