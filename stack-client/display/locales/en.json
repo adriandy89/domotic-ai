@@ -36,6 +36,7 @@
   "error.UNKNOWN_DISPLAY": "This display is not allowed on the home hub",
   "home.disconnected": "The home is not connected",
   "panel.close": "Close",
+  "panel.details": "Details",
   "panel.readonly": "Read only",
   "panel.sending": "Sending…",
   "panel.updated": "Updated {time}",

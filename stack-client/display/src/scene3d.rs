@@ -6,7 +6,7 @@
 use crate::contract::{Scene, SceneBox};
 use crate::i18n::I18n;
 use crate::model::HomeState;
-use crate::ui::plan::{PlanAction, draw_marker};
+use crate::ui::plan::{Drawn, Photos, PlanAction, draw_marker};
 use crate::ui::{icons, theme::Theme};
 use anyhow::{Result, anyhow};
 use egui::{Align2, FontId, Pos2, Rect, Sense, Ui, Vec2, pos2, vec2};
@@ -386,15 +386,17 @@ fn rotate_icon(p: &egui::Painter, c: Pos2, r: f32, color: egui::Color32, clockwi
 }
 
 /// The UI over the 3D view: markers, rotate/zoom buttons, level picker.
+#[allow(clippy::too_many_arguments)]
 pub fn overlay(
     ui: &mut Ui,
     view: &mut SceneView,
     state: &HomeState,
     theme: &Theme,
+    photos: &Photos,
     i18n: &I18n,
     selected: Option<&str>,
     t: f64,
-) -> PlanAction {
+) -> (PlanAction, Drawn) {
     let area = ui.available_rect_before_wrap();
     view.viewport = Some(area);
     let Some(scene) = state.snapshot.scene.as_ref() else {
@@ -405,7 +407,7 @@ pub fn overlay(
             FontId::proportional(18.0),
             theme.muted,
         );
-        return PlanAction::None;
+        return (PlanAction::None, Drawn::new());
     };
     let bg = ui.interact(area, ui.auto_id_with("scene-area"), Sense::click_and_drag());
     let vp = view.view_proj(scene, area.width() / area.height().max(1.0));
@@ -439,7 +441,7 @@ pub fn overlay(
         .take(top + 1)
         .map(|l| l.id.as_str())
         .collect();
-    let markers: Vec<(String, Pos2)> = state
+    let markers: Drawn = state
         .devices()
         .iter()
         .filter_map(|d| {
@@ -458,6 +460,7 @@ pub fn overlay(
             state,
             id,
             theme,
+            photos,
             selected == Some(id.as_str()),
             t,
             true,
@@ -529,7 +532,7 @@ pub fn overlay(
             x = rect.right() + 8.0;
         }
     }
-    action
+    (action, markers)
 }
 
 #[cfg(test)]

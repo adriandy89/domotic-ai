@@ -55,7 +55,24 @@ home's hub while it is up (see "Hub mode").
 
 **Logs:** `journalctl -u domotic-display -u domotic-display-touch`.
 
-**The panel** shows a device's main button (on/off, lock/unlock, open/close), then its controls
+**Tapping a device** on the plan, in 3D or in the strip opens a small popover by it, as in the web:
+- its name and state;
+- its main button, or a sensor's main value;
+- «Details».
+
+The popover goes above the marker, else below its name, else beside it, always on screen. A tap
+elsewhere, the same marker, another tab or the screen going off closes it. Critical actions still
+ask for confirmation (and the PIN).
+
+**Device pictures.** A zigbee device's marker shows its model's picture from zigbee2mqtt.io: the
+platform sends the URL in the snapshot's `image`, and older platforms send none. Without a picture
+(wifi, Home Assistant, unknown model, failed download) the marker shows its icon.
+- Pictures are downloaded once, https only, without the token, at most 512 KB each.
+- They are cached in `photos/` under the cache directory, so hub mode shows them without internet.
+- Pictures no longer in the snapshot are deleted; at most 200 are kept.
+- A failed download is tried again after 30 minutes.
+
+**The panel** opens from «Details». It shows a device's main button (on/off, lock/unlock, open/close), then its controls
 (brightness, colour temperature, position…). Device settings that zigbee2mqtt marks as `config`
 (power-on behaviour, do not disturb, indicator mode…) stay in the web: their "on"/"off" read as the
 device's own switch. A sent value shows until the device reports that same value, or for 10 s at

@@ -13,6 +13,21 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 const DATA_EVERY: Duration = Duration::from_secs(60);
+/// A device picture larger than this is not one: neither fetched nor kept.
+pub const PHOTO_MAX: u64 = 512 << 10;
+const PHOTOS: &str = "photos";
+
+/// A stable file name for a picture's URL (FNV-1a: the same across runs and
+/// builds, unlike std's hasher). The URL is kept beside it and checked, so a
+/// collision shows no wrong picture.
+fn photo_name(url: &str) -> String {
+    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+    for b in url.as_bytes() {
+        h ^= u64::from(*b);
+        h = h.wrapping_mul(0x0000_0100_0000_01b3);
+    }
+    format!("{h:016x}")
+}
 
 pub struct Cache {
     dir: PathBuf,
@@ -127,6 +142,57 @@ impl Cache {
         }
     }
 
+    fn photos_dir(&self) -> PathBuf {
+        self.dir.join(PHOTOS)
+    }
+
+    /// The device picture cached for `url`.
+    pub fn photo(&self, url: &str) -> Option<Vec<u8>> {
+        let base = self.photos_dir().join(photo_name(url));
+        (fs::read_to_string(base.with_extension("url")).ok()? == url)
+            .then(|| fs::read(base.with_extension("img")).ok())
+            .flatten()
+    }
+
+    pub fn save_photo(&self, url: &str, bytes: &[u8]) -> std::io::Result<()> {
+        if bytes.len() as u64 > PHOTO_MAX {
+            return Err(std::io::Error::other("picture too large"));
+        }
+        self.ensure_dir()?;
+        let dir = self.photos_dir();
+        fs::create_dir_all(&dir)?;
+        {
+            use std::os::unix::fs::PermissionsExt;
+            fs::set_permissions(&dir, fs::Permissions::from_mode(0o700))?;
+        }
+        let base = dir.join(photo_name(url));
+        write_atomic(&base.with_extension("img"), bytes)?;
+        write_atomic(&base.with_extension("url"), url.as_bytes())
+    }
+
+    /// A cached picture that did not decode: never tried again from here.
+    pub fn forget_photo(&self, url: &str) {
+        let base = self.photos_dir().join(photo_name(url));
+        for ext in ["img", "url"] {
+            let _ = fs::remove_file(base.with_extension(ext));
+        }
+    }
+
+    /// Drops every cached picture but those of `urls` (the home's devices).
+    pub fn keep_photos(&self, urls: &[String]) {
+        let keep: std::collections::HashSet<String> = urls.iter().map(|u| photo_name(u)).collect();
+        let Ok(entries) = fs::read_dir(self.photos_dir()) else {
+            return;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or("");
+            if !keep.contains(stem) {
+                let _ = fs::remove_file(&path);
+            }
+        }
+    }
+
     /// Wrong PIN tries since the last right one (0 when none saved).
     pub fn pin_failures(&self) -> u32 {
         fs::read_to_string(self.path("pin.json"))
@@ -157,6 +223,7 @@ impl Cache {
         ] {
             let _ = fs::remove_file(self.path(name));
         }
+        let _ = fs::remove_dir_all(self.photos_dir());
     }
 }
 
@@ -227,6 +294,46 @@ mod tests {
         assert_eq!(cache.image("https://b/plan.jpg"), None);
         cache.forget_image();
         assert_eq!(cache.image("https://a/plan.jpg"), None);
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn device_pictures_come_back_by_url_and_only_the_kept_ones_stay() {
+        let dir = temp_dir("photos");
+        let cache = Cache::new(dir.clone());
+        let (a, b) = ("https://x/a.png", "https://x/b.png");
+        assert_eq!(cache.photo(a), None);
+        cache.save_photo(a, b"png-a").unwrap();
+        cache.save_photo(b, b"png-b").unwrap();
+        assert_eq!(cache.photo(a).as_deref(), Some(&b"png-a"[..]));
+        assert_eq!(cache.photo("https://x/c.png"), None);
+        use std::os::unix::fs::PermissionsExt;
+        let mode = fs::metadata(dir.join("photos"))
+            .unwrap()
+            .permissions()
+            .mode();
+        assert_eq!(mode & 0o777, 0o700);
+        // Gone from the home: gone from the card.
+        cache.keep_photos(&[b.to_string()]);
+        assert_eq!(cache.photo(a), None);
+        assert_eq!(cache.photo(b).as_deref(), Some(&b"png-b"[..]));
+        cache.forget_photo(b);
+        assert_eq!(cache.photo(b), None);
+        // Unlinked: none left.
+        cache.save_photo(a, b"png-a").unwrap();
+        cache.wipe();
+        assert_eq!(cache.photo(a), None);
+        assert!(!dir.join("photos").exists());
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn a_picture_too_big_is_not_kept() {
+        let dir = temp_dir("photo-big");
+        let cache = Cache::new(dir.clone());
+        let big = vec![0u8; PHOTO_MAX as usize + 1];
+        assert!(cache.save_photo("https://x/big.png", &big).is_err());
+        assert_eq!(cache.photo("https://x/big.png"), None);
         let _ = fs::remove_dir_all(dir);
     }
 

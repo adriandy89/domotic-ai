@@ -36,6 +36,7 @@
   "error.UNKNOWN_DISPLAY": "Esta pantalla no está autorizada en el hub de casa",
   "home.disconnected": "La casa no está conectada",
   "panel.close": "Cerrar",
+  "panel.details": "Detalles",
   "panel.readonly": "Solo lectura",
   "panel.sending": "Enviando…",
   "panel.updated": "Actualizado {time}",

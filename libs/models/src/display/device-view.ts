@@ -188,6 +188,30 @@ function kindOf(
   return 'other';
 }
 
+const Z2M_IMAGES = 'https://www.zigbee2mqtt.io/images/devices/';
+/** What a zigbee2mqtt picture's file name is made of, once sanitised. */
+const IMAGE_NAME = /^[A-Za-z0-9._()+-]{1,64}$/;
+
+/**
+ * The picture of a zigbee device's model, as the web shows it
+ * (`web/src/components/device/DeviceImage.tsx`): zigbee2mqtt's own site,
+ * file named after the model. Null when there is none to show: another
+ * protocol, no model, or a name that would not stay a file name.
+ */
+export function deviceImageUrl(
+  protocol: string,
+  attributes: unknown,
+): string | null {
+  if (protocol !== 'zigbee') return null;
+  const definition = (attributes as { definition?: { model?: unknown } } | null)
+    ?.definition;
+  const model = definition?.model;
+  if (typeof model !== 'string') return null;
+  const name = model.replace(/[:\s/]/g, '-');
+  if (!IMAGE_NAME.test(name) || name.includes('..')) return null;
+  return `${Z2M_IMAGES}${name}.png`;
+}
+
 /**
  * The display's view of a device. Pure; an unknown protocol or unreadable
  * attributes give a plain `other` with nothing to control (fail closed).

@@ -97,6 +97,21 @@ pub enum SnapshotFetch {
 
 /// Whether a plan image may be fetched: https, or http on this machine.
 /// No userinfo: `http://127.0.0.1:1@lan-host/` would reach `lan-host`.
+/// Where device pictures come from: zigbee2mqtt's own device pictures.
+const PHOTO_BASE: &str = "https://www.zigbee2mqtt.io/images/devices/";
+
+/// A device picture's URL is one of zigbee2mqtt's, by a plain file name (as
+/// the platform makes it): never another host, path or query.
+pub fn photo_url_allowed(url: &str) -> bool {
+    url.strip_prefix(PHOTO_BASE).is_some_and(|name| {
+        (1..=68).contains(&name.len())
+            && !name.contains("..")
+            && name
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || "._()+-".contains(c))
+    })
+}
+
 pub fn image_url_allowed(url: &str) -> bool {
     let Some((scheme, rest)) = url.split_once("://") else {
         return false;
@@ -237,8 +252,20 @@ impl Api {
 
     /// The plan image (a public web asset: sent without the token).
     pub fn image(&self, url: &str) -> Result<Vec<u8>, ApiError> {
+        self.public_image(url, IMAGE_MAX)
+    }
+
+    /// A device's picture (zigbee2mqtt's site: no token either).
+    pub fn photo(&self, url: &str) -> Result<Vec<u8>, ApiError> {
+        if !photo_url_allowed(url) {
+            return Err(ApiError::Invalid("not a zigbee2mqtt picture".into()));
+        }
+        self.public_image(url, crate::cache::PHOTO_MAX)
+    }
+
+    fn public_image(&self, url: &str, limit: u64) -> Result<Vec<u8>, ApiError> {
         if !image_url_allowed(url) {
-            return Err(ApiError::Invalid("plan image must be https".into()));
+            return Err(ApiError::Invalid("image must be https".into()));
         }
         // An https image never redirects to http.
         let mut res = self
@@ -252,7 +279,7 @@ impl Api {
         classify(res.status().as_u16())?;
         res.body_mut()
             .with_config()
-            .limit(IMAGE_MAX)
+            .limit(limit)
             .read_to_vec()
             .map_err(net)
     }
@@ -310,6 +337,29 @@ mod tests {
         assert!(matches!(classify(403), Err(ApiError::Unauthorized)));
         assert!(matches!(classify(429), Err(ApiError::Busy)));
         assert!(matches!(classify(503), Err(ApiError::Status(503))));
+    }
+
+    #[test]
+    fn device_pictures_come_only_from_zigbee2mqtt() {
+        assert!(photo_url_allowed(
+            "https://www.zigbee2mqtt.io/images/devices/LED1545G12.png"
+        ));
+        assert!(photo_url_allowed(
+            "https://www.zigbee2mqtt.io/images/devices/TS0601_(x)+v2.png"
+        ));
+        for bad in [
+            "https://www.zigbee2mqtt.io/images/devices/",
+            "https://www.zigbee2mqtt.io/images/devices/a/b.png",
+            "https://www.zigbee2mqtt.io/images/devices/../x.png",
+            "https://www.zigbee2mqtt.io/images/devices/x.png?y=1",
+            "https://www.zigbee2mqtt.io/images/devices/x%2F.png",
+            "https://www.zigbee2mqtt.io.evil.com/images/devices/x.png",
+            "https://www.zigbee2mqtt.io@evil.com/images/devices/x.png",
+            "http://www.zigbee2mqtt.io/images/devices/x.png",
+            "https://192.168.1.1/images/devices/x.png",
+        ] {
+            assert!(!photo_url_allowed(bad), "{bad}");
+        }
     }
 
     #[test]

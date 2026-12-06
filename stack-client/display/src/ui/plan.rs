@@ -15,6 +15,9 @@ const HIT_R: f32 = 30.0;
 const MAX_ZOOM: f32 = 6.0;
 const DOUBLE_TAP_S: f64 = 0.35;
 
+/// Device pictures ready to draw, by URL (see `Device::image`).
+pub type Photos = std::collections::HashMap<String, egui::TextureHandle>;
+
 /// The plan image, decoded, as a texture.
 pub struct PlanImage {
     pub texture: egui::TextureHandle,
@@ -188,6 +191,7 @@ pub fn draw_marker(
     state: &HomeState,
     id: &str,
     theme: &Theme,
+    photos: &Photos,
     selected: bool,
     t: f64,
     with_label: bool,
@@ -216,7 +220,22 @@ pub fn draw_marker(
     } else {
         color
     };
-    icons::device(p, &d.kind, at, MARKER_R * 0.62, icon_color, unlocked);
+    match photo_for(d, unlocked, photos) {
+        // The model's picture, cropped round inside the status ring.
+        Some(texture) => {
+            let r = MARKER_R - 2.5;
+            let tint = if status == Status::Offline {
+                Color32::from_gray(110)
+            } else {
+                Color32::WHITE
+            };
+            egui::Image::from_texture(egui::load::SizedTexture::from_handle(texture))
+                .corner_radius(r as u8)
+                .tint(tint)
+                .paint_at(ui, Rect::from_center_size(at, vec2(r * 2.0, r * 2.0)));
+        }
+        None => icons::device(p, &d.kind, at, MARKER_R * 0.62, icon_color, unlocked),
+    }
     if state.is_pending(id) {
         icons::pending(p, at, MARKER_R + 4.0, t, theme.text);
     }
@@ -238,18 +257,37 @@ pub fn draw_marker(
     p.galley(top, galley, theme.text);
 }
 
-/// A device as a card: marker, name and value; true when tapped.
+/// The picture a marker shows, if any. An unlocked lock shows its open
+/// padlock instead: its ring alone reads as any device that is off.
+fn photo_for<'a>(
+    d: &crate::contract::Device,
+    unlocked: bool,
+    photos: &'a Photos,
+) -> Option<&'a egui::TextureHandle> {
+    if unlocked {
+        return None;
+    }
+    photos.get(d.image.as_ref()?)
+}
+
+/// Where each device's marker was drawn this frame (screen points): the
+/// anchor of its popover.
+pub type Drawn = Vec<(String, Pos2)>;
+
+/// A device as a card: marker, name and value; true when tapped, and where
+/// its marker is.
 fn device_card(
     ui: &mut Ui,
     state: &HomeState,
     id: &str,
     theme: &Theme,
+    photos: &Photos,
     selected: bool,
     t: f64,
-) -> bool {
+) -> (bool, Pos2) {
     let (rect, resp) = ui.allocate_exact_size(vec2(184.0, 56.0), Sense::click());
     let at = rect.left_center() + vec2(26.0, 0.0);
-    draw_marker(ui, at, state, id, theme, selected, t, false);
+    draw_marker(ui, at, state, id, theme, photos, selected, t, false);
     if let Some(d) = state.device(id) {
         let chip = state.chip(d);
         // The name alone sits in the middle; with a value, above it.
@@ -271,7 +309,7 @@ fn device_card(
             );
         }
     }
-    resp.clicked()
+    (resp.clicked(), at)
 }
 
 /// At most `max` characters, with "…" when cut.
@@ -346,11 +384,13 @@ pub fn show(
     state: &HomeState,
     image: Option<&PlanImage>,
     theme: &Theme,
+    photos: &Photos,
     i18n: &I18n,
     selected: Option<&str>,
     t: f64,
-) -> PlanAction {
+) -> (PlanAction, Drawn) {
     let plan = &state.snapshot.plan;
+    let mut drawn = Drawn::new();
     let use_image = image.is_some()
         && (plan.preferred == crate::contract::PlanKind::Image || plan.levels.is_empty());
     let layout = if use_image {
@@ -396,6 +436,13 @@ pub fn show(
     // No plan at all: every device in a grid, so each one can be reached.
     if !use_image && layout.is_none() {
         let mut action = PlanAction::None;
+        // Under the cards: a tap between them closes the popover.
+        if ui
+            .interact(full, ui.auto_id_with("grid-bg"), Sense::click())
+            .clicked()
+        {
+            action = PlanAction::Deselect;
+        }
         let mut child = ui.new_child(egui::UiBuilder::new().max_rect(full.shrink(12.0)));
         child.label(
             egui::RichText::new(i18n.t("plan.none"))
@@ -409,14 +456,25 @@ pub fn show(
             .show(&mut child, |ui| {
                 ui.horizontal_wrapped(|ui| {
                     for d in state.devices() {
-                        if device_card(ui, state, &d.id, theme, selected == Some(d.id.as_str()), t)
-                        {
+                        let (tapped, at) = device_card(
+                            ui,
+                            state,
+                            &d.id,
+                            theme,
+                            photos,
+                            selected == Some(d.id.as_str()),
+                            t,
+                        );
+                        if ui.clip_rect().contains(at) {
+                            drawn.push((d.id.clone(), at));
+                        }
+                        if tapped {
                             action = PlanAction::Select(d.id.clone());
                         }
                     }
                 });
             });
-        return action;
+        return (action, drawn);
     }
 
     let aspect = match (use_image, layout) {
@@ -457,12 +515,16 @@ pub fn show(
         let mut sub = ui.new_child(egui::UiBuilder::new().max_rect(area));
         sub.set_clip_rect(area);
         for (id, at) in &markers {
+            if area.contains(*at) {
+                drawn.push((id.clone(), *at));
+            }
             draw_marker(
                 &sub,
                 *at,
                 state,
                 id,
                 theme,
+                photos,
                 selected == Some(id.as_str()),
                 t,
                 true,
@@ -543,6 +605,13 @@ pub fn show(
     if !off_plan.is_empty() {
         let strip = Rect::from_min_max(pos2(full.min.x, area.max.y), full.max);
         ui.painter().rect_filled(strip, 0.0, theme.surface);
+        // Under the cards: a tap between them closes the popover.
+        if ui
+            .interact(strip, ui.auto_id_with("strip-bg"), Sense::click())
+            .clicked()
+        {
+            action = PlanAction::Deselect;
+        }
         let mut child = ui.new_child(
             egui::UiBuilder::new()
                 .max_rect(strip.shrink2(vec2(6.0, 4.0)))
@@ -554,19 +623,47 @@ pub fn show(
             .show(&mut child, |ui| {
                 ui.horizontal(|ui| {
                     for id in &off_plan {
-                        if device_card(ui, state, id, theme, selected == Some(*id), t) {
+                        let (tapped, at) =
+                            device_card(ui, state, id, theme, photos, selected == Some(*id), t);
+                        if ui.clip_rect().contains(at) {
+                            drawn.push((id.to_string(), at));
+                        }
+                        if tapped {
                             action = PlanAction::Select(id.to_string());
                         }
                     }
                 });
             });
     }
-    action
+    (action, drawn)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_unlocked_lock_shows_its_open_padlock_not_its_picture() {
+        let path = format!(
+            "{}/contract/fixtures/snapshot.v1.json",
+            env!("CARGO_MANIFEST_DIR")
+        );
+        let snap: crate::contract::Snapshot =
+            serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
+        let mut lock = snap.devices[1].clone();
+        let url = "https://www.zigbee2mqtt.io/images/devices/X.png".to_string();
+        lock.image = Some(url.clone());
+        let ctx = egui::Context::default();
+        let mut photos = Photos::new();
+        photos.insert(
+            url,
+            ctx.load_texture("t", egui::ColorImage::example(), Default::default()),
+        );
+        assert!(photo_for(&lock, false, &photos).is_some());
+        assert!(photo_for(&lock, true, &photos).is_none());
+        lock.image = None;
+        assert!(photo_for(&lock, false, &photos).is_none());
+    }
 
     #[test]
     fn long_names_are_cut_with_an_ellipsis() {

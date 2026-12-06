@@ -12,14 +12,20 @@ use crate::i18n::I18n;
 use crate::model::HomeState;
 use crate::scene3d::SceneView;
 use egui::{Align2, FontId, RichText, Sense, vec2};
-use panel::{Confirm, ConfirmAction, PanelAction};
-use plan::{PlanAction, PlanImage, PlanView};
+use panel::{Confirm, ConfirmAction, PanelAction, PeekAction};
+use plan::{Drawn, PlanAction, PlanImage, PlanView};
 use std::collections::HashMap;
 use theme::Theme;
 
 const ERROR_FOR_S: f64 = 8.0;
 /// A confirmation left open goes away, with whatever PIN was typed.
 const CONFIRM_FOR_S: f64 = 60.0;
+/// How tall the popover is before it has been drawn once.
+const PEEK_HEIGHT: f32 = 260.0;
+/// From the marker's centre to the popover above it or beside it.
+const PEEK_GAP: f32 = 30.0;
+/// From the marker's centre to the popover below it: past its name.
+const PEEK_GAP_BELOW: f32 = 54.0;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Tab {
@@ -55,7 +61,13 @@ pub struct View {
     pub tab: Tab,
     pub plan: PlanView,
     pub scene: SceneView,
+    /// The device whose side panel is open.
     pub selected: Option<String>,
+    /// The device whose small popover is open, by its marker.
+    pub peek: Option<String>,
+    peek_tab: Tab,
+    /// Where each marker was drawn last frame.
+    pub(crate) drawn: Drawn,
     drafts: HashMap<String, f64>,
     confirm: Option<Confirm>,
     pin_guard: PinGuard,
@@ -71,6 +83,9 @@ impl Default for View {
             plan,
             scene: SceneView::default(),
             selected: None,
+            peek: None,
+            peek_tab: Tab::Plan,
+            drawn: Drawn::new(),
             drafts: HashMap::new(),
             confirm: None,
             pin_guard: PinGuard::default(),
@@ -96,6 +111,7 @@ impl View {
     /// The screen went off: nothing half-done stays for the next person.
     pub fn screen_off(&mut self) {
         self.confirm = None;
+        self.peek = None;
         self.drafts.clear();
     }
 
@@ -130,6 +146,7 @@ pub struct Frame<'a> {
     pub unlinked: bool,
     pub problem: Option<&'a str>,
     pub image: Option<&'a PlanImage>,
+    pub photos: &'a plan::Photos,
     pub theme: &'a Theme,
     pub i18n: &'a I18n,
     pub pin: Option<&'a str>,
@@ -235,6 +252,82 @@ fn message(root: &mut egui::Ui, title: &str, body: &str, f: &Frame) {
     });
 }
 
+/// The popover of the device in `view.peek`, by its marker: above it when it
+/// fits under the top bar, else below, always inside `area`. Closed when its
+/// marker is not on screen any more.
+fn peek(
+    root: &egui::Ui,
+    view: &mut View,
+    state: &HomeState,
+    area: egui::Rect,
+    f: &Frame,
+    effects: &mut Vec<Effect>,
+) {
+    let Some(id) = view.peek.clone() else {
+        return;
+    };
+    let (Some(d), Some(at)) = (
+        state.device(&id),
+        view.drawn.iter().find(|(d, _)| *d == id).map(|(_, at)| *at),
+    ) else {
+        view.peek = None;
+        return;
+    };
+    let area_id = egui::Id::unique("display-peek");
+    let size = root
+        .ctx()
+        .memory(|m| m.area_rect(area_id))
+        .map_or(vec2(panel::PEEK_WIDTH + 28.0, PEEK_HEIGHT), |r| r.size());
+    let (pivot, pos) = peek_place(at, size, area);
+    let can_control = state.snapshot.display.allow_control && f.conn.can_send();
+    let error = view.errors.get(&id).map(|(m, _)| m.clone());
+    let mut act = PeekAction::None;
+    egui::Area::new(area_id)
+        .order(egui::Order::Foreground)
+        .pivot(pivot)
+        .fixed_pos(pos)
+        .constrain_to(area)
+        .show(root.ctx(), |ui| {
+            egui::Frame::new()
+                .fill(f.theme.surface)
+                .stroke(egui::Stroke::new(1.0, f.theme.muted.gamma_multiply(0.4)))
+                .corner_radius(14.0)
+                .inner_margin(14.0)
+                .shadow(egui::epaint::Shadow {
+                    offset: [0, 4],
+                    blur: 16,
+                    spread: 0,
+                    color: egui::Color32::from_black_alpha(90),
+                })
+                .show(ui, |ui| {
+                    act = panel::peek(ui, d, state, f.theme, f.i18n, can_control, error.as_deref());
+                });
+        });
+    match act {
+        PeekAction::None => {}
+        PeekAction::Intent(i) => intent(view, state, &id, i, f, effects),
+        PeekAction::Details => {
+            view.peek = None;
+            view.selected = Some(id);
+            view.drafts.clear();
+        }
+    }
+}
+
+/// Where a popover of `size` goes for a marker at `at`: above it if it fits
+/// in `area`, else below its name, else beside it on the roomier side.
+fn peek_place(at: egui::Pos2, size: egui::Vec2, area: egui::Rect) -> (Align2, egui::Pos2) {
+    if at.y - PEEK_GAP - size.y >= area.top() {
+        (Align2::CENTER_BOTTOM, at - vec2(0.0, PEEK_GAP))
+    } else if at.y + PEEK_GAP_BELOW + size.y <= area.bottom() {
+        (Align2::CENTER_TOP, at + vec2(0.0, PEEK_GAP_BELOW))
+    } else if area.right() - at.x >= at.x - area.left() {
+        (Align2::LEFT_CENTER, at + vec2(PEEK_GAP, 0.0))
+    } else {
+        (Align2::RIGHT_CENTER, at - vec2(PEEK_GAP, 0.0))
+    }
+}
+
 /// Runs a panel intent through the gate: send, ask, or explain the refusal.
 fn intent(
     view: &mut View,
@@ -324,6 +417,15 @@ pub fn draw(root: &mut egui::Ui, view: &mut View, f: &Frame) -> Vec<Effect> {
     {
         view.selected = None;
     }
+    if view.peek_tab != view.tab
+        || view
+            .peek
+            .as_ref()
+            .is_some_and(|id| state.device(id).is_none())
+    {
+        view.peek = None;
+    }
+    view.peek_tab = view.tab;
 
     // The quick panel, on the right, when a device is selected.
     if let Some(id) = view.selected.clone()
@@ -367,18 +469,22 @@ pub fn draw(root: &mut egui::Ui, view: &mut View, f: &Frame) -> Vec<Effect> {
     } else {
         f.theme.background
     });
+    let highlight = view.peek.clone().or_else(|| view.selected.clone());
+    let mut central = egui::Rect::NOTHING;
     egui::CentralPanel::no_frame()
         .frame(frame)
         .show(root, |ui| {
-            let action = match view.tab {
+            central = ui.max_rect();
+            let (action, drawn) = match view.tab {
                 Tab::Plan => plan::show(
                     ui,
                     &mut view.plan,
                     state,
                     f.image,
                     f.theme,
+                    f.photos,
                     i18n,
-                    view.selected.as_deref(),
+                    highlight.as_deref(),
                     f.time,
                 ),
                 Tab::Scene => crate::scene3d::overlay(
@@ -386,25 +492,35 @@ pub fn draw(root: &mut egui::Ui, view: &mut View, f: &Frame) -> Vec<Effect> {
                     &mut view.scene,
                     state,
                     f.theme,
+                    f.photos,
                     i18n,
-                    view.selected.as_deref(),
+                    highlight.as_deref(),
                     f.time,
                 ),
             };
+            view.drawn = drawn;
             match action {
+                // A marker opens its popover (the same one closes it); the
+                // side panel opens only from the popover's «Details».
                 PlanAction::Select(id) => {
-                    if view.selected.as_ref() != Some(&id) {
+                    view.peek = if view.peek.as_ref() == Some(&id) {
+                        None
+                    } else {
+                        Some(id)
+                    };
+                    if view.selected.take().is_some() {
                         view.drafts.clear();
                     }
-                    view.selected = Some(id);
                 }
                 PlanAction::Deselect => {
+                    view.peek = None;
                     view.selected = None;
                     view.drafts.clear();
                 }
                 PlanAction::None => {}
             }
         });
+    peek(root, view, state, central, f, &mut effects);
 
     if view
         .confirm
@@ -460,7 +576,7 @@ pub fn draw(root: &mut egui::Ui, view: &mut View, f: &Frame) -> Vec<Effect> {
 mod tests {
     use super::*;
     use crate::contract::{Device, Snapshot};
-    use egui::{Pos2, Rect, ViewportId};
+    use egui::{Pos2, Rect, ViewportId, pos2};
 
     /// A real light (zigbee2mqtt) with many controls: the panel scrolls.
     const BUSY_LIGHT: &str = r#"{
@@ -521,6 +637,7 @@ mod tests {
                 unlinked: false,
                 problem: None,
                 image: None,
+                photos: &plan::Photos::new(),
                 theme: &theme,
                 i18n: &i18n,
                 pin: None,
@@ -591,5 +708,318 @@ mod tests {
             shown.is_positive() && fill.contains_rect(shown),
             "refusal at {shown:?}, panel {fill:?}"
         );
+    }
+
+    const LIGHT: &str = "6f1d3c2a-0b7e-4c1a-9d55-2b8f0e6a1c01";
+    const SENSOR: &str = "6f1d3c2a-0b7e-4c1a-9d55-2b8f0e6a1c03";
+
+    /// The fixture home on a 1024x600 screen, driven by taps.
+    struct Screen {
+        ctx: egui::Context,
+        view: View,
+        state: HomeState,
+        theme: Theme,
+        i18n: I18n,
+        time: f64,
+        scene_ok: bool,
+        out: Option<egui::FullOutput>,
+    }
+
+    impl Screen {
+        fn new() -> Self {
+            Self::with(|_| {})
+        }
+
+        /// The fixture home, changed by `change` first.
+        fn with(change: impl FnOnce(&mut Snapshot)) -> Self {
+            let path = format!(
+                "{}/contract/fixtures/snapshot.v1.json",
+                env!("CARGO_MANIFEST_DIR")
+            );
+            let mut snap: Snapshot =
+                serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
+            change(&mut snap);
+            let theme = Theme::default();
+            let ctx = egui::Context::default();
+            theme.apply(&ctx);
+            let mut s = Self {
+                ctx,
+                view: View::new(0, 0.0),
+                state: HomeState::new(snap),
+                theme,
+                i18n: I18n::new("es"),
+                time: 0.0,
+                scene_ok: false,
+                out: None,
+            };
+            // A few frames: panels settle their sizes after the first.
+            for _ in 0..3 {
+                s.frame(Vec::new());
+            }
+            s
+        }
+
+        fn size() -> egui::Vec2 {
+            vec2(1024.0, 600.0) / crate::app::scale_for(1024)
+        }
+
+        fn frame(&mut self, events: Vec<egui::Event>) -> Vec<Effect> {
+            self.time += 0.05;
+            let scale = crate::app::scale_for(1024);
+            let mut raw = egui::RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Self::size())),
+                time: Some(self.time),
+                events,
+                ..Default::default()
+            };
+            raw.viewports
+                .entry(ViewportId::ROOT)
+                .or_default()
+                .native_pixels_per_point = Some(scale);
+            let frame = Frame {
+                state: Some(&self.state),
+                conn: Conn::Local,
+                unlinked: false,
+                problem: None,
+                image: None,
+                photos: &plan::Photos::new(),
+                theme: &self.theme,
+                i18n: &self.i18n,
+                pin: None,
+                scene_ok: self.scene_ok,
+                time: self.time,
+            };
+            let mut effects = Vec::new();
+            let view = &mut self.view;
+            let mut out = self.ctx.run_ui(raw, |ui| {
+                effects = draw(ui, view, &frame);
+            });
+            out.textures_delta.clear();
+            self.out = Some(out);
+            effects
+        }
+
+        /// Pressed and released, then a frame to settle what it did.
+        fn tap(&mut self, at: Pos2) -> Vec<Effect> {
+            let button = |pressed| egui::Event::PointerButton {
+                pos: at,
+                button: egui::PointerButton::Primary,
+                pressed,
+                modifiers: Default::default(),
+            };
+            let mut effects = self.frame(vec![egui::Event::PointerMoved(at), button(true)]);
+            effects.extend(self.frame(vec![button(false)]));
+            effects.extend(self.frame(vec![egui::Event::PointerGone]));
+            // Far apart, so that two taps are never a double tap.
+            self.time += 1.0;
+            effects
+        }
+
+        fn marker(&self, id: &str) -> Pos2 {
+            self.view
+                .drawn
+                .iter()
+                .find(|(d, _)| d == id)
+                .map(|(_, at)| *at)
+                .unwrap_or_else(|| panic!("{id} is drawn"))
+        }
+
+        fn popover(&self) -> Option<Rect> {
+            self.ctx
+                .memory(|m| m.area_rect(egui::Id::unique("display-peek")))
+                .filter(|_| self.view.peek.is_some())
+        }
+
+        /// Every text drawn last frame, with where.
+        fn texts(&self) -> Vec<(String, Rect)> {
+            fn walk(shape: &egui::Shape, out: &mut Vec<(String, Rect)>) {
+                match shape {
+                    egui::Shape::Text(t) => {
+                        out.push((t.galley.text().to_string(), t.visual_bounding_rect()))
+                    }
+                    egui::Shape::Vec(v) => v.iter().for_each(|s| walk(s, out)),
+                    _ => {}
+                }
+            }
+            let mut out = Vec::new();
+            for c in &self.out.as_ref().unwrap().shapes {
+                walk(&c.shape, &mut out);
+            }
+            out
+        }
+
+        fn text(&self, needle: &str) -> Rect {
+            self.texts()
+                .into_iter()
+                .find(|(t, _)| t == needle)
+                .map(|(_, r)| r)
+                .unwrap_or_else(|| panic!("«{needle}» is drawn"))
+        }
+    }
+
+    #[test]
+    fn tapping_a_marker_opens_its_popover_and_not_the_panel() {
+        let mut s = Screen::new();
+        let at = s.marker(LIGHT);
+        s.tap(at);
+        assert_eq!(s.view.peek.as_deref(), Some(LIGHT));
+        assert_eq!(s.view.selected, None);
+        let pop = s.popover().expect("the popover is drawn");
+        assert!(
+            !pop.contains(at),
+            "the popover {pop:?} hides its marker {at:?}"
+        );
+        assert!(pop.contains(s.text("Detalles").center()));
+
+        // The same marker again closes it.
+        s.tap(at);
+        assert_eq!(s.view.peek, None);
+    }
+
+    #[test]
+    fn details_opens_the_side_panel() {
+        let mut s = Screen::new();
+        s.tap(s.marker(LIGHT));
+        let details = s.text("Detalles").center();
+        s.tap(details);
+        assert_eq!(s.view.peek, None);
+        assert_eq!(s.view.selected.as_deref(), Some(LIGHT));
+    }
+
+    #[test]
+    fn a_tap_away_from_the_markers_closes_the_popover() {
+        let mut s = Screen::new();
+        s.tap(s.marker(LIGHT));
+        let pop = s.popover().unwrap();
+        let size = Screen::size();
+        let away = (1..10)
+            .flat_map(|i| {
+                (2..9).map(move |j| pos2(size.x * i as f32 / 10.0, size.y * j as f32 / 10.0))
+            })
+            .find(|p| {
+                !pop.expand(8.0).contains(*p)
+                    && s.view.drawn.iter().all(|(_, at)| at.distance(*p) > 80.0)
+                    && p.x < size.x - 90.0
+            })
+            .unwrap();
+        s.tap(away);
+        assert_eq!(s.view.peek, None);
+        assert_eq!(s.view.selected, None);
+    }
+
+    #[test]
+    fn the_popover_stays_on_screen_for_every_marker() {
+        let screen = Rect::from_min_size(Pos2::ZERO, Screen::size());
+        let s = Screen::new();
+        let ids: Vec<String> = s.view.drawn.iter().map(|(id, _)| id.clone()).collect();
+        assert!(
+            ids.iter().any(|id| id == SENSOR),
+            "the card strip counts too"
+        );
+        for id in ids {
+            let mut s = Screen::new();
+            let at = s.marker(&id);
+            s.tap(at);
+            assert_eq!(s.view.peek.as_deref(), Some(id.as_str()));
+            let pop = s.popover().unwrap();
+            assert!(
+                screen.contains_rect(pop),
+                "{id}: popover {pop:?} off {screen:?}"
+            );
+            assert!(
+                !pop.contains(at),
+                "{id}: the popover {pop:?} hides its marker {at:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn the_popover_button_sends_what_the_panel_does() {
+        let mut s = Screen::new();
+        s.tap(s.marker(LIGHT));
+        let pop = s.popover().unwrap();
+        let details = s.text("Detalles");
+        // The main button is the text right above «Detalles».
+        let primary = s
+            .texts()
+            .into_iter()
+            .filter(|(_, r)| pop.contains(r.center()) && r.center().y < details.min.y)
+            .max_by(|a, b| a.1.center().y.total_cmp(&b.1.center().y))
+            .unwrap();
+        let effects = s.tap(primary.1.center());
+        assert!(
+            matches!(
+                effects.as_slice(),
+                [Effect::Send { device_id, intent: Intent::Primary { .. } }] if device_id == LIGHT
+            ),
+            "{effects:?} after tapping «{}»",
+            primary.0
+        );
+    }
+
+    #[test]
+    fn a_popover_never_covers_its_marker_anywhere_on_screen() {
+        let area = Rect::from_min_max(pos2(0.0, 50.0), pos2(780.0, 460.0));
+        let size = vec2(280.0, 260.0);
+        for x in (10..780).step_by(40) {
+            for y in (60..460).step_by(20) {
+                let at = pos2(x as f32, y as f32);
+                let (pivot, pos) = peek_place(at, size, area);
+                // As egui's `constrain_to`: moved back inside the area.
+                let mut r = pivot.anchor_size(pos, size);
+                r = r.translate(vec2(
+                    (area.left() - r.left()).max(0.0) - (r.right() - area.right()).max(0.0),
+                    (area.top() - r.top()).max(0.0) - (r.bottom() - area.bottom()).max(0.0),
+                ));
+                assert!(
+                    r.distance_to_pos(at) >= 20.0,
+                    "marker {at:?}: popover {r:?} ({pivot:?})"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_tap_between_the_cards_closes_the_popover() {
+        let size = Screen::size();
+        // The strip under the plan: the sensor's card, then empty space.
+        let mut s = Screen::new();
+        s.tap(s.marker(SENSOR));
+        assert_eq!(s.view.peek.as_deref(), Some(SENSOR));
+        s.tap(pos2(size.x - 40.0, s.marker(SENSOR).y));
+        assert_eq!(s.view.peek, None);
+
+        // A home without a plan: every device in a grid.
+        let mut s = Screen::with(|snap| {
+            snap.plan.levels.clear();
+            snap.plan.image = None;
+        });
+        assert_eq!(s.view.drawn.len(), 3, "every device is a card");
+        s.tap(s.marker(LIGHT));
+        assert_eq!(s.view.peek.as_deref(), Some(LIGHT));
+        let pop = s.popover().unwrap();
+        let away = [
+            pos2(size.x - 40.0, size.y - 40.0),
+            pos2(40.0, size.y - 40.0),
+        ]
+        .into_iter()
+        .find(|p| !pop.expand(8.0).contains(*p))
+        .unwrap();
+        s.tap(away);
+        assert_eq!(s.view.peek, None);
+    }
+
+    #[test]
+    fn the_screen_going_off_or_another_tab_closes_the_popover() {
+        let mut s = Screen::new();
+        s.tap(s.marker(LIGHT));
+        s.view.screen_off();
+        assert_eq!(s.view.peek, None);
+        s.tap(s.marker(LIGHT));
+        assert!(s.state.snapshot.scene.is_some());
+        s.scene_ok = true;
+        s.view.tab = Tab::Scene;
+        s.frame(Vec::new());
+        assert_eq!(s.view.peek, None);
     }
 }
