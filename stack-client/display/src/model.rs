@@ -167,9 +167,17 @@ impl HomeState {
         command: &Map<String, Value>,
         now: Instant,
     ) {
-        if !self.index.contains_key(device_id) {
+        let Some(&i) = self.index.get(device_id) else {
             return;
-        }
+        };
+        // What the device already has is not waited for: the hub passes on
+        // only what changes, so it would never be reported. It still takes
+        // the place of an earlier value on its way.
+        let data = &self.snapshot.devices[i].data;
+        let (has, new): (Vec<_>, Vec<_>) = command
+            .iter()
+            .map(|(k, v)| (k.clone(), v.clone()))
+            .partition(|(k, v)| data.get(k).is_some_and(|d| same_value(d, v)));
         let p = self
             .pending
             .entry(device_id.to_string())
@@ -179,20 +187,33 @@ impl HomeState {
                 request_id: String::new(),
                 in_flight: false,
             });
-        p.values
-            .extend(command.iter().map(|(k, v)| (k.clone(), v.clone())));
+        for (k, _) in has {
+            p.values.remove(&k);
+        }
+        p.values.extend(new);
+        if p.values.is_empty() {
+            self.pending.remove(device_id);
+            return;
+        }
         p.until = now + PENDING_FOR;
         p.request_id = request_id.to_string();
         p.in_flight = true;
     }
 
     /// The platform took `request_id`: the device's report should follow.
+    /// A colour is done here: sent as `{"hex"}`, the bulb reports it in its
+    /// own format, so no report could confirm it (and an echo of the old one
+    /// must not).
     pub fn sent(&mut self, device_id: &str, request_id: &str, now: Instant) {
         if let Some(p) = self.pending.get_mut(device_id)
             && p.request_id == request_id
         {
             p.in_flight = false;
             p.until = p.until.max(now + REPORT_WAIT);
+            p.values.retain(|_, v| !v.is_object());
+            if p.values.is_empty() {
+                self.pending.remove(device_id);
+            }
         }
     }
 
@@ -428,6 +449,70 @@ mod tests {
         assert!(s.is_pending(&light));
         s.apply(&data(&light, json!({"state": "ON"})));
         assert!(!s.is_pending(&light), "confirmed");
+        assert_eq!(s.status(s.device(&light).unwrap()), Status::On);
+    }
+
+    #[test]
+    fn a_colour_is_done_once_the_platform_takes_it() {
+        // Sent as a swatch's hex, reported in the bulb's own format: no report
+        // can confirm it, and an echo of the old colour must not either.
+        let mut s = state();
+        let light = id_of(&s, "light");
+        let now = Instant::now();
+        s.apply(&data(&light, json!({"state": "OFF"})));
+        s.set_pending(
+            &light,
+            "r1",
+            json!({"color": {"hex": "#FF0018"}, "state": "ON"})
+                .as_object()
+                .unwrap(),
+            now,
+        );
+        s.apply(&data(&light, json!({"color": {"x": 0.45, "y": 0.41}})));
+        assert_eq!(
+            s.value(s.device(&light).unwrap(), "color"),
+            Some(&json!({"hex": "#FF0018"})),
+            "still on its way"
+        );
+        s.sent(&light, "r1", now);
+        assert_eq!(
+            s.value(s.device(&light).unwrap(), "color"),
+            Some(&json!({"x": 0.45, "y": 0.41})),
+            "taken: the colour is done"
+        );
+        assert!(s.is_pending(&light), "the light was off: its ON is awaited");
+        s.apply(&data(&light, json!({"state": "ON"})));
+        assert!(!s.is_pending(&light));
+    }
+
+    #[test]
+    fn a_value_the_device_already_has_is_not_waited_for() {
+        let mut s = state();
+        let light = id_of(&s, "light");
+        let now = Instant::now();
+        s.apply(&data(&light, json!({"state": "ON"})));
+        s.set_pending(
+            &light,
+            "r1",
+            json!({"state": "ON"}).as_object().unwrap(),
+            now,
+        );
+        assert!(!s.is_pending(&light));
+        // It also replaces an earlier value still on its way.
+        s.set_pending(
+            &light,
+            "r2",
+            json!({"state": "OFF"}).as_object().unwrap(),
+            now,
+        );
+        assert!(s.is_pending(&light));
+        s.set_pending(
+            &light,
+            "r3",
+            json!({"state": "ON"}).as_object().unwrap(),
+            now,
+        );
+        assert!(!s.is_pending(&light));
         assert_eq!(s.status(s.device(&light).unwrap()), Status::On);
     }
 

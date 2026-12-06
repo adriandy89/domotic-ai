@@ -15,6 +15,7 @@
   "conn.offline": "Offline",
   "control.brightness": "Brightness",
   "control.child_lock": "Child lock",
+  "control.color": "Colour",
   "control.color_temp": "Colour temperature",
   "control.countdown": "Countdown",
   "control.current_heating_setpoint": "Set point",

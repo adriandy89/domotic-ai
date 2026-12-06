@@ -15,6 +15,7 @@
   "conn.offline": "Hors ligne",
   "control.brightness": "Luminosité",
   "control.child_lock": "Sécurité enfant",
+  "control.color": "Couleur",
   "control.color_temp": "Température de couleur",
   "control.countdown": "Minuterie",
   "control.current_heating_setpoint": "Consigne",

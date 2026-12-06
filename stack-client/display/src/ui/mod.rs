@@ -645,7 +645,7 @@ mod tests {
     use egui::{Pos2, Rect, ViewportId, pos2};
 
     /// A real light (zigbee2mqtt) with many controls: the panel scrolls.
-    const BUSY_LIGHT: &str = r#"{
+    const BUSY_LIGHT: &str = r##"{
         "id": "light-1", "uniqueId": "0xa81710b8d83f0000", "protocol": "zigbee",
         "name": "Bombilla LED (Luz del cuarto)", "kind": "light", "critical": false,
         "online": true, "pos2d": {"x": 83.4, "y": 18.3}, "place3d": null,
@@ -653,6 +653,7 @@ mod tests {
         "controls": [
           {"property": "power_on_behavior", "type": "enum", "values": ["off", "on", "toggle", "previous"]},
           {"property": "brightness", "type": "numeric", "min": 0, "max": 254},
+          {"property": "color", "type": "color", "presets": ["#FF0018", "#FFA52C", "#FFFF41", "#008018", "#0000F9", "#86007D", "#FFFFFF", "#FDF4DC", "#F4FDFF"]},
           {"property": "color_temp", "type": "numeric", "min": 142, "max": 500, "unit": "mired"},
           {"property": "effect", "type": "enum", "values": ["blink", "breathe", "okay", "channel_change", "finish_effect", "stop_effect", "colorloop", "stop_colorloop"]},
           {"property": "do_not_disturb", "type": "binary", "on": true, "off": false},
@@ -660,7 +661,7 @@ mod tests {
         ],
         "readings": [], "data": {"state": "OFF", "brightness": 40, "color_temp": 326},
         "updatedAt": null
-    }"#;
+    }"##;
 
     /// Draws the home with `device` selected on a 1024x600 screen (with a
     /// failed command's `error`, if any); returns the panel's fill, the
@@ -1330,6 +1331,98 @@ mod tests {
         s.tap(s.marker(WINDOW));
         let texts = popover_texts(&s);
         assert!(texts.contains(&"¡Alarma!".to_string()), "{texts:?}");
+    }
+
+    const SWATCHES: [&str; 9] = [
+        "#FF0018", "#FFA52C", "#FFFF41", "#008018", "#0000F9", "#86007D", "#FFFFFF", "#FDF4DC",
+        "#F4FDFF",
+    ];
+
+    /// The colour swatch drawn for `hex` last frame: its centre, radius and
+    /// the width of its edge.
+    fn swatch(s: &Screen, hex: &str) -> Option<(Pos2, f32, f32)> {
+        let fill = theme::hex(hex).unwrap();
+        s.out
+            .as_ref()
+            .unwrap()
+            .shapes
+            .iter()
+            .find_map(|c| match &c.shape {
+                egui::Shape::Circle(circle) if circle.fill == fill => {
+                    Some((circle.center, circle.radius, circle.stroke.width))
+                }
+                _ => None,
+            })
+    }
+
+    fn light_details(change: impl FnOnce(&mut Snapshot)) -> Screen {
+        let mut s = Screen::with(change);
+        s.view.selected = Some(LIGHT.into());
+        s.frame(Vec::new());
+        s.frame(Vec::new());
+        s
+    }
+
+    #[test]
+    fn a_colour_light_offers_its_swatches_in_the_details() {
+        let s = light_details(|_| {});
+        s.text("Color");
+        let panel_x = Screen::size().x - panel::WIDTH;
+        let mut rows = Vec::new();
+        for hex in SWATCHES {
+            let (at, r, _) = swatch(&s, hex).unwrap_or_else(|| panic!("{hex} is drawn"));
+            assert!(r * 2.0 >= 36.0, "{hex}: a finger's size, not {r}");
+            assert!(at.x - r >= panel_x, "{hex} inside the panel");
+            rows.push(at.y.round() as i32);
+        }
+        rows.dedup();
+        assert_eq!(rows.len(), 2, "six colours, then the whites: {rows:?}");
+    }
+
+    #[test]
+    fn tapping_a_swatch_sends_that_colour() {
+        let mut s = light_details(|_| {});
+        let (at, _, _) = swatch(&s, "#0000F9").unwrap();
+        let effects = s.tap(at);
+        assert!(
+            matches!(
+                effects.as_slice(),
+                [Effect::Send { device_id, intent: Intent::Set { property, value } }]
+                    if device_id == LIGHT && property == "color"
+                        && *value == serde_json::json!({"hex": "#0000F9"})
+            ),
+            "{effects:?}"
+        );
+    }
+
+    #[test]
+    fn a_read_only_display_shows_the_swatches_but_sends_nothing() {
+        let mut s = light_details(|snap| snap.display.allow_control = false);
+        let (at, _, _) = swatch(&s, "#FF0018").expect("still shown");
+        let effects = s.tap(at);
+        assert!(
+            !effects.iter().any(|e| matches!(e, Effect::Send { .. })),
+            "{effects:?}"
+        );
+    }
+
+    #[test]
+    fn the_swatch_on_its_way_is_ringed_and_no_other() {
+        let mut s = light_details(|_| {});
+        let (_, _, edge) = swatch(&s, "#FF0018").unwrap();
+        assert!(edge < 2.0, "nothing ringed before a tap: {edge}");
+        s.state.set_pending(
+            LIGHT,
+            "r1",
+            serde_json::json!({"color": {"hex": "#FF0018"}, "state": "ON"})
+                .as_object()
+                .unwrap(),
+            std::time::Instant::now(),
+        );
+        s.frame(Vec::new());
+        let (_, _, ringed) = swatch(&s, "#FF0018").unwrap();
+        let (_, _, other) = swatch(&s, "#FFA52C").unwrap();
+        assert!(ringed >= 3.0 && other < 2.0, "{ringed} / {other}");
     }
 
     #[test]

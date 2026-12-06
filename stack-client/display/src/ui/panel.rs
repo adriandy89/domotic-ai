@@ -2,7 +2,7 @@
 //! readings) and the confirmation, with PIN keypad, for critical actions.
 
 use super::icons;
-use super::theme::Theme;
+use super::theme::{self, Theme};
 use crate::command::Intent;
 use crate::contract::{Control, Device, Reading};
 use crate::i18n::I18n;
@@ -13,12 +13,73 @@ use serde_json::Value;
 use std::collections::HashMap;
 
 pub const WIDTH: f32 = 300.0;
+/// Colour swatches per row: the web's six colours, then its whites.
+const SWATCHES_PER_ROW: usize = 6;
+const SWATCH_GAP: f32 = 8.0;
+/// A swatch is never smaller than a fingertip.
+const SWATCH_MIN: f32 = 36.0;
 
 #[derive(Debug, PartialEq)]
 pub enum PanelAction {
     None,
     Close,
     Intent(Intent),
+}
+
+/// The hex of a colour on its way to `property` (tapped, not yet reported):
+/// the bulb reports its own format, so this is the only one shown as picked.
+fn sending_hex<'a>(state: &'a HomeState, d: &'a Device, property: &str) -> Option<&'a str> {
+    state.value(d, property)?.get("hex")?.as_str()
+}
+
+/// Round colour swatches, `SWATCHES_PER_ROW` to a row; the one `sending` is
+/// ringed. Returns the preset tapped.
+fn swatches<'a>(
+    ui: &mut Ui,
+    theme: &Theme,
+    presets: &'a [String],
+    sending: Option<&str>,
+    enabled: bool,
+) -> Option<&'a str> {
+    let gap_total = SWATCH_GAP * (SWATCHES_PER_ROW - 1) as f32;
+    let size =
+        ((ui.available_width() - gap_total) / SWATCHES_PER_ROW as f32).clamp(SWATCH_MIN, 44.0);
+    let mut tapped = None;
+    for row in presets.chunks(SWATCHES_PER_ROW) {
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = SWATCH_GAP;
+            for preset in row {
+                // A colour the platform got wrong is skipped, never guessed.
+                let Some(fill) = theme::hex(preset) else {
+                    continue;
+                };
+                let sense = if enabled {
+                    Sense::click()
+                } else {
+                    Sense::hover()
+                };
+                let (rect, resp) = ui.allocate_exact_size(Vec2::splat(size), sense);
+                let ringed = sending.is_some_and(|h| h.eq_ignore_ascii_case(preset));
+                let edge = if ringed {
+                    egui::Stroke::new(3.0, theme.text)
+                } else {
+                    // Thin, so that the whites show on a light theme.
+                    egui::Stroke::new(1.0, theme.muted)
+                };
+                let pressed = resp.is_pointer_button_down_on();
+                let r = size / 2.0 - if pressed { 3.0 } else { 1.0 };
+                let painter = ui.painter();
+                painter.circle(rect.center(), r, fill, edge);
+                if !enabled {
+                    painter.circle_filled(rect.center(), r, theme.surface.gamma_multiply(0.6));
+                }
+                if resp.clicked() {
+                    tapped = Some(preset.as_str());
+                }
+            }
+        });
+    }
+    tapped
 }
 
 /// What the popover of a tapped marker asks for.
@@ -328,6 +389,17 @@ pub fn show(
                         }
                     }
                 });
+            }
+            Control::Color { property, presets } => {
+                ui.label(RichText::new(i18n.label("control", property)).color(theme.muted));
+                if let Some(preset) =
+                    swatches(ui, theme, presets, sending_hex(state, d, property), enabled)
+                {
+                    action = PanelAction::Intent(Intent::Set {
+                        property: property.clone(),
+                        value: serde_json::json!({ "hex": preset }),
+                    });
+                }
             }
             Control::Unknown => {}
         }

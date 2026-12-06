@@ -133,6 +133,12 @@ device's own switch. A sent value shows until the device reports that same value
 most. A report of another value does not undo it at once (some bulbs echo their old state first);
 after the wait, what the device says stands.
 
+**A colour light** (zigbee) shows the web's swatches under its brightness: six colours, then three
+whites. A tap sends `{"color": {"hex": …}, "state": "ON"}`, so a light that was off turns on in
+that colour. The platform turns the hex into the bulb's own format (`x`/`y`…), and any report of
+the colour confirms it. Only the swatch on its way is ringed; the bulb's current colour is not
+guessed. Home Assistant lights have no colour yet: their adapter does not read it.
+
 ## Run by hand (development)
 
 ```bash

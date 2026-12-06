@@ -61,6 +61,8 @@ fn numeric(value: &Value, min: f64, max: f64, step: Option<f64>) -> Option<Value
 /// The command for `intent`, or `None` when the device does not offer it
 /// (fail closed: nothing is guessed).
 pub fn build(device: &Device, intent: &Intent) -> Option<CommandRequest> {
+    // A second value sent with the first: the light's "on" with a colour.
+    let mut also = None;
     let (property, value) = match intent {
         Intent::Primary { on } => {
             let p = device.primary.as_ref()?;
@@ -83,6 +85,18 @@ pub fn build(device: &Device, intent: &Intent) -> Option<CommandRequest> {
                 Control::Enum { values, .. } => {
                     values.iter().find(|v| same_value(v, value))?.clone()
                 }
+                Control::Color { presets, .. } => {
+                    let preset = swatch(value, presets)?;
+                    // On a wall display, a colour tapped on a light that is
+                    // off means "this colour, now". Never on a critical
+                    // device: its confirmation would not say it.
+                    also = device
+                        .primary
+                        .as_ref()
+                        .filter(|_| !device.critical)
+                        .map(|p| (p.property.clone(), p.on.clone()));
+                    serde_json::json!({ "hex": preset })
+                }
                 Control::Unknown => return None,
             };
             (property.clone(), value)
@@ -90,11 +104,25 @@ pub fn build(device: &Device, intent: &Intent) -> Option<CommandRequest> {
     };
     let mut command = Map::new();
     command.insert(property, value);
+    if let Some((property, value)) = also {
+        command.entry(property).or_insert(value);
+    }
     Some(CommandRequest {
         request_id: uuid::Uuid::new_v4().to_string(),
         device_id: device.id.clone(),
         command,
     })
+}
+
+/// The swatch a colour value names: only `{"hex": …}` (any case) with one
+/// of the control's presets, nothing else.
+fn swatch<'a>(value: &Value, presets: &'a [String]) -> Option<&'a str> {
+    let object = value.as_object().filter(|o| o.len() == 1)?;
+    let hex = object.get("hex")?.as_str()?;
+    presets
+        .iter()
+        .find(|p| p.eq_ignore_ascii_case(hex))
+        .map(String::as_str)
 }
 
 /// Compares a typed PIN without stopping at the first wrong digit.
@@ -221,6 +249,81 @@ mod tests {
                 }
             ),
             None
+        );
+    }
+
+    #[test]
+    fn a_colour_is_one_of_the_swatches_and_turns_the_light_on() {
+        let s = snapshot();
+        let light = device(&s, "light");
+        let set = |v: Value| {
+            build(
+                &light,
+                &Intent::Set {
+                    property: "color".into(),
+                    value: v,
+                },
+            )
+            .map(|c| c.command)
+        };
+        assert_eq!(
+            set(json!({"hex": "#FF0018"})),
+            json!({"color": {"hex": "#FF0018"}, "state": "ON"})
+                .as_object()
+                .cloned()
+        );
+        // Any case; sent as the swatch reads.
+        assert_eq!(
+            set(json!({"hex": "#ff0018"})).unwrap()["color"],
+            json!({"hex": "#FF0018"})
+        );
+        for bad in [
+            json!({"hex": "#123456"}),
+            json!({"hex": "#FF0018", "x": 0.3}),
+            json!({"hex": 7}),
+            json!({"x": 0.3, "y": 0.3}),
+            json!("#FF0018"),
+            json!("red"),
+        ] {
+            assert_eq!(set(bad.clone()), None, "{bad}");
+        }
+    }
+
+    #[test]
+    fn a_colour_light_without_a_switch_only_changes_its_colour() {
+        let s = snapshot();
+        let mut light = device(&s, "light");
+        light.primary = None;
+        let req = build(
+            &light,
+            &Intent::Set {
+                property: "color".into(),
+                value: json!({"hex": "#0000F9"}),
+            },
+        )
+        .unwrap();
+        assert_eq!(
+            req.command,
+            *json!({"color": {"hex": "#0000F9"}}).as_object().unwrap()
+        );
+    }
+
+    #[test]
+    fn a_critical_device_with_a_colour_sends_only_what_it_confirms() {
+        let s = snapshot();
+        let mut light = device(&s, "light");
+        light.critical = true;
+        let req = build(
+            &light,
+            &Intent::Set {
+                property: "color".into(),
+                value: json!({"hex": "#FF0018"}),
+            },
+        )
+        .unwrap();
+        assert_eq!(
+            req.command,
+            *json!({"color": {"hex": "#FF0018"}}).as_object().unwrap()
         );
     }
 

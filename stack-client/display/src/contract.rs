@@ -285,6 +285,12 @@ pub enum Control {
         property: String,
         values: Vec<Scalar>,
     },
+    /// A light's colour, picked among `presets` (`#rrggbb`); sent as
+    /// `{"hex": …}`, which the platform turns into the bulb's own format.
+    Color {
+        property: String,
+        presets: Vec<String>,
+    },
     #[serde(other)]
     Unknown,
 }
@@ -294,7 +300,8 @@ impl Control {
         match self {
             Self::Binary { property, .. }
             | Self::Numeric { property, .. }
-            | Self::Enum { property, .. } => Some(property),
+            | Self::Enum { property, .. }
+            | Self::Color { property, .. } => Some(property),
             Self::Unknown => None,
         }
     }
@@ -412,6 +419,19 @@ mod tests {
     }
 
     #[test]
+    fn a_light_may_carry_its_colour_swatches() {
+        let s: Snapshot = serde_json::from_str(&fixture("snapshot.v1.json")).unwrap();
+        let light = s.devices.iter().find(|d| d.kind == "light").unwrap();
+        let Control::Color { property, presets } = &light.controls[1] else {
+            panic!("no colour: {:?}", light.controls);
+        };
+        assert_eq!(property, "color");
+        assert_eq!(presets.len(), 9);
+        assert_eq!(presets[0], "#FF0018");
+        assert_eq!(light.controls[1].property(), Some("color"));
+    }
+
+    #[test]
     fn a_device_may_carry_its_picture() {
         let s: Snapshot = serde_json::from_str(&fixture("snapshot.v1.json")).unwrap();
         let images: Vec<Option<&str>> = s.devices.iter().map(|d| d.image.as_deref()).collect();
@@ -461,7 +481,7 @@ mod tests {
         );
         assert_eq!(StreamEvent::parse("not json"), None);
         let c: Control =
-            serde_json::from_str(r#"{"type":"color","property":"color","space":"xy"}"#).unwrap();
+            serde_json::from_str(r#"{"type":"text","property":"name","max":32}"#).unwrap();
         assert!(matches!(c, Control::Unknown));
         assert_eq!(c.property(), None);
     }

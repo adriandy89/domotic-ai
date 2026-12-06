@@ -15,6 +15,7 @@
   "conn.offline": "Sin conexión",
   "control.brightness": "Brillo",
   "control.child_lock": "Bloqueo infantil",
+  "control.color": "Color",
   "control.color_temp": "Temperatura de color",
   "control.countdown": "Temporizador",
   "control.current_heating_setpoint": "Consigna",

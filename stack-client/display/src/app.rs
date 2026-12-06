@@ -1442,6 +1442,66 @@ mod tests {
     }
 
     #[test]
+    fn a_colour_on_a_lit_light_is_done_once_the_hub_takes_it() {
+        // The hub passes on only the keys that change: the "ON" sent with a
+        // colour to a light already on would never be reported.
+        let ctx = egui::Context::default();
+        let mut rt = runtime(Connection::Auto);
+        let snap = fixture();
+        let light = snap.devices[0].clone();
+        rt.adopt(snap, &ctx);
+        rt.on_hub(HubEvent::Healthy(true), 0.0);
+        rt.on_hub(
+            HubEvent::State(hub_state(
+                &light,
+                serde_json::json!({"state": "ON", "color": {"x": 0.45, "y": 0.41}}),
+                "2026-12-05T12:00:00.000Z",
+            )),
+            0.0,
+        );
+        let req = crate::command::build(
+            &light,
+            &crate::command::Intent::Set {
+                property: "color".into(),
+                value: serde_json::json!({"hex": "#FF0018"}),
+            },
+        )
+        .unwrap();
+        rt.state.as_mut().unwrap().set_pending(
+            &light.id,
+            &req.request_id,
+            &req.command,
+            Instant::now(),
+        );
+        assert!(rt.state.as_ref().unwrap().is_pending(&light.id));
+        rt.on_hub(
+            HubEvent::State(hub_state(
+                &light,
+                serde_json::json!({"state": "ON", "color": {"x": 0.69, "y": 0.29}}),
+                "2026-12-05T12:00:01.000Z",
+            )),
+            0.0,
+        );
+        rt.on_hub(
+            HubEvent::Done {
+                device_id: light.id.clone(),
+                request_id: req.request_id.clone(),
+                result: Ok(CommandResponse {
+                    request_id: req.request_id.clone(),
+                    ok: true,
+                    code: None,
+                    error: None,
+                }),
+            },
+            0.0,
+        );
+        assert!(
+            !rt.state.as_ref().unwrap().is_pending(&light.id),
+            "nothing left to wait for"
+        );
+    }
+
+    #[test]
     fn critical_commands_go_through_the_platform_even_on_the_hub() {
         let ctx = egui::Context::default();
         let mut rt = runtime(Connection::Auto);
