@@ -217,6 +217,10 @@ pub struct Device {
     /// Its model's picture (https), for the marker; else its icon.
     #[serde(default)]
     pub image: Option<String>,
+    /// The room it stands in on the layout; none outside every room, not
+    /// placed, or from an older platform.
+    #[serde(default)]
+    pub room: Option<Room>,
     pub kind: String,
     pub critical: bool,
     pub online: bool,
@@ -230,6 +234,14 @@ pub struct Device {
     #[serde(default)]
     pub data: Map<String, Value>,
     pub updated_at: Option<String>,
+}
+
+/// A room, for the device cards: `order` sorts the rooms (level, name).
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
+pub struct Room {
+    pub id: String,
+    pub name: String,
+    pub order: u32,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, Serialize)]

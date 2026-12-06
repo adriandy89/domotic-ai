@@ -64,6 +64,24 @@ The popover goes above the marker, else below its name, else beside it, always o
 elsewhere, the same marker, another tab or the screen going off closes it. Critical actions still
 ask for confirmation (and the PIN).
 
+**The devices tab** shows every device as a card, by room. The rooms come from the web's
+layout, and the devices outside every room come last, under "No room". A row of chips above
+filters them: On, Alerts, Offline, and by kind (Lights, Plugs, Blinds, Climate, Media, Security,
+Sensors). Each chip shows its count, and only the chips that match some device appear.
+
+A card shows:
+- the device's picture or icon, its name and its state;
+- its control: a switch, an action button for locks and blinds, or a sensor's value;
+- «Details», which opens the side panel.
+
+Behaviour:
+- Tapping the card itself opens the panel too. Only the switch or the action button send
+  anything, and critical actions still ask first.
+- Three cards fit across the screen, two when the panel is open.
+- A home without a plan opens on this tab.
+- When the screen turns off, the filter goes back to «All» and the panel closes.
+- Platforms older than the rooms send none: one grid without headings.
+
 **Device pictures.** A zigbee device's marker shows its model's picture from zigbee2mqtt.io: the
 platform sends the URL in the snapshot's `image`, and older platforms send none. Without a picture
 (wifi, Home Assistant, unknown model, failed download) the marker shows its icon.

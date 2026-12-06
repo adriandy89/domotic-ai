@@ -450,6 +450,11 @@
       "protocol": "zigbee",
       "name": "Luz salón",
       "image": "https://www.zigbee2mqtt.io/images/devices/LED1545G12.png",
+      "room": {
+        "id": "r1",
+        "name": "Salón",
+        "order": 1
+      },
       "kind": "light",
       "critical": false,
       "online": true,
@@ -487,6 +492,11 @@
       "protocol": "zigbee",
       "name": "Puerta entrada",
       "image": null,
+      "room": {
+        "id": "r1",
+        "name": "Salón",
+        "order": 1
+      },
       "kind": "lock",
       "critical": true,
       "online": true,
@@ -522,6 +532,7 @@
       "uniqueId": "Temp cocina",
       "protocol": "zigbee",
       "name": "Temperatura cocina",
+      "room": null,
       "kind": "sensor",
       "critical": false,
       "online": true,

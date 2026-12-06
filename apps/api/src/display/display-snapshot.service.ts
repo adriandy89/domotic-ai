@@ -14,11 +14,13 @@ import {
   deviceView,
   viewDataKeys,
   type DisplayDevice,
+  type DisplayRoom,
   type DisplaySnapshot,
 } from '@app/models';
 import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import * as crypto from 'crypto';
+import { displayRooms } from './display-rooms';
 import type { DisplayPrincipal } from './display-token.service';
 
 /** Enough for any real home (the layout caps placements at 300). */
@@ -145,6 +147,9 @@ export class DisplaySnapshotService {
     const placements = new Map(
       (drawn?.devices ?? []).map((p) => [p.deviceId, p]),
     );
+    const rooms = drawn
+      ? displayRooms(drawn)
+      : new Map<string, DisplayRoom | null>();
     const image = absoluteImageUrl(
       home.image,
       this.config.get<string>('PUBLIC_APP_URL'),
@@ -213,6 +218,7 @@ export class DisplaySnapshotService {
           protocol: d.protocol,
           name: d.name,
           image: deviceImageUrl(d.protocol, d.attributes),
+          room: rooms.get(d.id) ?? null,
           kind: view.kind,
           critical: view.critical,
           online: d.online !== false,

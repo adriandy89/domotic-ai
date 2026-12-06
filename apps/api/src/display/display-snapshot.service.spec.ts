@@ -206,6 +206,7 @@ describe('DisplaySnapshotService', () => {
       kind: 'light',
       pos2d: { x: 40, y: 55 },
       place3d: { levelId: 'l0', position: [2, 2.5, 1.5] },
+      room: { id: 'r1', name: 'Salón', order: 0 },
       primary: { property: 'state', on: 'ON', off: 'OFF' },
       // Only what its view shows: no radio noise.
       data: { state: 'ON' },
@@ -234,6 +235,7 @@ describe('DisplaySnapshotService', () => {
     });
     expect(snapshot.scene).toBeNull();
     expect(snapshot.devices[0].place3d).toBeNull();
+    expect(snapshot.devices[0].room).toBeNull();
   });
 
   it('ignores a layout of another organization or one that does not validate', async () => {
