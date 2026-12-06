@@ -5,11 +5,12 @@
 
 use crate::contract::{Scene, SceneBox};
 use crate::i18n::I18n;
+use crate::lens::{self, Lens};
 use crate::model::HomeState;
 use crate::ui::plan::{Drawn, Names, Photos, PlanAction, draw_marker};
 use crate::ui::{icons, theme::Theme};
 use anyhow::{Result, anyhow};
-use egui::{Align2, FontId, Pos2, Rect, Sense, Ui, Vec2, pos2, vec2};
+use egui::{Align2, FontId, Pos2, Rect, RichText, Sense, Stroke, Ui, Vec2, pos2, vec2};
 use glam::camera::rh::{proj::opengl, view::look_at_mat4};
 use glam::{Mat4, Vec3, Vec4};
 use glow::HasContext;
@@ -30,6 +31,12 @@ pub struct SceneView {
     pub level: usize,
     /// Where the 3D view is on screen (points), set by the overlay.
     pub viewport: Option<Rect>,
+    /// What the rooms' floors are tinted by (kept across restarts).
+    pub lens: Lens,
+    /// The lens menu is open.
+    pub lens_menu: bool,
+    /// Where the lens button was drawn last.
+    pub lens_at: Option<Pos2>,
 }
 
 impl Default for SceneView {
@@ -40,6 +47,9 @@ impl Default for SceneView {
             pan: Vec2::ZERO,
             level: usize::MAX,
             viewport: None,
+            lens: Lens::Off,
+            lens_menu: false,
+            lens_at: None,
         }
     }
 }
@@ -170,19 +180,25 @@ fn box_color(b: &SceneBox, theme: &Theme) -> [f32; 3] {
     }))
 }
 
-/// The mesh of the levels up to `view.level`, walls facing the camera cut.
-pub fn build_mesh(scene: &Scene, view: &SceneView, theme: &Theme) -> Vec<Vertex> {
+/// Rooms' floors tinted by a lens, by room id.
+pub type Tints = std::collections::BTreeMap<String, egui::Color32>;
+
+/// How much of a lens's colour a tinted floor takes.
+const TINT: f32 = 0.6;
+
+/// The mesh of the levels up to `view.level`, walls facing the camera cut,
+/// the floors of the `tinted` rooms in their lens's colour.
+pub fn build_mesh(scene: &Scene, view: &SceneView, theme: &Theme, tinted: &Tints) -> Vec<Vertex> {
     let eye = view.eye_dir();
     let mut out = Vec::new();
     let top = view.level.min(scene.levels.len().saturating_sub(1));
     for level in scene.levels.iter().take(top + 1) {
         for f in &level.floors {
-            push_floor(
-                &mut out,
-                &f.polygon,
-                level.elevation + 0.01,
-                rgb(theme.floor(&f.floor)),
-            );
+            let floor = theme.floor(&f.floor);
+            let color = tinted
+                .get(&f.room_id)
+                .map_or(floor, |&t| crate::ui::theme::lerp(floor, t, TINT));
+            push_floor(&mut out, &f.polygon, level.elevation + 0.01, rgb(color));
         }
         for b in &level.boxes {
             let mut center = Vec3::from(b.p);
@@ -233,7 +249,7 @@ pub struct Renderer {
     vbo: glow::Buffer,
     u_view_proj: glow::UniformLocation,
     count: i32,
-    built_for: Option<(String, u8, usize)>,
+    built_for: Option<(String, u8, usize, Tints)>,
 }
 
 unsafe fn shader(gl: &glow::Context, kind: u32, src: &str) -> Result<glow::Shader> {
@@ -298,9 +314,16 @@ impl Renderer {
         let (Some(scene), Some(vp)) = (state.snapshot.scene.as_ref(), view.viewport) else {
             return;
         };
-        let key = (state.snapshot.revision.clone(), view.azimuth, view.level);
+        // Rebuilt when a room's tint changes too: rarely, and the mesh is small.
+        let tinted = lens::view(view.lens, state, theme).rooms;
+        let key = (
+            state.snapshot.revision.clone(),
+            view.azimuth,
+            view.level,
+            tinted,
+        );
         if self.built_for.as_ref() != Some(&key) {
-            let mesh = build_mesh(scene, view, theme);
+            let mesh = build_mesh(scene, view, theme, &key.3);
             let bytes: Vec<u8> = mesh
                 .iter()
                 .flatten()
@@ -361,6 +384,115 @@ fn button(
         .circle_filled(center, 23.0, fill.gamma_multiply(0.92));
     draw(ui.painter(), center);
     resp.clicked()
+}
+
+/// The lens button, its menu, and with a lens on, a legend at `legend_at`
+/// saying what its colour means now.
+#[allow(clippy::too_many_arguments)]
+fn lens_controls(
+    ui: &mut Ui,
+    view: &mut SceneView,
+    state: &HomeState,
+    theme: &Theme,
+    i18n: &I18n,
+    at: Pos2,
+    legend_at: Pos2,
+    area: Rect,
+) {
+    view.lens_at = Some(at);
+    let on = (view.lens != Lens::Off).then(|| lens::color(view.lens, theme));
+    let c = theme.text;
+    if button(ui, at, theme, "lens", |p, at| {
+        icons::lens(p, at, 10.0, c, on)
+    }) {
+        view.lens_menu = !view.lens_menu;
+    }
+    if view.lens_menu {
+        let mut picked = None;
+        let menu = egui::Area::new(egui::Id::unique("display-lens-menu"))
+            .order(egui::Order::Foreground)
+            .pivot(Align2::RIGHT_CENTER)
+            .fixed_pos(at - vec2(32.0, 0.0))
+            .constrain_to(area)
+            .show(ui.ctx(), |ui| {
+                egui::Frame::new()
+                    .fill(theme.surface)
+                    .stroke(Stroke::new(1.0, theme.muted.gamma_multiply(0.4)))
+                    .corner_radius(12.0)
+                    .inner_margin(8.0)
+                    .show(ui, |ui| {
+                        ui.label(RichText::new(i18n.t("lens.title")).color(theme.muted));
+                        for l in Lens::ALL {
+                            let (rect, resp) =
+                                ui.allocate_exact_size(vec2(210.0, 44.0), Sense::click());
+                            let p = ui.painter();
+                            if l == view.lens {
+                                p.rect_filled(rect, 8.0, theme.raised);
+                            }
+                            let swatch = rect.left_center() + vec2(18.0, 0.0);
+                            if l == Lens::Off {
+                                p.circle_stroke(swatch, 7.0, Stroke::new(1.5, theme.muted));
+                            } else {
+                                p.circle_filled(swatch, 7.0, lens::color(l, theme));
+                            }
+                            p.text(
+                                swatch + vec2(18.0, 0.0),
+                                Align2::LEFT_CENTER,
+                                i18n.t(l.label()),
+                                FontId::proportional(16.0),
+                                theme.text,
+                            );
+                            if resp.clicked() {
+                                picked = Some(l);
+                            }
+                        }
+                    });
+            })
+            .response;
+        // A tap anywhere else closes it.
+        let away = ui.input(|i| {
+            i.pointer.any_released()
+                && i.pointer
+                    .interact_pos()
+                    .is_some_and(|p| !menu.rect.contains(p) && p.distance(at) > 23.0)
+        });
+        if let Some(l) = picked {
+            view.lens = l;
+            view.lens_menu = false;
+        } else if away {
+            view.lens_menu = false;
+        }
+    }
+    if view.lens == Lens::Off {
+        return;
+    }
+    let v = lens::view(view.lens, state, theme);
+    // Calm only when nothing goes on anywhere, in a room or not.
+    let going_on = !v.rooms.is_empty() || v.elsewhere > 0;
+    let says = match (view.lens, going_on, v.sources > 0) {
+        (Lens::Presence, true, _) => "lens.occupied",
+        (Lens::Security, true, _) => "lens.alert",
+        (Lens::Presence, false, true) => "lens.calm.presence",
+        (Lens::Security, false, true) => "lens.calm.security",
+        _ => "lens.no_data",
+    };
+    let line = format!("{} · {}", i18n.t(view.lens.label()), i18n.t(says));
+    let galley = ui
+        .painter()
+        .layout_no_wrap(line, FontId::proportional(14.0), theme.text);
+    let swatch = !v.rooms.is_empty();
+    let left = if swatch { 30.0 } else { 12.0 };
+    let rect = Rect::from_min_size(legend_at, galley.size() + vec2(left + 12.0, 14.0));
+    let p = ui.painter();
+    p.rect_filled(rect, 10.0, theme.surface.gamma_multiply(0.92));
+    if swatch {
+        p.circle_filled(
+            rect.left_center() + vec2(15.0, 0.0),
+            6.0,
+            lens::color(view.lens, theme),
+        );
+    }
+    p.galley(rect.left_top() + vec2(left, 7.0), galley, theme.text);
 }
 
 fn rotate_icon(p: &egui::Painter, c: Pos2, r: f32, color: egui::Color32, clockwise: bool) {
@@ -509,6 +641,17 @@ pub fn overlay(
         }
     }
     names.button(ui, base - vec2(0.0, 224.0), theme);
+    let legend_top = if scene.levels.len() > 1 { 58.0 } else { 10.0 };
+    lens_controls(
+        ui,
+        view,
+        state,
+        theme,
+        i18n,
+        base - vec2(0.0, 280.0),
+        pos2(area.left() + 10.0, area.top() + legend_top),
+        area,
+    );
     if scene.levels.len() > 1 {
         let mut x = area.left() + 10.0;
         for (i, l) in scene.levels.iter().enumerate() {
@@ -561,7 +704,7 @@ mod tests {
         let mesh = (0..4)
             .map(|a| {
                 view.azimuth = a;
-                build_mesh(&s, &view, &theme)
+                build_mesh(&s, &view, &theme, &Tints::new())
             })
             .max_by_key(Vec::len)
             .unwrap();
@@ -576,12 +719,45 @@ mod tests {
     }
 
     #[test]
+    fn a_lens_tints_only_its_rooms_floor() {
+        let s = scene();
+        let theme = Theme::default();
+        let view = SceneView::default();
+        let plain = build_mesh(&s, &view, &theme, &Tints::new());
+        let room = &s.levels[0].floors[0];
+        let tint = egui::Color32::from_rgb(0x0e, 0xa5, 0xe9);
+        let tinted = build_mesh(
+            &s,
+            &view,
+            &theme,
+            &Tints::from([(room.room_id.clone(), tint)]),
+        );
+        assert_eq!(plain.len(), tinted.len(), "the same shapes");
+        let changed: Vec<_> = plain
+            .iter()
+            .zip(&tinted)
+            .filter(|(a, b)| a != b)
+            .map(|(_, b)| *b)
+            .collect();
+        assert_eq!(
+            changed.len(),
+            (room.polygon.len() - 2) * 3,
+            "its floor only"
+        );
+        let want = rgb(crate::ui::theme::lerp(theme.floor(&room.floor), tint, TINT));
+        assert!(changed.iter().all(|v| v[6..9] == want));
+        // A room that is not in the scene changes nothing.
+        let ghost = build_mesh(&s, &view, &theme, &Tints::from([("ghost".into(), tint)]));
+        assert_eq!(plain, ghost);
+    }
+
+    #[test]
     fn walls_facing_the_camera_are_cut_low() {
         let s = scene();
         let theme = Theme::default();
         let view = SceneView::default();
         let eye = view.eye_dir();
-        let mesh = build_mesh(&s, &view, &theme);
+        let mesh = build_mesh(&s, &view, &theme, &Tints::new());
         let cut_wall = s.levels[0]
             .boxes
             .iter()

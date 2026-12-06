@@ -557,6 +557,39 @@
         "humidity": 48
       },
       "updatedAt": "2026-12-05T09:59:30.000Z"
+    },
+    {
+      "id": "6f1d3c2a-0b7e-4c1a-9d55-2b8f0e6a1c04",
+      "uniqueId": "Ventana cocina",
+      "protocol": "zigbee",
+      "name": "Ventana cocina",
+      "image": null,
+      "room": null,
+      "kind": "contact",
+      "critical": false,
+      "online": true,
+      "pos2d": null,
+      "place3d": null,
+      "primary": null,
+      "controls": [],
+      "readings": [
+        {
+          "property": "contact",
+          "type": "binary",
+          "on": false,
+          "off": true
+        },
+        {
+          "property": "battery",
+          "type": "numeric",
+          "unit": "%"
+        }
+      ],
+      "data": {
+        "contact": false,
+        "battery": 87
+      },
+      "updatedAt": "2026-12-05T09:59:30.000Z"
     }
   ]
 }

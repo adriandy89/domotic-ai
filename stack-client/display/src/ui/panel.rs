@@ -4,10 +4,11 @@
 use super::icons;
 use super::theme::Theme;
 use crate::command::Intent;
-use crate::contract::{Control, Device};
+use crate::contract::{Control, Device, Reading};
 use crate::i18n::I18n;
 use crate::model::{HomeState, Status, same_value};
-use egui::{Align2, Color32, RichText, Sense, Ui, vec2};
+use crate::sense::{self, Tone};
+use egui::{Align2, Color32, RichText, Sense, Ui, Vec2, vec2};
 use serde_json::Value;
 use std::collections::HashMap;
 
@@ -69,6 +70,66 @@ pub fn status_text(i18n: &I18n, d: &Device, status: Status) -> Option<String> {
     Some(i18n.t(key).to_string())
 }
 
+/// What a device's state says in words, and its tone: "Encendido",
+/// "Abierto", "Detectado", "¡Fuga!", "Sin conexión"… As the web's pill.
+pub fn state_word(i18n: &I18n, state: &HomeState, d: &Device) -> Option<(String, Tone)> {
+    let status = state.status(d);
+    match status {
+        // The danger's own word ("¡Fuga!") rather than "Alerta".
+        Status::Alert => {
+            let word = state
+                .sense(d)
+                .filter(|s| s.tone == Tone::Danger)
+                .map_or("state.alert", |s| s.word);
+            Some((i18n.t(word).to_string(), Tone::Danger))
+        }
+        Status::Neutral => state.sense(d).map(|s| (i18n.t(s.word).to_string(), s.tone)),
+        _ => status_text(i18n, d, status).map(|t| (t, state.tone(d))),
+    }
+}
+
+/// The colour of a state's words: grey when calm or offline (as its ring),
+/// else its tone's.
+pub fn word_color(theme: &Theme, tone: Tone) -> Color32 {
+    match tone {
+        Tone::Calm | Tone::Offline => theme.muted,
+        t => theme.tone(t),
+    }
+}
+
+/// A state in a tinted pill ("Cerrado", "Detectado"), as on the web, and
+/// "Enviando…" beside it while a command is on its way. Painted, so the
+/// pill is as tall as its text and not a touch target.
+pub fn state_line(ui: &mut Ui, theme: &Theme, word: Option<(&str, Color32)>, note: Option<&str>) {
+    const PAD: Vec2 = vec2(10.0, 4.0);
+    let font = egui::FontId::proportional(15.0);
+    let p = ui.painter();
+    let pill = word.map(|(w, c)| (p.layout_no_wrap(w.to_string(), font.clone(), c), c));
+    let note = note.map(|n| p.layout_no_wrap(n.to_string(), font.clone(), theme.muted));
+    let pill_w = pill.as_ref().map_or(0.0, |(g, _)| g.size().x + 2.0 * PAD.x);
+    let gap = if pill.is_some() && note.is_some() {
+        10.0
+    } else {
+        0.0
+    };
+    let note_w = note.as_ref().map_or(0.0, |g| g.size().x);
+    let h = ui.text_style_height(&egui::TextStyle::Body).max(15.0) + 2.0 * PAD.y;
+    let (rect, _) = ui.allocate_exact_size(vec2(pill_w + gap + note_w, h), Sense::hover());
+    let p = ui.painter();
+    if let Some((g, c)) = pill {
+        let r = egui::Rect::from_min_size(rect.min, vec2(pill_w, h));
+        p.rect_filled(r, h / 2.0, c.gamma_multiply(0.16));
+        p.galley(r.center() - g.size() / 2.0, g, c);
+    }
+    if let Some(g) = note {
+        let at = egui::pos2(
+            rect.left() + pill_w + gap,
+            rect.center().y - g.size().y / 2.0,
+        );
+        p.galley(at, g, theme.muted);
+    }
+}
+
 /// The label of the action that turns the primary state to `on`.
 /// A value about to be sent, in words when it is a known command.
 pub fn value_text(i18n: &I18n, v: &Value) -> String {
@@ -79,7 +140,7 @@ pub fn value_text(i18n: &I18n, v: &Value) -> String {
         Some("OFF") => "action.off",
         Some("OPEN") => "action.open",
         Some("CLOSE") => "action.close",
-        _ => return show_value(v),
+        _ => return show_value(i18n, v),
     };
     i18n.t(key).to_string()
 }
@@ -96,17 +157,36 @@ pub fn action_text(i18n: &I18n, d: &Device, on: bool) -> String {
     i18n.t(key).to_string()
 }
 
-pub fn show_value(v: &Value) -> String {
+/// A value in words: "Sí"/"No", "Bajo", 21.5. Never a symbol the
+/// display's font lacks (it has no "✔").
+pub fn show_value(i18n: &I18n, v: &Value) -> String {
     match v {
         Value::Number(n) => match n.as_f64() {
             Some(f) if f.fract() == 0.0 => format!("{f:.0}"),
             Some(f) => format!("{f:.1}"),
             None => n.to_string(),
         },
-        Value::String(s) => s.clone(),
-        Value::Bool(b) => if *b { "✔" } else { "—" }.to_string(),
+        Value::String(s) => i18n.value(s),
+        Value::Bool(b) => i18n
+            .t(if *b { "value.yes" } else { "value.no" })
+            .to_string(),
         Value::Null => "—".into(),
         other => other.to_string(),
+    }
+}
+
+/// A reading's value as shown in the panel: an on/off one in its words
+/// ("Cerrado", "Detectado", "Sí"), else the value with its unit.
+pub fn reading_text(i18n: &I18n, r: &Reading, v: Option<&Value>) -> String {
+    let Some(v) = v else {
+        return "—".into();
+    };
+    if let Some(word) = sense::word(r, v) {
+        return i18n.t(word).to_string();
+    }
+    match r.unit.as_deref() {
+        Some(u) if !u.is_empty() => format!("{} {u}", show_value(i18n, v)),
+        _ => show_value(i18n, v),
     }
 }
 
@@ -130,17 +210,21 @@ pub fn show(
             &d.kind,
             rect.center(),
             14.0,
-            theme.status(status),
-            flavor(d) == Flavor::Lock && status == Status::Off,
+            word_color(theme, state.tone(d)),
+            (flavor(d) == Flavor::Lock && status == Status::Off) || state.tone(d) == Tone::Warning,
         );
         ui.vertical(|ui| {
             ui.label(RichText::new(&d.name).size(18.0).strong());
-            let mut line = status_text(i18n, d, status).unwrap_or_default();
-            if state.is_pending(&d.id) {
-                line = format!("{line}  ·  {}", i18n.t("panel.sending"));
-            }
-            if !line.is_empty() {
-                ui.label(RichText::new(line).color(theme.status(status)));
+            let word = state_word(i18n, state, d);
+            let pending = state.is_pending(&d.id);
+            if word.is_some() || pending {
+                state_line(
+                    ui,
+                    theme,
+                    word.as_ref()
+                        .map(|(w, tone)| (w.as_str(), word_color(theme, *tone))),
+                    pending.then(|| i18n.t("panel.sending")),
+                );
             }
         });
         ui.with_layout(egui::Layout::right_to_left(egui::Align::TOP), |ui| {
@@ -235,7 +319,7 @@ pub fn show(
                 ui.horizontal_wrapped(|ui| {
                     for v in values {
                         let selected = current.is_some_and(|c| same_value(c, v));
-                        let button = egui::Button::selectable(selected, show_value(v));
+                        let button = egui::Button::selectable(selected, show_value(i18n, v));
                         if ui.add_enabled(enabled, button).clicked() && !selected {
                             action = PanelAction::Intent(Intent::Set {
                                 property: property.clone(),
@@ -257,12 +341,8 @@ pub fn show(
             .show(ui, |ui| {
                 for r in &d.readings {
                     ui.label(RichText::new(i18n.label("reading", &r.property)).color(theme.muted));
-                    let value = state
-                        .value(d, &r.property)
-                        .map(show_value)
-                        .unwrap_or_else(|| "—".into());
-                    let unit = r.unit.as_deref().unwrap_or("");
-                    ui.label(RichText::new(format!("{value} {unit}")).strong());
+                    let value = reading_text(i18n, r, state.value(d, &r.property));
+                    ui.label(RichText::new(value).strong());
                     ui.end_row();
                 }
             });
@@ -307,18 +387,17 @@ pub fn peek(
 ) -> PeekAction {
     let mut action = PeekAction::None;
     ui.set_width(PEEK_WIDTH);
-    let status = state.status(d);
     ui.label(RichText::new(&d.name).size(17.0).strong());
-    let mut line = status_text(i18n, d, status).unwrap_or_default();
-    if state.is_pending(&d.id) {
-        line = if line.is_empty() {
-            i18n.t("panel.sending").to_string()
-        } else {
-            format!("{line}  ·  {}", i18n.t("panel.sending"))
-        };
-    }
-    if !line.is_empty() {
-        ui.label(RichText::new(line).color(theme.status(status)));
+    let word = state_word(i18n, state, d);
+    let pending = state.is_pending(&d.id);
+    if word.is_some() || pending {
+        state_line(
+            ui,
+            theme,
+            word.as_ref()
+                .map(|(w, tone)| (w.as_str(), word_color(theme, *tone))),
+            pending.then(|| i18n.t("panel.sending")),
+        );
     }
     if let Some(e) = error {
         ui.label(RichText::new(e).color(theme.alert));

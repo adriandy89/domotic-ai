@@ -65,6 +65,12 @@ export interface DeviceReadableAttribute {
   stateClass?: string;
   /** HA `device_class` when declared ('temperature', 'sound_pressure', …). */
   deviceClass?: string;
+  /**
+   * Binary only, when the protocol says: the values that mean on and off.
+   * zigbee2mqtt's `contact` is on (open) when `false`.
+   */
+  valueOn?: boolean | string | number;
+  valueOff?: boolean | string | number;
 }
 
 export interface NormalizeWarning {

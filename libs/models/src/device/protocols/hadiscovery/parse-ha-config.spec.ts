@@ -4,7 +4,7 @@ import {
   deriveAvailability,
   deriveDeviceMeta,
 } from './parse-ha-config';
-import { HaDiscoveryAdapter } from './hadiscovery.adapter';
+import { HaDiscoveryAdapter, synthesizeConfig } from './hadiscovery.adapter';
 import { HaDeviceAttributes } from './ha-config.types';
 
 const HOME = 'fe40902d-6b76-49e2-9b18-611f4599737e';
@@ -192,6 +192,62 @@ describe('per-entity classic — wrapped into cmps without loss', () => {
     expect(entity.commandTopic).toBe(`home/id/${HOME}/zwave/node12/set`);
     expect(entity.payloadOn).toBe('ON');
     expect(adapter.getAvailableActions(discovered.attributes)).toHaveLength(1);
+  });
+});
+
+describe('getReadableAttributes — what a binary_sensor reading means', () => {
+  const adapter = new HaDiscoveryAdapter();
+  const door = (extra: Record<string, unknown>) =>
+    adapter.parseDiscovery({
+      topicParts: ['binary_sensor', 'node7', 'door', 'config'],
+      payload: {
+        '~': `home/id/${HOME}/zwave/node7`,
+        name: 'Door',
+        uniq_id: 'zwave_node7_door',
+        stat_t: '~/state',
+        dev_cla: 'door',
+        dev: { ids: ['zwave_node7'], name: 'Node 7' },
+        ...extra,
+      },
+    })!;
+
+  it('carries the payloads that mean on and off when the config declares them', () => {
+    const [custom] = adapter.getReadableAttributes(
+      door({ pl_on: 'open', pl_off: 'closed' }).attributes,
+    );
+    expect(custom).toMatchObject({
+      property: 'door',
+      type: 'binary',
+      deviceClass: 'door',
+      valueOn: 'open',
+      valueOff: 'closed',
+    });
+  });
+
+  it("does not make up HA's ON/OFF: a synthesized sensor stores `true`", () => {
+    // No discovery: `{"smoke": true}` on the aggregate state. Its value is
+    // the JSON `true`, which an invented "ON" would read as off.
+    const [smoke] = adapter.getReadableAttributes({
+      source: 'hadiscovery',
+      protocol: 'zwave',
+      config: synthesizeConfig('node9', 'home/id/h/zwave/node9/state', {
+        smoke: true,
+      }),
+    });
+    expect(smoke).toMatchObject({ property: 'smoke', type: 'binary' });
+    expect(smoke.valueOn).toBeUndefined();
+    expect(smoke.valueOff).toBeUndefined();
+    const [plain] = adapter.getReadableAttributes(door({}).attributes);
+    expect(plain.valueOn).toBeUndefined();
+  });
+
+  it('gives no on/off values to a sensor that is not binary', () => {
+    const readable = adapter.getReadableAttributes(
+      adapter.parseDiscovery(soundInput)!.attributes,
+    );
+    const noise = readable.find((r) => r.property === 'noise_db')!;
+    expect(noise.valueOn).toBeUndefined();
+    expect(noise.valueOff).toBeUndefined();
   });
 });
 

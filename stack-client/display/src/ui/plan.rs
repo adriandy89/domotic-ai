@@ -8,9 +8,14 @@ use super::theme::Theme;
 use crate::contract::{PlanShapes, ViewBox};
 use crate::i18n::I18n;
 use crate::model::{HomeState, Status};
+use crate::sense::Tone;
 use egui::{Align2, Color32, FontId, Mesh, Pos2, Rect, Sense, Shape, Stroke, Ui, Vec2, pos2, vec2};
 
 const MARKER_R: f32 = 16.0;
+/// How far a marker's glow reaches past its ring.
+const GLOW: f32 = 16.0;
+/// An alarm's glow beats this often, in seconds.
+const PULSE_S: f64 = 1.4;
 const HIT_R: f32 = 30.0;
 const MAX_ZOOM: f32 = 6.0;
 const DOUBLE_TAP_S: f64 = 0.35;
@@ -208,7 +213,36 @@ fn draw_layout(ui: &Ui, shapes: &PlanShapes, content: Rect, theme: &Theme) {
     }
 }
 
-/// A device marker: status ring, icon, name and value chip.
+/// A soft glow around a circle of radius `r0`: `color` at its edge, fading
+/// out by `r1`, the middle ring a third of it so it eases out like a blur.
+pub fn glow(at: Pos2, r0: f32, r1: f32, color: Color32) -> Mesh {
+    const N: u32 = 48;
+    let rings = [
+        (r0, color),
+        (r0 + (r1 - r0) * 0.4, color.gamma_multiply(0.35)),
+        (r1, Color32::TRANSPARENT),
+    ];
+    let mut mesh = Mesh::default();
+    for (r, c) in rings {
+        for i in 0..N {
+            let a = i as f32 / N as f32 * std::f32::consts::TAU;
+            mesh.colored_vertex(at + vec2(a.cos(), a.sin()) * r, c);
+        }
+    }
+    for ring in 0..2 {
+        for i in 0..N {
+            let j = (i + 1) % N;
+            let (a, b) = (ring * N + i, ring * N + j);
+            let (c, d) = (a + N, b + N);
+            mesh.add_triangle(a, b, c);
+            mesh.add_triangle(b, d, c);
+        }
+    }
+    mesh
+}
+
+/// A device marker: a glow and a ring in the colour of what is going on
+/// (none when all is calm), its picture or icon, and its name.
 #[allow(clippy::too_many_arguments)]
 pub fn draw_marker(
     ui: &Ui,
@@ -225,10 +259,40 @@ pub fn draw_marker(
         return;
     };
     let status = state.status(d);
-    let color = theme.status(status);
+    let tone = state.tone(d);
+    let color = theme.tone(tone);
     let p = ui.painter();
-    if status == Status::On || status == Status::Alert {
-        p.circle_filled(at, MARKER_R + 7.0, color.gamma_multiply(0.25));
+    match tone {
+        Tone::Calm => {}
+        // An alarm beats, as on the web; only then does the map repaint
+        // without being touched.
+        Tone::Danger => {
+            let beat = ((t * std::f64::consts::TAU / PULSE_S).sin() * 0.5 + 0.5) as f32;
+            p.add(glow(
+                at,
+                MARKER_R,
+                MARKER_R + GLOW * (0.75 + 0.5 * beat),
+                color.gamma_multiply(0.4 + 0.4 * beat),
+            ));
+            ui.ctx()
+                .request_repaint_after(std::time::Duration::from_millis(50));
+        }
+        Tone::Offline => {
+            p.add(glow(
+                at,
+                MARKER_R,
+                MARKER_R + GLOW * 0.6,
+                color.gamma_multiply(0.5),
+            ));
+        }
+        Tone::On | Tone::Warning | Tone::Info => {
+            p.add(glow(
+                at,
+                MARKER_R,
+                MARKER_R + GLOW,
+                color.gamma_multiply(0.6),
+            ));
+        }
     }
     p.circle_filled(at, MARKER_R, theme.surface);
     p.circle_stroke(
@@ -259,7 +323,14 @@ pub fn draw_marker(
                 .tint(tint)
                 .paint_at(ui, Rect::from_center_size(at, vec2(r * 2.0, r * 2.0)));
         }
-        None => icons::device(p, &d.kind, at, MARKER_R * 0.62, icon_color, unlocked),
+        None => icons::device(
+            p,
+            &d.kind,
+            at,
+            MARKER_R * 0.62,
+            icon_color,
+            unlocked || tone == Tone::Warning,
+        ),
     }
     if state.is_pending(id) {
         icons::pending(p, at, MARKER_R + 4.0, t, theme.text);
@@ -267,11 +338,8 @@ pub fn draw_marker(
     if !with_label {
         return;
     }
-    let mut text = d.name.clone();
-    if let Some(chip) = state.chip(d) {
-        text = format!("{text} · {chip}");
-    }
-    let galley = p.layout_no_wrap(text, FontId::proportional(12.0), theme.text);
+    // Only the name: what is going on is the glow's colour.
+    let galley = p.layout_no_wrap(d.name.clone(), FontId::proportional(12.0), theme.text);
     let size = galley.size();
     let top = at + vec2(-size.x / 2.0, MARKER_R + 4.0);
     p.rect_filled(
@@ -299,13 +367,15 @@ fn photo_for<'a>(
 /// anchor of its popover.
 pub type Drawn = Vec<(String, Pos2)>;
 
-/// A device as a card: marker, name and value; true when tapped, and where
-/// its marker is.
+/// A device as a card: marker, name, and its state in words or its value;
+/// true when tapped, and where its marker is.
+#[allow(clippy::too_many_arguments)]
 fn device_card(
     ui: &mut Ui,
     state: &HomeState,
     id: &str,
     theme: &Theme,
+    i18n: &I18n,
     photos: &Photos,
     selected: bool,
     t: f64,
@@ -314,7 +384,15 @@ fn device_card(
     let at = rect.left_center() + vec2(26.0, 0.0);
     draw_marker(ui, at, state, id, theme, photos, selected, t, false);
     if let Some(d) = state.device(id) {
-        let chip = state.chip(d);
+        // "Abierto", "Encendido · 12 W", "21.4 °C".
+        let word = super::panel::state_word(i18n, state, d);
+        let color = word.as_ref().map_or(theme.muted, |(_, tone)| {
+            super::panel::word_color(theme, *tone)
+        });
+        let chip = match (word.map(|(w, _)| w), state.chip(d)) {
+            (Some(w), Some(c)) => Some(format!("{w} · {c}")),
+            (w, c) => w.or(c),
+        };
         // The name alone sits in the middle; with a value, above it.
         let name_y = if chip.is_some() { -8.0 } else { 0.0 };
         ui.painter().text(
@@ -330,7 +408,7 @@ fn device_card(
                 Align2::LEFT_CENTER,
                 chip,
                 FontId::proportional(12.0),
-                theme.muted,
+                color,
             );
         }
     }
@@ -488,6 +566,7 @@ pub fn show(
                             state,
                             &d.id,
                             theme,
+                            i18n,
                             photos,
                             selected == Some(d.id.as_str()),
                             t,
@@ -653,8 +732,16 @@ pub fn show(
             .show(&mut child, |ui| {
                 ui.horizontal(|ui| {
                     for id in &off_plan {
-                        let (tapped, at) =
-                            device_card(ui, state, id, theme, photos, selected == Some(*id), t);
+                        let (tapped, at) = device_card(
+                            ui,
+                            state,
+                            id,
+                            theme,
+                            i18n,
+                            photos,
+                            selected == Some(*id),
+                            t,
+                        );
                         if ui.clip_rect().contains(at) {
                             drawn.push((id.to_string(), at));
                         }

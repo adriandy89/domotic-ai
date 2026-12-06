@@ -308,6 +308,12 @@ pub struct Reading {
     pub kind: String,
     pub unit: Option<String>,
     pub device_class: Option<String>,
+    /// Binary, when the platform says: the value that means on (open,
+    /// detected…) and off. zigbee2mqtt's `contact` is on when `false`.
+    #[serde(default)]
+    pub on: Option<Value>,
+    #[serde(default)]
+    pub off: Option<Value>,
 }
 
 /// One `data:` line of `GET /display/stream`. Unknown topics are `Other`
@@ -415,6 +421,7 @@ mod tests {
                 Some("https://www.zigbee2mqtt.io/images/devices/LED1545G12.png"),
                 None, // null
                 None, // absent: a platform from before the field
+                None,
             ]
         );
     }

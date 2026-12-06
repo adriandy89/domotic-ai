@@ -2,10 +2,10 @@
 //! with built-in values for a key it lacks.
 
 use crate::contract::Palette;
-use crate::model::Status;
+use crate::sense::Tone;
 use egui::Color32;
 
-fn lerp(a: Color32, b: Color32, t: f32) -> Color32 {
+pub fn lerp(a: Color32, b: Color32, t: f32) -> Color32 {
     let m = |x: u8, y: u8| (x as f32 + (y as f32 - x as f32) * t).round() as u8;
     Color32::from_rgb(m(a.r(), b.r()), m(a.g(), b.g()), m(a.b(), b.b()))
 }
@@ -30,6 +30,10 @@ pub struct Theme {
     pub off: Color32,
     pub alert: Color32,
     pub offline: Color32,
+    /// Open (a door, a window).
+    pub warning: Color32,
+    /// Someone there: the web's "occupied".
+    pub info: Color32,
     pub wall: Color32,
     pub glass: Color32,
     /// Buttons and rails on a surface: a step lighter than it.
@@ -60,19 +64,24 @@ impl Theme {
             off: ui("off", Color32::from_rgb(0x6b, 0x72, 0x80)),
             alert: ui("alert", Color32::from_rgb(0xe5, 0x48, 0x4d)),
             offline: ui("offline", Color32::from_rgb(0x4b, 0x55, 0x63)),
+            warning: ui("warning", Color32::from_rgb(0xf5, 0x9e, 0x0b)),
+            info: ui("info", Color32::from_rgb(0x0e, 0xa5, 0xe9)),
             wall: part("wall", Color32::from_rgb(0xe9, 0xe4, 0xda)),
             glass: part("glass", Color32::from_rgb(0xa9, 0xd6, 0xef)),
             palette: p.clone(),
         }
     }
 
-    pub fn status(&self, s: Status) -> Color32 {
-        match s {
-            Status::On => self.on,
-            Status::Off => self.off,
-            Status::Alert => self.alert,
-            Status::Offline => self.offline,
-            Status::Neutral => self.accent,
+    /// A marker's ring and glow. Calm is grey: only what is going on stands
+    /// out.
+    pub fn tone(&self, t: Tone) -> Color32 {
+        match t {
+            Tone::Calm => self.off,
+            Tone::On => self.on,
+            Tone::Warning => self.warning,
+            Tone::Info => self.info,
+            Tone::Danger => self.alert,
+            Tone::Offline => self.offline,
         }
     }
 

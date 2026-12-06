@@ -443,13 +443,17 @@ fn card(
 
     // The middle row: state (or what went wrong) and the control.
     let row = control_row(rect);
+    let word = panel::state_word(i18n, state, d);
     let enabled = o.can_control && d.online;
     let (mut line, color) = if let Some(e) = o.error {
         (e.to_string(), theme.alert)
     } else if state.is_pending(&d.id) {
         (i18n.t("panel.sending").to_string(), theme.muted)
     } else {
-        let mut line = panel::status_text(i18n, d, status).unwrap_or_default();
+        let (mut line, color) = match &word {
+            Some((w, tone)) => (w.clone(), panel::word_color(theme, *tone)),
+            None => (String::new(), theme.muted),
+        };
         if d.primary.is_some()
             && let Some(chip) = state.chip(d)
         {
@@ -459,7 +463,7 @@ fn card(
                 format!("{line} · {chip}")
             };
         }
-        (line, theme.status(status))
+        (line, color)
     };
     let mut control_w = 0.0;
     match (&d.primary, panel::flavor(d)) {
@@ -506,25 +510,33 @@ fn card(
     }
     let (size, line_color) = if d.primary.is_none() && o.error.is_none() && !state.is_pending(&d.id)
     {
-        // A sensor: its main value, large; with its state when that matters
-        // (an old value from a sensor offline, a sensor in alert).
-        match state.chip(d) {
-            Some(chip) if matches!(status, Status::Offline | Status::Alert) => {
+        // A sensor: what it says, large ("Abierto", "Detectado"), else its
+        // main value; a value with its state when that matters (an old value
+        // from a sensor offline, a sensor in alert).
+        let big = match (&word, state.chip(d)) {
+            (_, Some(chip)) if matches!(status, Status::Offline | Status::Alert) => {
                 line = if line.is_empty() {
                     chip
                 } else {
                     format!("{line} · {chip}")
                 };
-                (14.0, color)
+                None
             }
-            Some(chip) => {
-                let galley =
-                    ui.painter()
-                        .layout_no_wrap(chip, FontId::proportional(22.0), theme.text);
+            (Some((w, tone)), _) if status != Status::Offline => {
+                Some((w.clone(), panel::word_color(theme, *tone)))
+            }
+            (_, Some(chip)) => Some((chip, theme.text)),
+            _ => None,
+        };
+        match big {
+            Some((text, c)) => {
+                let galley = ui
+                    .painter()
+                    .layout_no_wrap(text, FontId::proportional(22.0), c);
                 ui.painter().galley(
                     pos2(row.left() + 2.0, row.center().y - galley.size().y / 2.0),
                     galley,
-                    theme.text,
+                    c,
                 );
                 (0.0, color)
             }
@@ -628,9 +640,10 @@ mod tests {
     fn only_chips_that_keep_a_device_are_shown_with_their_counts() {
         let state = home(|_| {});
         let chips = chips(&state);
-        assert_eq!(chips[0], (Filter::All, 3));
+        assert_eq!(chips[0], (Filter::All, 4));
         assert!(chips.contains(&(Filter::Kind(Category::Light), 1)));
-        assert!(chips.contains(&(Filter::Kind(Category::Security), 1)));
+        // The door lock and the window's contact.
+        assert!(chips.contains(&(Filter::Kind(Category::Security), 2)));
         assert!(chips.contains(&(Filter::Kind(Category::Sensor), 1)));
         assert!(
             !chips
@@ -662,7 +675,7 @@ mod tests {
             .collect();
         assert_eq!(rooms, [Some("Zeta"), Some("Alfa"), None]);
         assert_eq!(names(&sections[0]), ["Luz salón"]);
-        assert_eq!(names(&sections[2]), ["Aaa sensor"]);
+        assert_eq!(names(&sections[2]), ["Aaa sensor", "Ventana cocina"]);
     }
 
     #[test]
@@ -701,7 +714,12 @@ mod tests {
         assert!(sections[0].room.is_none());
         assert_eq!(
             names(&sections[0]),
-            ["Luz salón", "Puerta entrada", "Temperatura cocina"]
+            [
+                "Luz salón",
+                "Puerta entrada",
+                "Temperatura cocina",
+                "Ventana cocina"
+            ]
         );
     }
 

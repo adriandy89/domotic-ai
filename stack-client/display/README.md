@@ -60,6 +60,37 @@ shows or hides the devices' names under their markers, for both views at once. H
 the icons and pictures are left, and tapping a marker still opens its popover. The choice is kept
 across restarts and updates (`prefs.json` in the cache directory), and unlinking keeps it.
 
+**What a marker's colour says.** Under each marker there is only its name. What is going on is
+the soft glow around it and its ring, as on the web:
+
+| Glow and ring | When |
+|---|---|
+| warm yellow | switched on |
+| amber | open (a door, a window) |
+| blue | someone there, a vibration |
+| red, beating | smoke, a leak, gas, tampering |
+| dim grey | offline |
+| none, grey ring | all calm: closed, nobody, OK, off |
+
+Only an alarm beats, so only then does the screen repaint by itself. The popover, the cards and
+«Details» say the state in words: «Abierto», «Cerrado», «Detectado», «Despejado», «¡Fuga!»,
+«¡Alarma!», «OK». A zigbee2mqtt `contact` is open when `false`. The platform sends a binary
+reading's on/off values when the device declares them (zigbee2mqtt, an HA `payload_on`). A value
+that is neither of them, such as `true` stored for a declared "ON", is read as before: smoke that
+is `true` is never «OK». A platform from before them still gets the contact right. Settings and
+values are translated, for example «Sensibilidad: Medio» and «Batería baja: No». An unknown value
+shows readable, never a symbol the font lacks.
+
+**Lenses in 3D.** The layers button, above «Aa», picks a lens:
+- «Presencia» paints blue the floor of each room where someone is;
+- «Seguridad» paints red each room with a door or window open, a lock unlocked, smoke, a leak or gas.
+
+A legend at the top left says what the colour means now, for example «Hay alguien» or «Todo
+cerrado, sin alertas». A device tints the room it stands in, so only devices placed in a room of
+the 3D layout tint a floor. The legend looks at the whole home: a window open outside every room
+still makes it say «Abierto o alarma», never «Todo cerrado». The lens is off by default; once
+picked, it is kept like the names.
+
 **Tapping a device** on the plan, in 3D or in the strip opens a small popover by it, as in the web:
 - its name and state;
 - its main button, or a sensor's main value;

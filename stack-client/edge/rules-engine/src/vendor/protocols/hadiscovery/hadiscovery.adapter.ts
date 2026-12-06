@@ -212,6 +212,12 @@ export class HaDiscoveryAdapter implements ProtocolAdapter {
         values: entity.options,
         stateClass: entity.stateClass,
         deviceClass: entity.deviceClass,
+        // Only what the config declares: a sensor synthesized from an
+        // aggregate state stores `true`, which HA's default "ON" would not match.
+        ...(type === 'binary' &&
+          entity.payloadOn !== undefined && { valueOn: entity.payloadOn }),
+        ...(type === 'binary' &&
+          entity.payloadOff !== undefined && { valueOff: entity.payloadOff }),
       });
     }
 

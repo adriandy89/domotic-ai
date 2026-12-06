@@ -56,6 +56,9 @@ export interface DisplayReading {
   type: string;
   unit?: string;
   deviceClass?: string;
+  /** Binary, when the protocol says: the values that mean on and off. */
+  on?: Scalar;
+  off?: Scalar;
 }
 
 export interface DeviceView {
@@ -165,8 +168,10 @@ function kindOf(
   readings: DeviceReadableAttribute[],
   category: string | null | undefined,
 ): DisplayDeviceKind {
-  if (actions.some(isLockAction)) return 'lock';
-  if (actions.some(isCriticalAction)) return 'alarm';
+  // A plug's child lock is a setting: the plug is still a plug.
+  const own = actions.filter((a) => !NOT_MAIN.test(a.property));
+  if (own.some(isLockAction)) return 'lock';
+  if (own.some(isCriticalAction)) return 'alarm';
   const props = actions.map((a) => a.property);
   if (props.some((p) => LIGHT_ACTIONS.test(p))) return 'light';
   if (
@@ -260,6 +265,8 @@ export function deviceView(input: {
       const reading: DisplayReading = { property: r.property, type: r.type };
       if (r.unit) reading.unit = r.unit;
       if (r.deviceClass) reading.deviceClass = r.deviceClass;
+      if (r.valueOn !== undefined) reading.on = r.valueOn;
+      if (r.valueOff !== undefined) reading.off = r.valueOff;
       return reading;
     });
 

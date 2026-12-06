@@ -52,13 +52,21 @@ impl I18n {
         let key = format!("{prefix}.{property}");
         match self.texts.get(&key).or_else(|| self.english.get(&key)) {
             Some(text) => text.clone(),
-            None => {
-                let words = property.replace('_', " ");
-                let mut c = words.chars();
-                c.next()
-                    .map(|f| f.to_uppercase().collect::<String>() + c.as_str())
-                    .unwrap_or_default()
-            }
+            None => humanize(property),
+        }
+    }
+
+    /// A device's text value in words: a known one (`low` → "Bajo"), a
+    /// number as it is, else the value made readable (`ringtone 1` →
+    /// "Ringtone 1"). As the web's `enumLabel`.
+    pub fn value(&self, v: &str) -> String {
+        if v.trim().parse::<f64>().is_ok() {
+            return v.to_string();
+        }
+        let key = format!("value.{}", v.trim().to_lowercase().replace(' ', "_"));
+        match self.texts.get(&key).or_else(|| self.english.get(&key)) {
+            Some(text) => text.clone(),
+            None => humanize(v),
         }
     }
 
@@ -70,6 +78,15 @@ impl I18n {
             None => self.t("error.UNKNOWN").to_string(),
         }
     }
+}
+
+/// `soil_moisture` → "Soil moisture".
+fn humanize(s: &str) -> String {
+    let words = s.replace('_', " ");
+    let mut c = words.chars();
+    c.next()
+        .map(|f| f.to_uppercase().collect::<String>() + c.as_str())
+        .unwrap_or_default()
 }
 
 #[cfg(test)]
@@ -101,5 +118,18 @@ mod tests {
             "Esta pantalla no puede manejar cerraduras ni alarmas"
         );
         assert_eq!(es.error("SOMETHING_NEW"), "No se ha podido enviar");
+    }
+
+    #[test]
+    fn values_in_words_numbers_as_they_are_the_unknown_readable() {
+        let es = I18n::new("es");
+        assert_eq!(es.value("low"), "Bajo");
+        assert_eq!(es.value("HIGH"), "Alto");
+        assert_eq!(es.value("pir_and_radar"), "Sensor de movimiento y radar");
+        assert_eq!(es.value("small"), "Movimiento leve");
+        assert_eq!(es.value("30"), "30");
+        assert_eq!(es.value("ringtone 1"), "Ringtone 1");
+        assert_eq!(es.value("something_new"), "Something new");
+        assert_eq!(I18n::new("fr").value("medium"), "Moyen");
     }
 }

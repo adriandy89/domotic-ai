@@ -359,10 +359,84 @@ describe('deviceView', () => {
     ]);
   });
 
-  it('shows a door sensor as a contact', () => {
+  it('shows a door sensor as a contact, with what open means (`false` in zigbee2mqtt)', () => {
     const view = deviceView({ protocol: 'zigbee', attributes: contact });
     expect(view.kind).toBe('contact');
-    expect(view.readings).toEqual([{ property: 'contact', type: 'binary' }]);
+    expect(view.readings).toEqual([
+      { property: 'contact', type: 'binary', on: false, off: true },
+    ]);
+  });
+
+  it("gives an HA binary_sensor's readings the payloads it declares for on and off", () => {
+    const view = deviceView({
+      protocol: 'zwave',
+      attributes: {
+        source: 'hadiscovery',
+        protocol: 'zwave',
+        config: {
+          dev: { ids: ['node7'], name: 'Door' },
+          '~': 'home/id/h1/zwave/node7',
+          cmps: {
+            door: {
+              p: 'binary_sensor',
+              uniq_id: 'node7_door',
+              stat_t: '~/door',
+              dev_cla: 'door',
+              pl_on: 'open',
+              pl_off: 'closed',
+            },
+          },
+        },
+      },
+    });
+    expect(view.kind).toBe('contact');
+    expect(view.readings).toEqual([
+      {
+        property: 'door',
+        type: 'binary',
+        deviceClass: 'door',
+        on: 'open',
+        off: 'closed',
+      },
+    ]);
+  });
+
+  it('shows a plug with a child lock as a plug, still critical', () => {
+    const plug = zigbee([
+      {
+        type: 'switch',
+        features: [
+          {
+            type: 'binary',
+            name: 'state',
+            property: 'state',
+            access: RW,
+            value_on: 'ON',
+            value_off: 'OFF',
+          },
+        ],
+      },
+      {
+        type: 'binary',
+        name: 'child_lock',
+        property: 'child_lock',
+        access: RW,
+        value_on: 'LOCK',
+        value_off: 'UNLOCK',
+      },
+      {
+        type: 'numeric',
+        name: 'power',
+        property: 'power',
+        access: R,
+        unit: 'W',
+      },
+    ]);
+    const view = deviceView({ protocol: 'zigbee', attributes: plug });
+    expect(view.kind).toBe('plug');
+    // The platform still asks for a MANAGER or ADMIN: only the icon changes.
+    expect(view.critical).toBe(true);
+    expect(view.primary).toEqual({ property: 'state', on: 'ON', off: 'OFF' });
   });
 
   it('shows an HA relay as a switch, or a plug when it meters power', () => {
