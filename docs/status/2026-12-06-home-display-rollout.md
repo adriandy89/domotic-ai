@@ -11,6 +11,7 @@ How-tos: `stack-client/edge/README.md` ("Display hub") and `stack-client/display
 | `6be617d` F5 hub mode | **api + mqtt-core**: `displayDevices` in the bundle, republished on device changes; `validateCommand` fix | new engine image (hub code, off by default) | new `.deb` (hub client, ACL check) |
 | `6e4e756` settings off the panel, no echo flicker | **api** (the display view) | nothing (vendored types only) | new `.deb` |
 | `feat/display-device-photos`: device pictures, popover on tap | **api** (`image` in the snapshot) | nothing | new `.deb` |
+| `feat/display-devices-tab`: the devices tab (cards by room, filters) | **api** (`room` in the snapshot) | nothing | new `.deb` |
 
 No Prisma migration in any of them. Order: the platform first, then the edge, then the display. The
 steps for the edge are in its README ("Updating an edge that already runs", "Order of a
@@ -26,8 +27,10 @@ rollout").
   - the display's user exists, and `DISPLAY_HUB_ENABLED=true`;
   - its compose uses the external `zigbee` network, so only the two hub lines were added to it.
 - Display Pi:
-  - runs the `.deb` from `feat/display-device-photos` with `CONNECTION=auto`: the popover works;
-    the markers keep their icons until the api sends `image`;
+  - runs the `.deb` from `feat/display-devices-tab` with `CONNECTION=auto`:
+    - the popover and the devices tab work;
+    - the markers keep their icons until the api sends `image`;
+    - the cards are one grid until the api sends `room`;
   - its log says the hub is healthy, and states and commands go through it;
   - its old, unrelated `kiosk.service` was disabled.
 
@@ -49,7 +52,8 @@ The README rollbacks apply as they are:
 
 - Deploy the api (`6e4e756` and the pictures), then check from the display:
   - a light: one change, no flicker;
-  - the pictures on the markers.
+  - the pictures on the markers;
+  - the devices tab grouped by room.
 - Decide `isLockAction` for zigbee `child_lock`: plugs with a child lock are "locks", so critical.
 - F7: per-display credentials (dynsec) and TLS to the hub. Until then:
   - critical actions go through the platform only;

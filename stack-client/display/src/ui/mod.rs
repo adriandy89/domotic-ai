@@ -2,6 +2,7 @@
 //! plan and 3D tabs, the quick panel, and the linking/unlinked screens.
 //! Drawing only: what to send comes back as `Effect`s.
 
+pub mod devices;
 pub mod icons;
 pub mod panel;
 pub mod plan;
@@ -11,6 +12,7 @@ use crate::command::{self, Gate, Intent, PinGuard};
 use crate::i18n::I18n;
 use crate::model::HomeState;
 use crate::scene3d::SceneView;
+use devices::DevicesAction;
 use egui::{Align2, FontId, RichText, Sense, vec2};
 use panel::{Confirm, ConfirmAction, PanelAction, PeekAction};
 use plan::{Drawn, PlanAction, PlanImage, PlanView};
@@ -31,6 +33,7 @@ const PEEK_GAP_BELOW: f32 = 54.0;
 pub enum Tab {
     Plan,
     Scene,
+    Devices,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -66,6 +69,9 @@ pub struct View {
     /// The device whose small popover is open, by its marker.
     pub peek: Option<String>,
     peek_tab: Tab,
+    pub devices: devices::DevicesView,
+    /// A tab was picked by hand: no more choosing it for the user.
+    tab_picked: bool,
     /// Where each marker was drawn last frame.
     pub(crate) drawn: Drawn,
     drafts: HashMap<String, f64>,
@@ -85,6 +91,8 @@ impl Default for View {
             selected: None,
             peek: None,
             peek_tab: Tab::Plan,
+            devices: devices::DevicesView::default(),
+            tab_picked: false,
             drawn: Drawn::new(),
             drafts: HashMap::new(),
             confirm: None,
@@ -112,6 +120,8 @@ impl View {
     pub fn screen_off(&mut self) {
         self.confirm = None;
         self.peek = None;
+        self.selected = None;
+        self.devices.filter = devices::Filter::All;
         self.drafts.clear();
     }
 
@@ -166,18 +176,30 @@ fn top_bar(root: &mut egui::Ui, view: &mut View, f: &Frame, effects: &mut Vec<Ef
         .show(root, |ui| {
             ui.horizontal(|ui| {
                 if f.state.is_some() && !f.unlinked {
-                    ui.selectable_value(
-                        &mut view.tab,
-                        Tab::Plan,
-                        RichText::new(i18n.t("tab.plan")).size(17.0),
-                    );
-                    if f.scene_ok && f.state.is_some_and(|s| s.snapshot.scene.is_some()) {
-                        ui.selectable_value(
+                    let mut picked = ui
+                        .selectable_value(
                             &mut view.tab,
-                            Tab::Scene,
-                            RichText::new(i18n.t("tab.scene")).size(17.0),
-                        );
+                            Tab::Plan,
+                            RichText::new(i18n.t("tab.plan")).size(17.0),
+                        )
+                        .clicked();
+                    if f.scene_ok && f.state.is_some_and(|s| s.snapshot.scene.is_some()) {
+                        picked |= ui
+                            .selectable_value(
+                                &mut view.tab,
+                                Tab::Scene,
+                                RichText::new(i18n.t("tab.scene")).size(17.0),
+                            )
+                            .clicked();
                     }
+                    picked |= ui
+                        .selectable_value(
+                            &mut view.tab,
+                            Tab::Devices,
+                            RichText::new(i18n.t("tab.devices")).size(17.0),
+                        )
+                        .clicked();
+                    view.tab_picked |= picked;
                 }
                 if let Some(s) = f.state {
                     ui.add_space(12.0);
@@ -399,6 +421,11 @@ pub fn draw(root: &mut egui::Ui, view: &mut View, f: &Frame) -> Vec<Effect> {
     if view.tab == Tab::Scene && (state.snapshot.scene.is_none() || !f.scene_ok) {
         view.tab = Tab::Plan;
     }
+    // A home without a plan opens on its devices, until a tab is picked.
+    let plan = &state.snapshot.plan;
+    if !view.tab_picked && view.tab == Tab::Plan && plan.levels.is_empty() && plan.image.is_none() {
+        view.tab = Tab::Devices;
+    }
     view.errors.retain(|_, (_, at)| f.time - *at < ERROR_FOR_S);
     // Drawn on demand: ask for the frame that takes the oldest error away.
     if let Some(left) = view
@@ -497,6 +524,34 @@ pub fn draw(root: &mut egui::Ui, view: &mut View, f: &Frame) -> Vec<Effect> {
                     highlight.as_deref(),
                     f.time,
                 ),
+                Tab::Devices => {
+                    let can_control = state.snapshot.display.allow_control && f.conn.can_send();
+                    let act = devices::show(
+                        ui,
+                        &mut view.devices,
+                        state,
+                        f.theme,
+                        f.photos,
+                        i18n,
+                        view.selected.as_deref(),
+                        can_control,
+                        &view.errors,
+                        f.time,
+                    );
+                    match act {
+                        DevicesAction::Details(id) => {
+                            if view.selected.as_ref() != Some(&id) {
+                                view.drafts.clear();
+                            }
+                            view.selected = Some(id);
+                        }
+                        DevicesAction::Intent(id, i) => {
+                            intent(view, state, &id, i, f, &mut effects)
+                        }
+                        DevicesAction::None => {}
+                    }
+                    (PlanAction::None, Drawn::new())
+                }
             };
             view.drawn = drawn;
             match action {
@@ -994,6 +1049,9 @@ mod tests {
             snap.plan.levels.clear();
             snap.plan.image = None;
         });
+        s.view.tab = Tab::Plan;
+        s.view.tab_picked = true;
+        s.frame(Vec::new());
         assert_eq!(s.view.drawn.len(), 3, "every device is a card");
         s.tap(s.marker(LIGHT));
         assert_eq!(s.view.peek.as_deref(), Some(LIGHT));
@@ -1007,6 +1065,192 @@ mod tests {
         .unwrap();
         s.tap(away);
         assert_eq!(s.view.peek, None);
+    }
+
+    /// The fixture home on the devices tab.
+    fn devices_screen(change: impl FnOnce(&mut Snapshot)) -> Screen {
+        let mut s = Screen::with(change);
+        s.view.tab = Tab::Devices;
+        s.view.tab_picked = true;
+        s.frame(Vec::new());
+        s.frame(Vec::new());
+        s
+    }
+
+    impl Screen {
+        fn card(&self, id: &str) -> Rect {
+            self.view
+                .devices
+                .cards
+                .iter()
+                .find(|(d, _)| d == id)
+                .map(|(_, r)| *r)
+                .unwrap_or_else(|| panic!("the card of {id} is drawn"))
+        }
+    }
+
+    const LOCK: &str = "6f1d3c2a-0b7e-4c1a-9d55-2b8f0e6a1c02";
+
+    #[test]
+    fn a_card_switch_sends_the_main_command_and_nothing_else_opens() {
+        let mut s = devices_screen(|_| {});
+        let effects = s.tap(devices::switch_rect(s.card(LIGHT)).center());
+        assert!(
+            matches!(
+                effects.as_slice(),
+                [Effect::Send { device_id, intent: Intent::Primary { .. } }] if device_id == LIGHT
+            ),
+            "{effects:?}"
+        );
+        assert_eq!(s.view.selected, None);
+    }
+
+    #[test]
+    fn details_or_the_card_itself_open_the_side_panel_without_sending() {
+        let mut s = devices_screen(|_| {});
+        let effects = s.tap(devices::details_rect(s.card(LIGHT)).center());
+        assert!(effects.is_empty(), "{effects:?}");
+        assert_eq!(s.view.selected.as_deref(), Some(LIGHT));
+
+        let mut s = devices_screen(|_| {});
+        let body = s.card(SENSOR).left_top() + vec2(70.0, 20.0);
+        let effects = s.tap(body);
+        assert!(effects.is_empty(), "{effects:?}");
+        assert_eq!(s.view.selected.as_deref(), Some(SENSOR));
+    }
+
+    #[test]
+    fn a_lock_on_its_card_still_asks_first() {
+        let mut s = devices_screen(|_| {});
+        let row = devices::control_row(s.card(LOCK));
+        let effects = s.tap(row.right_center() - vec2(30.0, 0.0));
+        assert!(effects.is_empty(), "{effects:?}");
+        assert!(s.view.confirm.is_some(), "the confirmation is open");
+    }
+
+    #[test]
+    fn a_display_without_control_only_shows_its_cards() {
+        let mut s = devices_screen(|snap| snap.display.allow_control = false);
+        let effects = s.tap(devices::switch_rect(s.card(LIGHT)).center());
+        assert!(effects.is_empty(), "{effects:?}");
+        let row = devices::control_row(s.card(LOCK));
+        let effects = s.tap(row.right_center() - vec2(30.0, 0.0));
+        assert!(effects.is_empty(), "{effects:?}");
+        assert!(s.view.confirm.is_none());
+    }
+
+    #[test]
+    fn a_lock_on_a_display_without_critical_actions_is_refused() {
+        let mut s = devices_screen(|snap| snap.display.allow_critical = false);
+        let row = devices::control_row(s.card(LOCK));
+        let effects = s.tap(row.right_center() - vec2(30.0, 0.0));
+        assert!(effects.is_empty(), "{effects:?}");
+        assert!(s.view.confirm.is_none(), "nothing to confirm");
+        assert!(s.view.error(LOCK).is_some(), "the refusal is shown");
+    }
+
+    #[test]
+    fn an_offline_device_switch_sends_nothing() {
+        let mut s = devices_screen(|snap| snap.devices[0].online = false);
+        let effects = s.tap(devices::switch_rect(s.card(LIGHT)).center());
+        assert!(effects.is_empty(), "{effects:?}");
+    }
+
+    #[test]
+    fn a_chip_keeps_only_its_devices() {
+        let mut s = devices_screen(|_| {});
+        assert_eq!(s.view.devices.cards.len(), 3);
+        let lights = s.text("Luces  1").center();
+        s.tap(lights);
+        let shown: Vec<&str> = s
+            .view
+            .devices
+            .cards
+            .iter()
+            .map(|(id, _)| id.as_str())
+            .collect();
+        assert_eq!(shown, [LIGHT]);
+    }
+
+    #[test]
+    fn three_cards_across_two_beside_the_panel_all_on_screen() {
+        let screen = Rect::from_min_size(Pos2::ZERO, Screen::size());
+        let mut s = devices_screen(|_| {});
+        let light = s.card(LIGHT);
+        let lock = s.card(LOCK);
+        assert!(lock.left() > light.right(), "side by side");
+        let three = light.width();
+        // Across, every card fits with a margin; down, they scroll.
+        for (_, r) in &s.view.devices.cards {
+            assert!(
+                r.left() >= 10.0 && r.right() <= screen.right() - 10.0,
+                "card {r:?} off {screen:?}"
+            );
+        }
+        assert!(screen.contains_rect(light), "the first row is whole");
+        s.tap(devices::details_rect(light).center());
+        s.frame(Vec::new());
+        let two = s.card(LIGHT).width();
+        let across = |cols: f32, width: f32| (width - 24.0 - 10.0 * (cols - 1.0)) / cols;
+        assert!(
+            (three - across(3.0, screen.width())).abs() < 1.0,
+            "{three}: three across"
+        );
+        assert!(
+            (two - across(2.0, screen.width() - panel::WIDTH)).abs() < 1.0,
+            "{two}: two beside the panel"
+        );
+        assert!(s.card(LIGHT).right() <= screen.right() - panel::WIDTH);
+    }
+
+    #[test]
+    fn an_offline_sensor_says_so_beside_its_old_value() {
+        let s = devices_screen(|snap| snap.devices[2].online = false);
+        let card = s.card(SENSOR);
+        let said = s
+            .texts()
+            .into_iter()
+            .any(|(t, r)| t.starts_with("Sin conexión") && card.contains(r.center()));
+        assert!(said, "the card says it is offline");
+    }
+
+    #[test]
+    fn the_screen_going_off_closes_the_panel_and_the_filter() {
+        let mut s = devices_screen(|_| {});
+        s.tap(s.text("Luces  1").center());
+        s.tap(devices::details_rect(s.card(LIGHT)).center());
+        assert_eq!(s.view.selected.as_deref(), Some(LIGHT));
+        assert_eq!(
+            s.view.devices.filter,
+            devices::Filter::Kind(devices::Category::Light)
+        );
+        s.view.screen_off();
+        assert_eq!(s.view.selected, None);
+        assert_eq!(s.view.devices.filter, devices::Filter::All);
+    }
+
+    #[test]
+    fn a_plan_picked_by_hand_stays_in_a_home_without_one() {
+        let mut s = Screen::with(|snap| {
+            snap.plan.levels.clear();
+            snap.plan.image = None;
+        });
+        assert_eq!(s.view.tab, Tab::Devices);
+        let plan_tab = s.text("Plano").center();
+        s.tap(plan_tab);
+        s.frame(Vec::new());
+        assert_eq!(s.view.tab, Tab::Plan);
+    }
+
+    #[test]
+    fn a_home_without_a_plan_opens_on_its_devices() {
+        let s = Screen::with(|snap| {
+            snap.plan.levels.clear();
+            snap.plan.image = None;
+        });
+        assert_eq!(s.view.tab, Tab::Devices);
+        let s = Screen::new();
+        assert_eq!(s.view.tab, Tab::Plan);
     }
 
     #[test]

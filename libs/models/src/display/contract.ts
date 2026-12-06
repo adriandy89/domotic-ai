@@ -116,6 +116,14 @@ export const displayControlSchema = z.discriminatedUnion('type', [
   }),
 ]);
 
+/** A room, for grouping devices: `order` sorts the rooms (level, name). */
+export const displayRoomSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  order: z.number().int().nonnegative(),
+});
+export type DisplayRoom = z.infer<typeof displayRoomSchema>;
+
 export const displayDeviceSchema = z.object({
   id: z.string(),
   uniqueId: z.string(),
@@ -129,6 +137,12 @@ export const displayDeviceSchema = z.object({
    * Added in v1: older readers ignore it.
    */
   image: z.string().nullable().optional(),
+  /**
+   * The room it stands in on the layout, for the display's device cards;
+   * null outside every room or not placed. Optional: older platforms send
+   * none.
+   */
+  room: displayRoomSchema.nullable().optional(),
   /** On the image plan, in % of its width and height. */
   pos2d: z.object({ x: z.number(), y: z.number() }).nullable(),
   /** In the 3D layout: world position (the level's elevation included). */
